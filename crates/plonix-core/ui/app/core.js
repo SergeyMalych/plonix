@@ -529,6 +529,13 @@ const TOUR_STEPS = [
     text: 'Let an AI agent such as Claude Code work with this project over MCP: ask about the traffic, the map and the findings, and see what each answer was based on. When Claude watches your traffic, you set how many tokens it may use a day, and Stop ends a look at once.',
   },
   {
+    view: 'settings',
+    target: '.slist .sfind',
+    title: 'Search settings',
+    test: 'settingssearch',
+    text: 'Every setting is one search away. Type what you are after, such as socks, port or dark, and only the matching settings show, ready to change. Esc clears the search.',
+  },
+  {
     title: 'That’s the tour',
     text: 'Press Open target to capture a site of your own. The demo stays on the Start screen, where ⋯ › Start demo over puts it back as it shipped, and you can take this walk again with Take the tour in the demo strip.',
     view: 'traffic',
@@ -1130,6 +1137,18 @@ const TOUR_TESTS = {
       return `You are now ${asDana}. The shop’s “who am I” endpoint answers ${asDana}, where the same request as Maya answers ${asMaya || 'Maya'}. Browse, use the Bench or run a scan and it all goes out as ${asDana.split(' ')[0]}, with no logging out and back in.`;
     },
     undo: () => S.acting && api('/api/users/acting', { method: 'PUT', body: { id: null } }).then(() => ((S.acting = null), drawActing())).catch(() => {}),
+  },
+  settingssearch: {
+    run: async (t) => {
+      const box = await t.until(() => $('.slist .ssearch'));
+      if (!box) return 'Settings did not open.';
+      await t.type(box, 'socks', { ms: 90 });
+      await t.wait(250);
+      t.ring('.spane');
+      const rows = [...document.querySelectorAll('.sresults .frow:not([hidden]) .flabel')].map((l) => l.textContent);
+      return rows.length ? `Typed “socks”, and only the ${plural(rows.length, 'setting')} for an upstream proxy are left. Put a socks5:// address in Upstream proxy, and this project’s traffic goes out through it.` : 'Nothing matched “socks”.';
+    },
+    undo: () => S.settingsUi && S.settingsUi.search(''),
   },
   rules: {
     run: async (t) => {

@@ -769,18 +769,22 @@ function addExisting() {
 function moreMenu(p, anchor) {
   const items = [
     p.available && ['Settings…', () => projectSettings(p)],
-    p.available && [IN_APP ? 'Show in Finder' : 'Show folder', () => api(`/api/projects/${p.id}/reveal`, { method: 'POST' }).catch((e) => toast(e.message, 'err'))],
+    p.available && [IN_APP ? (ON_WINDOWS ? 'Show in Explorer' : 'Show in Finder') : 'Show folder', () => api(`/api/projects/${p.id}/reveal`, { method: 'POST' }).catch((e) => toast(e.message, 'err'))],
     p.session && ['Close project', () => closeProject(p)],
     p.demo && !p.session && ['Start demo over…', () => restartDemo(p)],
+    '-',
     !p.session && ['Remove from list…', () => forgetProject(p)],
+    p.available && ['Delete project…', () => deleteProject(p), 'danger'],
   ].filter(Boolean);
+  if (items[items.length - 1] === '-') items.pop();
+  if (items[0] === '-') items.shift();
   const old = $('.popmenu');
   if (old) old.remove();
   const r = anchor.getBoundingClientRect();
   const menu = h(
     'div',
     { class: 'popmenu', style: `top:${r.bottom + 4}px; right:${window.innerWidth - r.right}px` },
-    items.map(([label, fn]) => h('button', { text: label, onclick: () => (menu.remove(), fn()) })),
+    items.map((it) => (it === '-' ? h('div', { class: 'popsep' }) : h('button', { class: it[2] || null, text: it[0], onclick: () => (menu.remove(), it[1]()) }))),
   );
   document.body.append(menu);
   setTimeout(() => document.addEventListener('mousedown', function off(e) {
@@ -821,6 +825,37 @@ function forgetProject(p) {
         },
       }),
     ],
+  );
+}
+
+/** Deletes a project for good: its folder goes to the Trash, so it can still be put back. */
+function deleteProject(p) {
+  const bin = ON_WINDOWS ? 'Recycle Bin' : 'Trash';
+  const go = h('button', {
+    class: 'btn danger',
+    text: 'Move to ' + bin,
+    onclick: async () => {
+      go.disabled = true;
+      m.err.textContent = '';
+      try {
+        if (p.session) await api(`/api/projects/${p.id}/close`, { method: 'POST' });
+        await api(`/api/projects/${p.id}/delete`, { method: 'POST' });
+        closeModal();
+        toast(`${p.name} is deleted. Its folder is in the ${bin} if you need it back.`, 'ok');
+      } catch (e) {
+        m.err.textContent = e.message;
+        go.disabled = false;
+      }
+      refresh();
+    },
+  });
+  const m = modal(
+    `Delete ${p.name}?`,
+    [
+      h('p', { class: 'muted', text: `Its folder (${tilde(p.path)}) moves to the ${bin}, with all its captured traffic, findings and settings. To undo, put the folder back from the ${bin} and add it again with Add Existing.` }),
+      p.session ? h('p', { class: 'muted', text: 'It is open now, so Plonix closes it first.' }) : null,
+    ],
+    [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), go],
   );
 }
 

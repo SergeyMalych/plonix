@@ -284,6 +284,13 @@ enum ProjectsCmd {
     Path { project: String },
     /// Remove a project from the list (its folder is kept)
     Forget { project: String },
+    /// Delete a project: its folder goes to the Trash (Recycle Bin on Windows)
+    Delete {
+        project: String,
+        /// Skip the question (for scripts)
+        #[arg(long)]
+        yes: bool,
+    },
     /// Create the demo project: a made-up shop's traffic, already explored
     Demo {
         /// Replace the demo project with a fresh copy
@@ -705,6 +712,32 @@ fn projects_cmd(ctx: &Ctx, cmd: ProjectsCmd) -> Result<()> {
             }
             project::forget(&ctx.home, &entry.id)?;
             println!("Removed '{}' from the list. Its folder is still at {}.", entry.name, open::tilde(&entry.path));
+        }
+        ProjectsCmd::Delete { project: sel, yes } => {
+            let entry = project::list(&ctx.home)
+                .into_iter()
+                .find(|e| e.id == sel || e.name.eq_ignore_ascii_case(&sel))
+                .with_context(|| format!("no project named '{sel}' (see `plonix projects`)"))?;
+            if plonix_core::session::find(&ctx.home, &entry.id).is_some() {
+                bail!("'{}' is open; close it first with `plonix stop -p \"{}\"`", entry.name, entry.name);
+            }
+            if !yes {
+                if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                    bail!("add --yes to delete '{}' without asking", entry.name);
+                }
+                eprint!("Move '{}' and its folder {} to the Trash? [y/N] ", entry.name, open::tilde(&entry.path));
+                let mut answer = String::new();
+                std::io::stdin().read_line(&mut answer)?;
+                if !matches!(answer.trim(), "y" | "Y" | "yes" | "Yes") {
+                    println!("Kept '{}'.", entry.name);
+                    return Ok(());
+                }
+            }
+            project::delete(&ctx.home, &entry.id)?;
+            if ctx.json {
+                return ctx.print_json(&json!({ "deleted": entry.id, "path": entry.path }));
+            }
+            println!("Deleted '{}'. Its folder is in the Trash, if you need it back.", entry.name);
         }
         ProjectsCmd::Demo { fresh } => {
             let p = plonix_core::demo::ensure(&ctx.home, fresh)?;

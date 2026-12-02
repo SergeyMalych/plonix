@@ -19,7 +19,9 @@ async function renderSettings(main) {
   const host = h('div', { style: { flex: '1', minHeight: '0', display: 'flex' } });
   const back = backButton();
   clear(box, back ? h('div', { class: 'toolbar' }, back) : null, host);
-  PlonixSettings.render(host, data, {
+  S.settingsUi = PlonixSettings.render(host, data, {
+    // Straight into the search box, except while the walkthrough owns the keys.
+    focus: !TOUR.el,
     select: S.settingsSection || 'proxy',
     onSelect: (id) => (S.settingsSection = id),
     save: async (section, values) => {

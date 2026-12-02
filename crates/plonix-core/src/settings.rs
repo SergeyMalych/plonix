@@ -543,7 +543,7 @@ fn proxy_section() -> Section {
             Field::text("upstream_proxy", "Upstream proxy", "")
                 .group("Upstream proxy")
                 .placeholder("http://proxy.example:3128 or socks5://127.0.0.1:1080")
-                .help("Send all traffic through another proxy. Leave empty to connect directly."),
+                .help("Send all traffic through another proxy, HTTP or SOCKS5. Leave empty to connect directly."),
         )
         .field(Field::text("upstream_username", "Username", "").group("Upstream proxy"))
         .field(Field::secret("upstream_password", "Password").group("Upstream proxy").help("Stored in the project file."))
