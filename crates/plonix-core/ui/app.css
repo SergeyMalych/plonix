@@ -275,6 +275,7 @@ code, .mono { font-family: var(--mono); }
 .empty .starter input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .empty .small { font-size: 12px; margin-top: 8px; }
 .mnote { margin: 0; font-size: 12px; line-height: 1.5; }
+.privlist { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 /* Download progress in a dialog; .busy is a step with no byte count. */
 .pbar { height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--line-2); overflow: hidden; }
 .pbar[hidden] { display: none; }

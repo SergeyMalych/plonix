@@ -437,7 +437,59 @@ function openTarget(user) {
   input.select();
 }
 
+/** Before the capture browser opens, explains that it is a separate browser
+ * with a fresh profile of its own, so people know their everyday browser,
+ * its logins and history are not used or recorded. Shown until "Don't show
+ * this again" is ticked. Resolves true to go ahead, false when cancelled. */
+async function privateBrowserNote(user) {
+  if (store('plonix.browserNote') === 'off') return true;
+  let name = '';
+  try {
+    const st = await api('/api/browser');
+    // No browser yet: the download dialog explains the same, and this shows once it is there.
+    if (!st.browser) return true;
+    name = st.browser.name || '';
+  } catch (e) {}
+  const who = user ? userShortName(user) : '';
+  return new Promise((done) => {
+    let answered = false;
+    const answer = (ok) => {
+      if (answered) return;
+      answered = true;
+      if (ok && never.checked) store('plonix.browserNote', 'off');
+      obs.disconnect();
+      closeModal();
+      done(ok);
+    };
+    const never = h('input', { type: 'checkbox' });
+    const m = modal(
+      'Your own browser stays private',
+      [
+        h('p', {
+          class: 'mnote',
+          text: `Plonix opens ${name ? name + ' as a separate window' : 'a separate browser window'} with a fresh, empty profile of its own${user ? `, just for ${who}` : ''}. It is not the profile you use every day.`,
+        }),
+        h(
+          'ul',
+          { class: 'mnote privlist' },
+          h('li', { text: 'Your everyday logins, history, passwords, bookmarks and extensions are not used, read or recorded.' }),
+          h('li', { text: 'Only what you do in the new window is captured, so sign in there with the account you are testing.' }),
+          h('li', { text: 'The profile is kept with this project, so you stay signed in next time.' }),
+        ),
+        h('label', { class: 'domrow' }, never, 'Don’t show this again'),
+      ],
+      [h('button', { class: 'btn', text: 'Cancel', onclick: () => answer(false) }), h('button', { class: 'btn primary', text: 'Open browser', onclick: () => answer(true) })],
+    );
+    m.el.querySelector('.btn.primary').focus();
+    // Closed with Escape or a click outside: the same as Cancel.
+    const obs = new MutationObserver(() => !m.el.isConnected && answer(false));
+    obs.observe(document.body, { childList: true });
+  });
+}
+
 async function launchTarget(target, user) {
+  const asked = store('plonix.browserNote') !== 'off';
+  if (!(await privateBrowserNote(user))) return { ok: false, message: '' };
   try {
     const r = await api('/api/browser/open', { method: 'POST', body: { target, as_user: user ? user.id : null } });
     pstore('plonix.lastTarget', target);
@@ -456,6 +508,8 @@ async function launchTarget(target, user) {
       getPlonixBrowser(target, user);
       return { ok: false, message: '' };
     }
+    // The note replaced the dialog that asked, so say it here.
+    if (asked) toast(e.message, 'err');
     return { ok: false, message: e.message };
   }
 }

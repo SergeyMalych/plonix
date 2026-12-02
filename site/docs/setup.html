@@ -53,7 +53,10 @@ certificate HTTPS needs, and the <code>plonix</code> command for the terminal.</
 <p><strong>Open target</strong> (⌘O on a Mac, Ctrl+O on Windows) and <code>plonix open &lt;target&gt;</code> open the site in
 the <em>capture browser</em>: a separate browser window with a profile of its own,
 routed through the Plonix proxy. Your everyday browser, its cookies and its
-settings are never touched. Plonix picks, in order:</p>
+settings are never touched: even when it is the same Chrome you use every day,
+it runs with a fresh profile kept in the project folder, so your logins,
+history, passwords and extensions are not used or recorded. Plonix picks, in
+order:</p>
 <ol><li><code>$PLONIX_BROWSER</code>, if you set it to a browser's executable.</li><li>The first Chromium-based browser it finds: Google Chrome, Chromium, Brave,
 Microsoft Edge, Chrome Canary (on a Mac in <code>/Applications</code> or
 <code>~/Applications</code>; on Windows in Program Files or your local app data).</li><li>The <strong>Plonix browser</strong>, if you downloaded it (below).</li><li>Firefox.</li></ol>
