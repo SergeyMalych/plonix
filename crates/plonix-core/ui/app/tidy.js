@@ -62,7 +62,7 @@ function tidyModel(raw, opened, asUser) {
     const c = line.indexOf(':');
     return c > 0 ? line.slice(0, c).trim() : '';
   };
-  const noise = lines.slice(0, blank).filter((l) => BROWSER_HEADER.test(nameOf(l)));
+  const noise = lines.slice(0, blank).filter((l, n) => !(n === 0 && splitRequestLine(l).line != null) && BROWSER_HEADER.test(nameOf(l)));
   const fold = noise.length >= 2 && !opened.has('browser');
   const out = [];
   // The fold closes the headers, after the ones worth reading. Its lines go
@@ -74,6 +74,11 @@ function tidyModel(raw, opened, asUser) {
     pos += line.length + 1;
     if (n === blank) folded();
     if (n >= blank) return out.push({ segs: line ? [{ t: 'text', s: line }] : [] });
+    // The request line reads like a header's name and value: method, then the rest.
+    if (n === 0 && splitRequestLine(line).line != null) {
+      const sp = line.search(/[ \t]/);
+      return out.push({ segs: sp > 0 ? [{ t: 'name', s: line.slice(0, sp) }, { t: 'text', s: line.slice(sp) }] : [{ t: 'text', s: line }], reqline: true });
+    }
     const name = nameOf(line);
     if (BROWSER_HEADER.test(name) && fold) return;
     const row = tidyHeader(line, start, opened);
@@ -301,7 +306,7 @@ function tidyRow(row, opened) {
       h('span', { class: 'tshow', text: 'Show' }),
     );
   }
-  const line = h('div', { class: 'tl' + (row.sent ? ' tsent' : ''), title: row.sent ? `Replaced on Send by ${row.sent}’s` : null });
+  const line = h('div', { class: 'tl' + (row.sent ? ' tsent' : '') + (row.reqline ? ' treqline' : ''), title: row.sent ? `Replaced on Send by ${row.sent}’s` : null });
   for (const s of row.segs) {
     if (s.t === 'name') line.append(h('span', { class: 'tk', text: s.s }));
     else if (s.t === 'track')

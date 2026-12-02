@@ -1404,7 +1404,7 @@ async function insertCallbackHost(tab, field, main) {
   }
   el.value = el.value.slice(0, start) + p.host + el.value.slice(end);
   if (field === 'url') tab.url = el.value;
-  else tab.raw = el.value;
+  else editorToTab(tab, el.value);
   saveBench();
   renderBench(main);
   toast('Callback host inserted. Its callbacks show up in Callbacks.', 'ok');
