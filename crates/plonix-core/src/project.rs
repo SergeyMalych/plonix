@@ -279,6 +279,33 @@ pub fn forget(home: &Home, id: &str) -> Result<bool> {
     Ok(r.projects.len() != before)
 }
 
+/// Deletes a project: its folder goes to the Trash (the Recycle Bin on
+/// Windows), so it can still be put back, and the project leaves the list.
+/// Only a folder that still holds this very project is touched; an open
+/// project is refused. A folder that is already gone just leaves the list.
+pub fn delete(home: &Home, id: &str) -> Result<()> {
+    delete_with(home, id, |dir| trash::delete(dir).map_err(|e| anyhow::anyhow!("{e}")))
+}
+
+fn delete_with(home: &Home, id: &str, remove: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    let Some(entry) = find(home, id) else {
+        bail!("no such project");
+    };
+    let dir = &entry.path;
+    if dir.join(PROJECT_FILE).exists() {
+        let p = Project::load(dir)?;
+        if p.id() != id {
+            bail!("{} now holds a different project, so it was left alone; remove this one from the list instead", dir.display());
+        }
+        if p.is_open() {
+            bail!("close the project before deleting it");
+        }
+        remove(dir).with_context(|| format!("could not move {} to the Trash", dir.display()))?;
+    }
+    forget(home, id)?;
+    Ok(())
+}
+
 pub fn find(home: &Home, id: &str) -> Option<Entry> {
     read_registry(home).projects.into_iter().find(|e| e.id == id)
 }
@@ -409,6 +436,50 @@ mod tests {
         assert_eq!(resolve(&home, p.id()).unwrap().dir, p.dir);
         assert!(forget(&home, p.id()).unwrap());
         assert!(dir.join(PROJECT_FILE).exists(), "forgetting leaves the folder alone");
+    }
+
+    #[test]
+    fn delete_moves_the_folder_away_and_forgets_it() {
+        let home = home();
+        let dir = home.root.join("work/Gone");
+        let p = Project::create(&dir, "Gone").unwrap();
+        remember(&home, &p, true).unwrap();
+        let other = Project::create(&home.root.join("work/Other"), "Other").unwrap();
+        remember(&home, &other, true).unwrap();
+
+        // Open projects are refused, and nothing changes.
+        let held = p.lock().unwrap();
+        let e = delete_with(&home, p.id(), |d| Ok(std::fs::remove_dir_all(d)?)).unwrap_err();
+        assert!(e.to_string().contains("close the project"), "{e}");
+        assert!(dir.exists() && find(&home, p.id()).is_some());
+        drop(held);
+
+        // A failed move to the Trash keeps the project on the list.
+        assert!(delete_with(&home, p.id(), |_| bail!("no trash here")).is_err());
+        assert!(find(&home, p.id()).is_some());
+
+        delete_with(&home, p.id(), |d| Ok(std::fs::remove_dir_all(d)?)).unwrap();
+        assert!(!dir.exists());
+        assert!(find(&home, p.id()).is_none());
+        assert!(find(&home, other.id()).is_some(), "other projects stay");
+        assert!(delete_with(&home, p.id(), |_| Ok(())).is_err(), "already gone");
+    }
+
+    #[test]
+    fn delete_leaves_a_folder_that_now_holds_another_project() {
+        let home = home();
+        let dir = home.root.join("swap");
+        let p = Project::create(&dir, "First").unwrap();
+        remember(&home, &p, true).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        // A missing folder just leaves the list.
+        let p2 = Project::create(&dir, "Second").unwrap();
+        let e = delete_with(&home, p.id(), |_| panic!("must not touch the folder")).unwrap_err();
+        assert!(e.to_string().contains("different project"), "{e}");
+        assert!(dir.join(PROJECT_FILE).exists() && p2.id() != p.id());
+        std::fs::remove_dir_all(&dir).unwrap();
+        delete_with(&home, p.id(), |_| panic!("nothing to move")).unwrap();
+        assert!(find(&home, p.id()).is_none());
     }
 
     #[test]
