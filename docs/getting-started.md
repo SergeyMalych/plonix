@@ -22,6 +22,8 @@ The Start screen opens when you launch Plonix. **Try the Demo** opens a made-up 
 2. Press **Open target** (⌘O, or the button at the top of the sidebar) and type the site you are testing. Plonix opens it in the **capture browser**, a separate browser with its own profile that routes through Plonix and trusts its certificate, so HTTPS works with nothing to install. The domain and its subdomains go into [scope](scope.md).
 3. Browse the site. Requests appear in [Traffic](traffic.md) as they happen.
 
+**Your own browser stays private.** Even when the capture browser is the Chrome you use every day, it opens as a separate window with a fresh, empty profile kept in the project folder. Your everyday logins, history, passwords, bookmarks and extensions are not used, read or recorded; only what you do in that window is captured. The first time it opens, Plonix says so in a short note you can turn off.
+
 The capture browser is Chrome, Brave, Edge or Chromium. On a Mac with only Safari, Open target offers **Get the Plonix browser**, a one-time download. Firefox works too, after one click to trust the Plonix certificate. See [Setting up capture on any Mac](setup.md).
 
 ## From a terminal
