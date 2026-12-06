@@ -482,6 +482,24 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .rtab.on { background: var(--surface); border-color: var(--line); color: var(--fg); margin-bottom: -1px; font-weight: 600; }
 .rtab .x { border: 0; background: none; color: var(--fg-3); padding: 0 2px; font-size: 11px; }
 .rtab .x:hover { color: var(--crit); }
+.rtab .cnt { font-size: 10.5px; font-weight: 600; color: var(--fg-3); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 0 6px; line-height: 15px; }
+.rtab .tdot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--ok); }
+.rtab .tdot.warn { background: var(--warn); }
+.rtab .tdot.bad { background: var(--crit); }
+/* Bench attempts: every send of the open experiment, one click away. */
+.attempts { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--line-2); background: var(--surface); border-radius: 10px; min-width: 0; }
+.attempts .t { font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-3); margin-right: 2px; white-space: nowrap; }
+.attempts .iconbtn { flex: 0 0 auto; }
+.atchips { display: flex; gap: 5px; overflow-x: auto; min-width: 0; flex: 1; scrollbar-width: thin; padding: 1px; }
+.atchip { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--fg-2); border-radius: 7px; padding: 3px 8px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.atchip:hover { border-color: var(--fg-3); }
+.atchip b { font-size: 10.5px; font-weight: 700; color: var(--fg-3); }
+.atchip .al { font-family: var(--mono); font-size: 11.5px; color: var(--fg); max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.atchip.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.atchip.resp { border-color: var(--accent); border-style: dashed; }
+.atchip.picked { box-shadow: inset 0 -2px 0 var(--warn); }
+.atchip.draft { border-style: dashed; font-style: italic; }
+.atchip.draft.on { font-style: normal; border-style: solid; }
 .rbody { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 100%; }
 .reqbar { display: flex; gap: 8px; align-items: stretch; }
 .reqbar input.method { width: 92px; flex: 0 0 auto; border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 8px; padding: 0 9px; font-family: var(--mono); font-weight: 700; font-size: 12px; outline: 0; text-transform: uppercase; }

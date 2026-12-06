@@ -410,6 +410,17 @@ const TOUR_STEPS = [
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
       if (i >= 0) R.active = i;
     },
+    target: ['#attempts', '#main .view'],
+    title: 'Attempts',
+    test: 'attempts',
+    text: `Every send in an experiment is an attempt, lined up above the request and labelled by what it changed. Click one, or press ‹ and › (${MOD_KEY}[ and ${MOD_KEY}]), to bring back its request and its response together. Edits you have not sent wait under Unsent edit, and ${MOD_KEY}⇧[ and ${MOD_KEY}⇧] move between experiment tabs.`,
+  },
+  {
+    view: 'bench',
+    prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i >= 0) R.active = i;
+    },
     target: ['.hist', '#main .view'],
     title: 'Compare',
     test: 'compare',
@@ -1173,6 +1184,30 @@ const TOUR_TESTS = {
       await t.wait(500);
       const parts = document.querySelectorAll('.modal .askparts input[type=checkbox]:checked').length;
       return `Ask Claude opened on this request with your question, and shows exactly what Claude Code gets${parts ? ` (${plural(parts, 'part')}, each one you can untick)` : ''}. Press Ask Claude and the answer is written here, then kept in Agents.`;
+    },
+  },
+  attempts: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i < 0 || R.tabs[i].history.length < 2) return 'The order lookup experiment is gone; start the demo over to get it back.';
+      const tab = R.tabs[i];
+      R.active = i;
+      tab.panel = 'send';
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#attempts'));
+      t.ring('#attempts');
+      await t.wait(700);
+      // Step back one attempt, as Mod+[ does.
+      const before = tab.cur;
+      await t.press($('#attempts .iconbtn'));
+      await t.until(() => tab.cur !== before && $('#attempts'));
+      await t.wait(400);
+      t.ring(['#attempts', '.rsplit']);
+      const k = tab.history.findIndex((e) => e.id === tab.cur);
+      if (k < 0) return 'There is no earlier attempt to go back to yet. Send once more, then try again.';
+      const e = tab.history[k];
+      return `Attempt #${attemptNo(tab, k)} is back: ${e.req.method} ${e.req.url.replace(/^[a-z]+:\/\/[^/]+/i, '')} in the editor and its ${e.status == null ? 'error' : e.status} response beside it. Press › or ${MOD_KEY}] to step forward again.`;
     },
   },
   compare: {
