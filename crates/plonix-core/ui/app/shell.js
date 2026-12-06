@@ -749,6 +749,12 @@ document.addEventListener('keydown', (e) => {
     if (S.view === 'traffic' && T.picked.size && !typing) return clearPicked();
     if ($('#inspector') && !typing) return closeInspector();
   }
+  // Bench: Mod+[ and Mod+] step through a tab's attempts; with Shift, through the experiment tabs.
+  if (S.view === 'bench' && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight') && !$('.modal')) {
+    e.preventDefault();
+    const dir = e.code === 'BracketLeft' ? -1 : 1;
+    return e.shiftKey ? openExperiment(R.active + 1 + dir) : stepAttempt(dir);
+  }
   if (S.view === 'bench' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && R.send) {
     e.preventDefault();
     return R.send();
