@@ -7,6 +7,7 @@ What changed in each Plonix release. The newest release is at the top.
 ### Added
 - **Choose your Traffic columns.** Right-click any column title to show or hide columns; Default columns puts them back. Your choice is saved with the project.
 - **Server IP.** A new IP column (off until you switch it on) shows the address each request went to, and the Lens shows it next to the protocol. Filter with `ip:203.0.113.7`, or `ip:10.0.` for a range; right-click a row to show or hide its address. HAR files keep it both ways. Requests sent through an upstream proxy, and ones captured before this version, have none.
+- **Feedback.** Report a bug or suggest a feature from the foot of the sidebar or the Help menu. The GitHub form opens with only the Plonix version and your system filled in, and nothing is sent until you press Submit.
 
 ### Changed
 - **Time is off by default in Traffic**, to leave Path more room. Switch it back on with a right-click on the column titles.
