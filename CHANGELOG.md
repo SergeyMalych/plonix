@@ -14,6 +14,17 @@ What changed in each Plonix release. The newest release is at the top.
 ### Fixed
 - **Deleting an open project** from the Start screen no longer stops with "close the project before deleting it" while the project is still closing.
 - **Bench tab tooltips** no longer name shortcuts that do not exist.
+- **Bench tabs stay with the project.** They were kept in the window, so another project, or a new window, showed the wrong tabs. Tabs you already have move over on first open.
+- **⌘↵ in a dialog** no longer sends the Bench request behind it.
+- **Shortcuts on a Mac** answer only to ⌘, so Ctrl+B and Ctrl+[ no longer act like ⌘B and ⌘[.
+- **Project names in other scripts**, such as Проект or 日本, now get a folder named after them, and two projects with the same name no longer share one folder.
+- **IPv6 servers** get brackets in URLs, so Bench, Copy URL and the Lens open the right address.
+- **`plonix replay -t`** asks for a path that starts with `/` instead of sending the request to the wrong host.
+- **`plonix connect claude --print`** includes `PLONIX_HOME` in the command it shows when you use your own Plonix folder.
+- **Starting two engines at once** can no longer make two different certificate authorities, and a certificate that does not belong to its key is refused.
+- **The traffic database** is readable only by you.
+- **The page at plonix.local** shows a project name with `<` or `&` as text.
+- **Usage stats** keep only the day, not the time, and the site accepts a set daily number of reports.
 
 ## [0.5.5] - 2026-12-07
 

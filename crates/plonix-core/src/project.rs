@@ -201,12 +201,25 @@ fn clean_name(name: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
+/// A folder in `parent` for a new project called `name`: its slug, or the
+/// slug with -2, -3… when that folder is already taken by something else.
+pub fn new_dir(parent: &Path, name: &str) -> PathBuf {
+    let base = slug(name);
+    let taken = |d: &Path| d.exists() && std::fs::read_dir(d).map(|mut r| r.next().is_some()).unwrap_or(true);
+    let first = parent.join(&base);
+    if !taken(&first) {
+        return first;
+    }
+    (2..).map(|n| parent.join(format!("{base}-{n}"))).find(|d| !taken(d)).unwrap()
+}
+
 /// A folder name for a project name: `Shop (staging)` → `shop-staging`.
+/// Letters of any script stay (`Проект` → `проект`).
 pub fn slug(name: &str) -> String {
     let s: String = name
         .trim()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c.to_ascii_lowercase() } else { '-' })
+        .flat_map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c.to_lowercase().collect::<Vec<_>>() } else { vec!['-'] })
         .collect();
     let mut out = String::new();
     for c in s.chars() {
@@ -339,7 +352,12 @@ pub fn resolve(home: &Home, selector: &str) -> Result<Project> {
     if let Some(e) = hit {
         return Project::load(&e.path).with_context(|| format!("project '{}' is no longer at {}", e.name, e.path.display()));
     }
-    let dir = home.default_projects_dir().join(slug(sel));
+    let mut dir = home.default_projects_dir().join(slug(sel));
+    // A folder of that slug may hold a project of another name: then this
+    // one gets a folder of its own instead of opening that one.
+    if dir.join(PROJECT_FILE).exists() && Project::load(&dir).map(|p| !p.name().eq_ignore_ascii_case(sel) && slug(p.name()) != slug(sel)).unwrap_or(false) {
+        dir = new_dir(&home.default_projects_dir(), sel);
+    }
     let p = if dir.join(PROJECT_FILE).exists() {
         Project::load(&dir)?
     } else {
@@ -502,6 +520,12 @@ mod tests {
         assert!(!home.project_db("example.com").exists());
         assert_eq!(slug("Shop (staging)"), "shop-staging");
         assert_eq!(slug("../.."), "project");
+        assert_eq!(slug("Проект Альфа"), "проект-альфа");
+        assert_eq!(slug("日本 shop"), "日本-shop");
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(new_dir(dir.path(), "🙂"), dir.path().join("project"));
+        std::fs::create_dir_all(dir.path().join("project/x")).unwrap();
+        assert_eq!(new_dir(dir.path(), "🙂🙂"), dir.path().join("project-2"));
     }
 
     #[test]

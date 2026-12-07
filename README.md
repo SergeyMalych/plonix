@@ -344,7 +344,7 @@ Plonix is signed and notarized by Apple: the first time you open it, macOS asks 
 
 **[Install and open Plonix, step by step with pictures](docs/install.md)** (also at [plonix.io/docs/install](https://plonix.io/docs/install.html)) walks through each prompt on Mac and Windows.
 
-<a href="docs/install.md"><img src="site/assets/install-mac-3-light.webp" width="560" alt="System Settings, Privacy &amp; Security: click Open Anyway next to “Plonix” was blocked to protect your Mac"></a>
+<a href="docs/install.md"><img src="site/assets/install-mac-open-light.webp" width="560" alt="The macOS dialog: “Plonix” is an app downloaded from the Internet. Are you sure you want to open it? Apple checked it for malicious software and none was detected. Click Open."></a>
 
 On Windows, download **[Plonix for Windows](https://github.com/SergeyMalych/plonix/releases/latest/download/Plonix-Windows-setup.exe)** (64-bit Windows 10 or 11) and run it. The installer is not code-signed yet, so Windows SmartScreen may say it protected your PC: click **More info**, then **Run anyway**. Plonix keeps its data in `%USERPROFILE%\.plonix`, opens targets in Chrome, Edge, Brave or Firefox, and adds its certificate to your own trusted root certificates when Firefox needs it. How the Windows installer is signed is in the [code signing policy](docs/code-signing.md).
 

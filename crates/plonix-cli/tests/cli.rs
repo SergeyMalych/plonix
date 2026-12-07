@@ -943,7 +943,7 @@ fn connect_claude_adds_the_mcp_server() {
     // --print changes nothing and shows the config to paste.
     std::fs::remove_file(dir.path().join("claude-args.txt")).unwrap();
     let out = p.run(&["connect", "claude", "--print"]).ok().stdout();
-    assert!(out.contains("claude mcp add --scope user plonix --") && out.contains("\"mcpServers\""), "{out}");
+    assert!(out.contains("claude mcp add --scope user --env PLONIX_HOME=") && out.contains(" plonix -- ") && out.contains("\"mcpServers\""), "{out}");
     assert!(!dir.path().join("claude-args.txt").exists());
 }
 
