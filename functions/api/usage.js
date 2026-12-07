@@ -85,6 +85,9 @@ const ARCHES = new Set(['aarch64', 'x86_64', 'x86', 'arm']);
 const LOOK = { style: ['studio', 'classic'], theme: ['auto', 'light', 'dark'], density: ['dense', 'roomy'] };
 
 const MAX_BYTES = 8192;
+// New rows a day, all installs together. Far above real use; it keeps a flood of made-up reports from
+// filling the database or the 30 days the stats page reads.
+const DAILY_MAX = 20000;
 const MAX_COUNT = 1000000;
 const done = () => new Response(null, { status: 204 });
 const bad = () => new Response(null, { status: 400 });
@@ -159,14 +162,18 @@ export async function onRequestPost({ request, env }) {
   if (!report) return bad();
   if (!env.USAGE) return done();
   const now = new Date();
+  const today = now.toISOString().slice(0, 10);
   try {
-    // One report per install per day; a second one the same day is ignored.
+    const seen = await env.USAGE.prepare('SELECT COUNT(*) AS n FROM usage_reports WHERE day = ?').bind(today).first();
+    if ((seen?.n || 0) >= DAILY_MAX) return done();
+    // One report per install per day; a second one the same day is ignored. Only the date is kept, not the
+    // time of day (received_at is that day's midnight, UTC).
     await env.USAGE.prepare(
       'INSERT OR IGNORE INTO usage_reports (day, received_at, install_id, version, os, os_version, arch, counts, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
       .bind(
-        now.toISOString().slice(0, 10),
-        Math.floor(now.getTime() / 1000),
+        today,
+        Math.floor(Date.parse(`${today}T00:00:00Z`) / 1000),
         report.install,
         report.version,
         report.os,

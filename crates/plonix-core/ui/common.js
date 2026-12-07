@@ -8,6 +8,7 @@
 
 /** Plonix runs on Macs and Windows PCs; text that names the computer says which. */
 const ON_WINDOWS = /Windows/.test(navigator.userAgent);
+const ON_MAC = /Mac/.test(navigator.platform || navigator.userAgent);
 const THIS_COMPUTER = ON_WINDOWS ? 'this PC' : 'this Mac';
 
 /* ---------- DOM helpers ---------- */

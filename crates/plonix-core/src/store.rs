@@ -323,6 +323,24 @@ pub struct Store {
     conn: Mutex<Connection>,
 }
 
+/// Captured traffic holds cookies, tokens and client-certificate keys: only
+/// the user may read it. Creates the file if needed, and tightens an existing
+/// one (older versions left it readable by other users of the computer).
+fn make_private(path: &Path, create: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        if create && !path.exists() {
+            let _ = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(path);
+        }
+        if path.exists() {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (path, create);
+}
+
 const SUMMARY_COLS: &str = "e.id, e.ts, e.method, e.scheme, e.host, e.port, e.path, e.query, e.status, e.mime, e.resp_len, e.duration_ms, e.source, e.edited, e.replaced IS NOT NULL, e.server_ip";
 
 /// The ORDER BY for a Traffic column sort (see [`Store::search_sorted`]).
@@ -357,8 +375,17 @@ const EXCHANGE_COLS: &str = "id, ts, scheme, host, port, method, path, query, re
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        make_private(path, true);
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-        Self::init(conn)
+        let store = Self::init(conn)?;
+        // SQLite gives its -wal and -shm files the database's mode, but ones
+        // left by an older version may still be readable by others.
+        for ext in ["-wal", "-shm"] {
+            let mut side = path.as_os_str().to_owned();
+            side.push(ext);
+            make_private(Path::new(&side), false);
+        }
+        Ok(store)
     }
 
     pub fn open_in_memory() -> Result<Self> {
@@ -1752,6 +1779,25 @@ mod tests {
         assert!(!Query::parse("ip:10.").unwrap().matches(&full, true));
         let (sorted, _) = s.search_sorted(&Query::default(), &rules, Some("ip"), 50, 0).unwrap();
         assert_eq!(sorted.last().unwrap().server_ip, None, "rows with no address sort last");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_database_is_readable_only_by_its_owner() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("traffic.db");
+        let s = Store::open(&db).unwrap();
+        s.insert_exchange(&sample("www.example.com", "GET", "/", 200, "")).unwrap();
+        for f in std::fs::read_dir(dir.path()).unwrap() {
+            let f = f.unwrap();
+            let mode = f.metadata().unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{:?}", f.file_name());
+        }
+        drop(s);
+        std::fs::set_permissions(&db, std::fs::Permissions::from_mode(0o644)).unwrap();
+        Store::open(&db).unwrap();
+        assert_eq!(std::fs::metadata(&db).unwrap().permissions().mode() & 0o777, 0o600, "an older database is tightened");
     }
 
     #[test]

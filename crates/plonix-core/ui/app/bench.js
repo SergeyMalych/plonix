@@ -7,6 +7,12 @@
    ====================================================================== */
 
 const R = { tabs: [], active: 0, mode: 'response' };
+/**
+ * Bench tabs are kept with the project (in its database), not in the
+ * browser: they survive a new API port, and the requests' cookies and tokens
+ * stay in the project folder. Earlier versions kept them in this browser;
+ * those are moved over on first load (loadBenchTabs).
+ */
 (function loadBench() {
   const saved = pstore('plonix.bench');
   if (saved && Array.isArray(saved.tabs)) {
@@ -14,9 +20,30 @@ const R = { tabs: [], active: 0, mode: 'response' };
     R.active = Math.min(saved.active || 0, Math.max(0, R.tabs.length - 1));
   }
 })();
-function saveBench() {
+function benchState() {
   const tabs = R.tabs.map((t) => ({ ...t, error: undefined, picks: [], runState: undefined }));
-  pstore('plonix.bench', { tabs: tabs.slice(-30), active: R.active });
+  return { tabs: tabs.slice(-30), active: Math.min(R.active, 29) };
+}
+function saveBench() {
+  clearTimeout(R.saveT);
+  R.saveT = setTimeout(() => api('/api/views/bench', { method: 'PUT', body: benchState() }).catch((e) => console.warn('saving Bench tabs:', e.message)), 300);
+}
+/** At start: the project's Bench tabs, or this browser's older ones moved into the project. */
+async function loadBenchTabs() {
+  const local = pstore('plonix.bench');
+  try {
+    if (local && Array.isArray(local.tabs)) {
+      // This browser's tabs are the newest the person worked on (loaded above): move them over.
+      await api('/api/views/bench', { method: 'PUT', body: benchState() });
+      pstore('plonix.bench', null);
+      return;
+    }
+    const kept = await api('/api/views/bench');
+    if (kept && Array.isArray(kept.tabs)) {
+      R.tabs = kept.tabs;
+      R.active = Math.min(kept.active || 0, Math.max(0, R.tabs.length - 1));
+    }
+  } catch (_) {}
 }
 const tabNo = () => (R.counter = (R.counter || R.tabs.length) + 1);
 

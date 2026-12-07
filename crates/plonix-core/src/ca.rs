@@ -15,7 +15,7 @@ use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 
-use crate::paths::{Home, write_private};
+use crate::paths::{Home, write_atomic, write_private};
 
 pub struct CertAuthority {
     ca_pem: String,
@@ -30,15 +30,41 @@ impl CertAuthority {
     /// Loads the CA from the Plonix home directory, creating it on first run.
     pub fn load_or_create(home: &Home) -> Result<Self> {
         let (cert_path, key_path) = (home.ca_cert(), home.ca_key());
+        if let Some(dir) = cert_path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        // The app and the CLI can start at the same moment on a first run: one
+        // of them makes the CA while the other waits, so the key and the
+        // certificate always come from the same run.
+        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(cert_path.with_file_name("ca.lock"))?;
+        lock.lock().context("waiting for the CA lock")?;
         if cert_path.exists() && key_path.exists() {
             let cert = std::fs::read_to_string(&cert_path)?;
             let key = std::fs::read_to_string(&key_path)?;
-            return Self::from_pem(&cert, &key);
+            let ca = Self::from_pem(&cert, &key)?;
+            if !Self::key_matches(&cert, &key) {
+                anyhow::bail!(
+                    "the Plonix CA certificate ({}) does not belong to its key ({}), so HTTPS sites would fail; move both files away and start Plonix again to make a new CA, then trust it again",
+                    cert_path.display(),
+                    key_path.display()
+                );
+            }
+            return Ok(ca);
         }
         let (cert, key) = Self::generate_pem()?;
+        // Each file appears whole or not at all, the key first.
         write_private(&key_path, key.as_bytes())?;
-        std::fs::write(&cert_path, cert.as_bytes())?;
+        write_atomic(&cert_path, cert.as_bytes())?;
         Self::from_pem(&cert, &key)
+    }
+
+    /// True when the certificate's public key is the one of `key_pem`.
+    fn key_matches(cert_pem: &str, key_pem: &str) -> bool {
+        let (Ok(der), Ok(key)) = (rustls_pemfile_der(cert_pem), KeyPair::from_pem(key_pem)) else { return false };
+        match x509_parser::parse_x509_certificate(&der) {
+            Ok((_, cert)) => cert.public_key().subject_public_key.data.as_ref() == key.public_key_raw(),
+            Err(_) => false,
+        }
     }
 
     /// Creates a brand-new CA certificate and key, both PEM encoded.
@@ -201,5 +227,27 @@ mod tests {
         let (_, parsed) = x509_parser::parse_x509_certificate(leaf.cert[0].as_ref()).unwrap();
         let (_, root) = x509_parser::parse_x509_certificate(a.ca_der().as_ref()).unwrap();
         parsed.verify_signature(Some(root.public_key())).unwrap();
+    }
+
+    #[test]
+    fn first_runs_at_the_same_moment_share_one_ca() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let prints: Vec<String> = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..6).map(|_| s.spawn(|| CertAuthority::load_or_create(&Home { root: root.clone() }).unwrap().fingerprint())).collect();
+            runs.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        assert!(prints.windows(2).all(|w| w[0] == w[1]), "{prints:?}");
+    }
+
+    #[test]
+    fn a_key_from_another_ca_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home { root: dir.path().to_path_buf() };
+        CertAuthority::load_or_create(&home).unwrap();
+        let (_, other_key) = CertAuthority::generate_pem().unwrap();
+        std::fs::write(home.ca_key(), other_key).unwrap();
+        let e = CertAuthority::load_or_create(&home).expect_err("mismatch must be refused");
+        assert!(e.to_string().contains("does not belong"), "{e}");
     }
 }

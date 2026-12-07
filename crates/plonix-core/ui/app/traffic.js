@@ -1426,7 +1426,7 @@ function drawRows(freshAbove) {
     const cell = {
       n: () => h('td', { class: 'num', text: ex.id }),
       method: () => h('td', null, h('span', { class: 'meth m-' + ex.method, text: ex.method })),
-      host: () => h('td', { class: 'host c-host', text: ex.host + (ex.port !== 443 && ex.port !== 80 ? ':' + ex.port : ''), title: ex.host }),
+      host: () => h('td', { class: 'host c-host', text: (ex.host.includes(':') ? `[${ex.host}]` : ex.host) + (ex.port !== 443 && ex.port !== 80 ? ':' + ex.port : ''), title: ex.host }),
       ip: () => h('td', { class: 'ip c-ip', text: ex.server_ip || '', title: ex.server_ip || null }),
       path: () =>
         T.shortPath
