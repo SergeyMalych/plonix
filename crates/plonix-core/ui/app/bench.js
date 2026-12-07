@@ -143,7 +143,7 @@ function renderBench(main) {
     R.tabs.map((t, i) =>
       h(
         'div',
-        { class: 'rtab' + (i === R.active ? ' on' : ''), title: t.url + (i < 9 ? `  (${MOD_KEY}⇧${i + 1})` : ''), onclick: () => ((R.active = i), saveBench(), renderBench(main)) },
+        { class: 'rtab' + (i === R.active ? ' on' : ''), title: t.url, onclick: () => ((R.active = i), saveBench(), renderBench(main)) },
         tabDot(t),
         h('span', { class: 'nm', text: t.name }),
         t.history && t.history.length ? h('span', { class: 'cnt', text: String(t.history.length), title: `${t.history.length} send${t.history.length === 1 ? '' : 's'} in this experiment` }) : null,

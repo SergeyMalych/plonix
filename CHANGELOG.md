@@ -2,6 +2,19 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [0.5.6] - 2026-12-08
+
+### Added
+- **Choose your Traffic columns.** Right-click any column title to show or hide columns; Default columns puts them back. Your choice is saved with the project.
+- **Server IP.** A new IP column (off until you switch it on) shows the address each request went to, and the Lens shows it next to the protocol. Filter with `ip:203.0.113.7`, or `ip:10.0.` for a range; right-click a row to show or hide its address. HAR files keep it both ways. Requests sent through an upstream proxy, and ones captured before this version, have none.
+
+### Changed
+- **Time is off by default in Traffic**, to leave Path more room. Switch it back on with a right-click on the column titles.
+
+### Fixed
+- **Deleting an open project** from the Start screen no longer stops with "close the project before deleting it" while the project is still closing.
+- **Bench tab tooltips** no longer name shortcuts that do not exist.
+
 ## [0.5.5] - 2026-12-07
 
 ### Added
@@ -290,6 +303,7 @@ The first public release of Plonix for Mac.
 - Crash reports stay on your Mac; Plonix offers to open a prefilled GitHub issue and never sends anything on its own.
 - Documentation at plonix.io/docs.
 
+[0.5.6]: https://github.com/SergeyMalych/plonix/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/SergeyMalych/plonix/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/SergeyMalych/plonix/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/SergeyMalych/plonix/compare/v0.5.2...v0.5.3
