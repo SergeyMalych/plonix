@@ -10,6 +10,7 @@ What changed in each Plonix release. The newest release is at the top.
 
 ### Changed
 - **Time is off by default in Traffic**, to leave Path more room. Switch it back on with a right-click on the column titles.
+- **The Bench request editor shows the request line again**, such as `GET /v1/orders/1041 HTTP/1.1`, in Raw and Tidy. Editing it changes the method and URL, and the other way round.
 
 ### Fixed
 - **Deleting an open project** from the Start screen no longer stops with "close the project before deleting it" while the project is still closing.
