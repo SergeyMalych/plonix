@@ -20,10 +20,16 @@
 # A run that stops part way (for example because the screen locked) keeps its
 # work in ~/Plonix/release-work/<tag>; run the same command again to continue.
 #
-# Settings (environment variables, all optional):
-#   APPLE_SIGNING_IDENTITY   Identity to sign with. Default: the one
-#                            "Developer ID Application" identity in your
-#                            keychain.
+# Settings (environment variables, all optional). Put the ones you always
+# use in ~/Plonix/signing.env (lines like APPLE_TEAM_ID=AB12CD34EF); the
+# script reads it first, and variables set on the command line win.
+#   APPLE_TEAM_ID            Sign with the Developer ID Application identity of
+#                            this team (the 10 characters in parentheses in
+#                            `security find-identity -v -p codesigning`).
+#                            Needed when the keychain has more than one.
+#   APPLE_SIGNING_IDENTITY   Full identity name to sign with. Default: the
+#                            one Developer ID Application identity in your
+#                            keychain, or the one of APPLE_TEAM_ID.
 #   APPLE_KEYCHAIN_PROFILE   notarytool profile saved with
 #                            `xcrun notarytool store-credentials`.
 #                            Default: plonix-notary.
@@ -32,6 +38,7 @@
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  Its password, if it has one.
 #   PLONIX_REPO              Default: SergeyMalych/plonix
 #   PLONIX_RELEASE_WORK      Work folder. Default: ~/Plonix/release-work/<tag>
+#   PLONIX_SIGNING_ENV       Settings file. Default: ~/Plonix/signing.env
 #
 # Needs: Xcode command line tools, gh (signed in), jq, and npx or cargo tauri.
 
@@ -86,24 +93,54 @@ else
   die "install Node.js (for npx) or the Tauri CLI (cargo install tauri-cli)"
 fi
 
+# Settings saved on this Mac. Variables already set in the environment win.
+signing_env="${PLONIX_SIGNING_ENV:-$HOME/Plonix/signing.env}"
+if [ -f "$signing_env" ]; then
+  while IFS='=' read -r name value; do
+    case "$name" in
+      APPLE_TEAM_ID | APPLE_SIGNING_IDENTITY | APPLE_KEYCHAIN_PROFILE | PLONIX_UPDATER_KEY | PLONIX_REPO) ;;
+      *) continue ;;
+    esac
+    value="${value%\"}"
+    value="${value#\"}"
+    [ -n "${!name:-}" ] || printf -v "$name" '%s' "$value"
+  done < <(sed -e 's/^[[:space:]]*export[[:space:]]*//' -e 's/[[:space:]]*$//' "$signing_env" | grep -E '^[A-Z_]+=')
+  repo="${PLONIX_REPO:-$repo}"
+fi
+
 export APPLE_KEYCHAIN_PROFILE="${APPLE_KEYCHAIN_PROFILE:-plonix-notary}"
 updater_key="${PLONIX_UPDATER_KEY:-$HOME/Plonix/signing-keys/plonix-updater.key}"
 [ -f "$updater_key" ] || die "update key not found at $updater_key (set PLONIX_UPDATER_KEY)"
 
 if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
   identities="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | sort -u)"
-  count="$(printf '%s' "$identities" | grep -c . || true)"
-  [ "$count" -ge 1 ] || die "no Developer ID Application identity in your keychain (docs/releasing.md, step 2)"
-  [ "$count" -eq 1 ] || die "several Developer ID identities; pick one with APPLE_SIGNING_IDENTITY"
+  [ -n "$identities" ] || die "no Developer ID Application identity in your keychain (docs/releasing.md, step 2)"
+  if [ -n "${APPLE_TEAM_ID:-}" ]; then
+    identities="$(grep -F "($APPLE_TEAM_ID)" <<<"$identities" || true)"
+    [ -n "$identities" ] || die "no Developer ID Application identity of team $APPLE_TEAM_ID in your keychain (docs/releasing.md, step 2)"
+  fi
+  count="$(grep -c . <<<"$identities" || true)"
+  if [ "$count" -ne 1 ]; then
+    echo "Developer ID Application identities in your keychain:" >&2
+    sed 's/^/  /' <<<"$identities" >&2
+    die "several Developer ID identities; pick a team with APPLE_TEAM_ID (or put APPLE_TEAM_ID=... in $signing_env)"
+  fi
   APPLE_SIGNING_IDENTITY="$identities"
 fi
+# The team is the part in parentheses at the end of the identity name.
+team="$(sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p' <<<"$APPLE_SIGNING_IDENTITY")"
+if [ -n "${APPLE_TEAM_ID:-}" ] && [ "$team" != "$APPLE_TEAM_ID" ]; then
+  die "APPLE_SIGNING_IDENTITY is of team ${team:-unknown}, not APPLE_TEAM_ID $APPLE_TEAM_ID"
+fi
 export APPLE_SIGNING_IDENTITY
+export PLONIX_EXPECT_TEAM_ID="$team"
 unset APPLE_CERTIFICATE APPLE_ID APPLE_API_KEY
 
 step "Checking the release"
 info="$(gh release view "$tag" --repo "$repo" --json isDraft,assets)" ||
   die "no release $tag in $repo yet; wait for the Release workflow to finish"
 echo "Signing as: $APPLE_SIGNING_IDENTITY"
+echo "Apple team: ${team:-unknown}"
 echo "Notarizing with the keychain profile: $APPLE_KEYCHAIN_PROFILE"
 xcrun notarytool history --keychain-profile "$APPLE_KEYCHAIN_PROFILE" >/dev/null ||
   die "the notarytool profile $APPLE_KEYCHAIN_PROFILE does not work (docs/releasing.md, step 3)"
