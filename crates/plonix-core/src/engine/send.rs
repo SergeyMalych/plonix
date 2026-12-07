@@ -199,6 +199,10 @@ impl Engine {
         let target = req.target.clone().unwrap_or_else(|| {
             if orig.query.is_empty() { orig.path.clone() } else { format!("{}?{}", orig.path, orig.query) }
         });
+        // The target is pasted after the host, so `x` would turn `example.com` into `example.comx`.
+        if !target.starts_with('/') {
+            return Err(SendError::BadRequest(format!("the target is a path that starts with /, such as /{}", target.trim_start_matches('/'))));
+        }
         if orig.req_truncated && req.body.is_none() {
             return Err(SendError::BadRequest(format!(
                 "only the first {} bytes of request {}'s body were recorded, so it cannot be sent again as it was; give the body to send",

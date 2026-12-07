@@ -924,13 +924,18 @@ fn local_page(path: &str, ctx: &Ctx) -> ProxyResponse {
                  <h1>Plonix proxy is running</h1><p>Project <b>{}</b>, {} requests captured.</p>\
                  <p><a href=\"/ca.pem\">Download the Plonix CA certificate</a> and trust it to intercept HTTPS.</p>\
                  <p>Fingerprint (SHA-256):<br><code>{}</code></p></body>",
-                ctx.engine.project,
+                html_escape(&ctx.engine.project),
                 ctx.engine.store.count().unwrap_or(0),
                 ctx.engine.ca.fingerprint()
             );
             Response::builder().header("content-type", "text/html; charset=utf-8").body(full_body(html)).unwrap()
         }
     }
+}
+
+/// Text for an HTML page: the project name is the user's own text.
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
 fn error_page(status: StatusCode, msg: &str) -> ProxyResponse {

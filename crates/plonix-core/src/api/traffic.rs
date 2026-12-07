@@ -374,8 +374,10 @@ async fn set_view_state(State(s): State<AppState>, Path(view): Path<String>, Jso
     if !valid_view(&view) {
         return err(StatusCode::BAD_REQUEST, "bad_request", "unknown view name");
     }
-    if !state.is_object() || state.to_string().len() > 64 * 1024 {
-        return err(StatusCode::BAD_REQUEST, "bad_request", "state must be a JSON object under 64 KB");
+    // The Bench keeps its experiment tabs here (requests and their history), so it gets more room.
+    let limit = if view == "bench" { 8 * 1024 * 1024 } else { 64 * 1024 };
+    if !state.is_object() || state.to_string().len() > limit {
+        return err(StatusCode::BAD_REQUEST, "bad_request", &format!("state must be a JSON object under {} KB", limit / 1024));
     }
     match s.engine.store.set_view_state(&view, &state) {
         Ok(()) => Json(state).into_response(),

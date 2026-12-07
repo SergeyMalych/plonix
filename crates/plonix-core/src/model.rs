@@ -125,10 +125,12 @@ pub struct Exchange {
 impl Exchange {
     pub fn url(&self) -> String {
         let default = (self.scheme == "https" && self.port == 443) || (self.scheme == "http" && self.port == 80);
+        // An IPv6 address goes in brackets, so its colons are not read as the port.
+        let host = if self.host.contains(':') && !self.host.starts_with('[') { format!("[{}]", self.host) } else { self.host.clone() };
         let mut url = if default {
-            format!("{}://{}{}", self.scheme, self.host, self.path)
+            format!("{}://{}{}", self.scheme, host, self.path)
         } else {
-            format!("{}://{}:{}{}", self.scheme, self.host, self.port, self.path)
+            format!("{}://{}:{}{}", self.scheme, host, self.port, self.path)
         };
         if !self.query.is_empty() {
             url.push('?');
@@ -383,4 +385,17 @@ pub fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ipv6_hosts_are_bracketed_in_urls() {
+        let ex = Exchange { scheme: "http".into(), host: "::1".into(), port: 28004, path: "/a".into(), query: "b=1".into(), ..Default::default() };
+        assert_eq!(ex.url(), "http://[::1]:28004/a?b=1");
+        let ex = Exchange { scheme: "https".into(), host: "example.com".into(), port: 443, path: "/".into(), ..Default::default() };
+        assert_eq!(ex.url(), "https://example.com/");
+    }
 }
