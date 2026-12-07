@@ -116,6 +116,10 @@ pub struct Exchange {
     /// for one (`CN=alice for *.example.com`), see [`crate::clientcert`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_cert: Option<String>,
+    /// The IP address of the server the request went to. Empty when it
+    /// went through an upstream proxy, and in older captures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_ip: Option<String>,
 }
 
 impl Exchange {
@@ -204,6 +208,9 @@ pub struct ExchangeSummary {
     /// Rules changed it on the way (see [`crate::replace`]).
     #[serde(default)]
     pub replaced: bool,
+    /// The server's IP address, when it was recorded.
+    #[serde(default)]
+    pub server_ip: Option<String>,
 }
 
 /// What the captured traffic contains, for suggesting filters that matter.

@@ -239,6 +239,7 @@ async function filterTour() {
     ['method:POST', 'request method'],
     ['path:/api', 'path prefix (globs: path:*admin*)'],
     ['ext:js  mime:json', 'file extension, response type'],
+    ['ip:10.0.', 'server IP address, or a range ending in a dot'],
     ['kind:static', 'images, fonts, styles, scripts and media'],
     ['scope:in  source:replay', 'in scope or not; captured or sent from the Bench'],
     ['is:auth', 'a named filter from a filter pack (see + Filter)'],
@@ -296,6 +297,13 @@ const TOUR_STEPS = [
     title: 'Short paths',
     test: 'shortpath',
     text: 'Long paths full of ids and tokens are hard to scan. Short path folds them into {id} and {token}, as the Map does, and keeps the last part of each path in view. Hover a row for the full path.',
+  },
+  {
+    view: 'traffic',
+    target: '.ttable thead',
+    title: 'More columns',
+    test: 'columns',
+    text: 'Right-click any column title to choose the columns you want. The server’s IP address starts hidden; switch it on here, filter by it with ip:, or right-click a row to show only or hide its address.',
   },
   {
     view: 'traffic',
@@ -1397,6 +1405,40 @@ const TOUR_TESTS = {
         if (was === null) return;
         if (T.shortPath !== was) setShortPath(was);
         was = null;
+      },
+    };
+  })(),
+  columns: (() => {
+    let was = null;
+    return {
+      run: async (t) => {
+        const head = await t.until(() => $('.ttable thead'));
+        if (!head) return 'Columns live in Traffic.';
+        was = T.colOn ? T.colOn.slice() : null;
+        T.tourColsSaved = true;
+        if (colShown('ip')) setColumn('ip', false);
+        await t.wait(300);
+        const th = $('.ttable thead th[data-col="host"]');
+        const r = th.getBoundingClientRect();
+        th.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom }));
+        const item = await t.until(() => [...document.querySelectorAll('.colmenu button')].find((b) => /ip/i.test(b.textContent)));
+        if (!item) return 'Right-click a column title to choose columns.';
+        await t.press(item);
+        await t.wait(400);
+        const cells = [...document.querySelectorAll('#rows td.ip')].filter((c) => c.textContent);
+        t.ring(cells[0] || '.ttable thead');
+        const ips = new Set(cells.map((c) => c.textContent));
+        return cells.length
+          ? `The IP column is on: ${plural(ips.size, 'server address', 'server addresses')} among the rows on screen. Hosts that share an address are often one server behind different names.`
+          : 'The IP column is on. Requests captured from now on fill it in.';
+      },
+      undo: () => {
+        if (!T.tourColsSaved) return;
+        T.tourColsSaved = false;
+        T.colOn = was;
+        was = null;
+        redrawColumns();
+        saveTrafficColumns();
       },
     };
   })(),

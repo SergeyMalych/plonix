@@ -211,6 +211,13 @@ code, .mono { font-family: var(--mono); }
 .ctxmenu .mkey { font: inherit; font-size: 11px; color: var(--fg-3); background: none; border: 0; padding: 0; }
 .ctxmenu button:hover .mkey, .ctxmenu button:focus .mkey { color: inherit; opacity: .8; }
 .ctxmenu .msep { height: 1px; background: var(--line-2); margin: 4px 6px; }
+.colmenu { min-width: 170px; }
+.colmenu .mhead { padding: 4px 10px 2px; font-size: 10px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-3); }
+.colmenu button { display: flex; align-items: center; gap: 6px; }
+.colmenu .ck { width: 12px; flex: 0 0 auto; text-align: center; }
+.ttable td.ip { font-family: var(--mono); font-size: 11px; color: var(--fg-2); }
+.ttable tr.out td.ip { color: var(--fg-3); }
+.insp-head .meta .srvip { font-family: var(--mono); }
 .pane { flex: 1; min-height: 0; overflow: auto; }
 
 /* buttons */
@@ -312,7 +319,7 @@ code, .mono { font-family: var(--mono); }
 .insp-head .lensctl { display: inline-flex; gap: 2px; margin-left: auto; }
 @media (max-width: 1000px) {
   .insp-head { gap: 8px; }
-  .insp-head .lens, .insp-head .meta > span:not([class]) { display: none; }
+  .insp-head .lens, .insp-head .meta > span:not([class]), .insp-head .meta > .srvip { display: none; }
   .insp-head .ip { min-width: 90px; }
 }
 .insp-head { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--line-2); flex-wrap: wrap; }
@@ -719,6 +726,7 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 @media (max-width: 1180px) {
   .ttable .c-ms { display: none; }
   .ttable col.c-host { width: 160px !important; }
+  .ttable col.c-ip { width: 112px !important; }
 }
 
 @media (max-width: 900px) {
@@ -736,7 +744,7 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
   .mapwrap { grid-template-columns: 1fr; grid-template-rows: 35% 1fr; }
   .mapwrap .wgrip { display: none; }
   .hostlist { border-right: 0; border-bottom: 1px solid var(--line); }
-  .ttable .c-host, .ttable .c-ms, .ttable .c-size { display: none; }
+  .ttable .c-host, .ttable .c-ip, .ttable .c-ms, .ttable .c-size { display: none; }
   .engine .full { display: none; }
 }
 

@@ -14,6 +14,7 @@ method:POST               HTTP method
 status:404  status:5xx    exact code, class, or status:none for no response
 path:/api                 path prefix (globs: path:*admin*)
 ext:js                    file extension of the path
+ip:203.0.113.7            server IP address (ip:10.0. or ip:10.0.* for a range)
 kind:static               images, fonts, stylesheets, scripts and media
 mime:json                 substring of the response content type
 scope:in  scope:out       in or out of the current scope
