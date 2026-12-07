@@ -303,7 +303,7 @@ const TOUR_STEPS = [
     target: '.ttable thead',
     title: 'More columns',
     test: 'columns',
-    text: 'Right-click any column title to add columns that start hidden, such as the server’s IP address. Filter by it with ip:, or right-click a row to show only or hide its address.',
+    text: 'Right-click any column title to choose the columns you want. The server’s IP address starts hidden; switch it on here, filter by it with ip:, or right-click a row to show only or hide its address.',
   },
   {
     view: 'traffic',
@@ -1414,7 +1414,8 @@ const TOUR_TESTS = {
       run: async (t) => {
         const head = await t.until(() => $('.ttable thead'));
         if (!head) return 'Columns live in Traffic.';
-        was = (T.colOn || []).slice();
+        was = T.colOn ? T.colOn.slice() : null;
+        T.tourColsSaved = true;
         if (colShown('ip')) setColumn('ip', false);
         await t.wait(300);
         const th = $('.ttable thead th[data-col="host"]');
@@ -1432,10 +1433,12 @@ const TOUR_TESTS = {
           : 'The IP column is on. Requests captured from now on fill it in.';
       },
       undo: () => {
-        if (was === null) return;
-        const on = colShown('ip');
-        if (on !== was.includes('ip')) setColumn('ip', !on);
+        if (!T.tourColsSaved) return;
+        T.tourColsSaved = false;
+        T.colOn = was;
         was = null;
+        redrawColumns();
+        saveTrafficColumns();
       },
     };
   })(),
