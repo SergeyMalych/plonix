@@ -83,6 +83,8 @@ The counted features are a fixed list:
 | `mcp_session` | An AI agent starts the Plonix MCP server |
 | `screen_traffic`, `screen_bench`, `screen_scope`, `screen_map`, `screen_users`, `screen_access`, `screen_callbacks`, `screen_findings`, `screen_agents`, `screen_market`, `screen_scans`, `screen_programs`, `screen_rules`, `screen_settings` | A screen of the project window is opened |
 
+The first-run card that asks about statistics shows the public totals from [plonix.io/analytics](https://plonix.io/analytics). To show them, Plonix fetches `plonix.io/api/stats`, which only reads: it sends nothing about you or your install, and no report is sent unless you pick **Share Anonymous Stats**.
+
 ## What is never sent
 
 - URLs, hosts, domains, paths or IP addresses from captured traffic
@@ -111,4 +113,4 @@ The Plonix website, plonix.io, counts its own page views with a small script of 
 
 The function turns these into fixed names (a page, a source such as `linkedin`, `reddit`, `hackernews` or `other`, and the two-letter country Cloudflare reports for the connection) and adds one to a total for that hour. It never stores your IP address, your browser's User-Agent or any other header, and no single visit is ever kept. Requests that look like bots are not counted. If your browser sends Global Privacy Control or Do Not Track, the script sends nothing at all.
 
-These totals are public too: [plonix.io/analytics](https://plonix.io/analytics) shows visits, page views, download clicks, where visits come from, which pages are read and visitors' countries, over the last 24 hours, 7 days and 30 days. The website has no other trackers and no ads. The usage statistics above come only from Plonix itself, never from the website.
+These totals are public too: [plonix.io/analytics](https://plonix.io/analytics) shows visits, page views, download clicks, where visits come from, which pages are read and visitors' countries, over the last 24 hours, 7 days and 30 days. The website has no other trackers and no ads. Its pages load their typeface from Google Fonts, so your browser also asks Google's font servers for it, as with any site that uses them. The usage statistics above come only from Plonix itself, never from the website.

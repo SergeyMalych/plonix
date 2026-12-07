@@ -112,8 +112,9 @@ fn claude(ctx: &Ctx, a: ClaudeArgs) -> Result<()> {
             println!("  ! {:<13}the `claude` command was not found, so nothing was changed", "Claude Code");
         }
         println!(
-            "\nAdd Plonix to Claude Code with:\n\n  claude mcp add --scope {} {NAME} -- {command}\n\nor put this in a project's .mcp.json:\n\n{}",
+            "\nAdd Plonix to Claude Code with:\n\n  claude mcp add --scope {}{} {NAME} -- {command}\n\nor put this in a project's .mcp.json:\n\n{}",
             a.scope.as_str(),
+            cfg["env"]["PLONIX_HOME"].as_str().map(|h| format!(" --env PLONIX_HOME={}", shell_quote(h))).unwrap_or_default(),
             indent(&serde_json::to_string_pretty(&snippet)?)
         );
     }
@@ -132,6 +133,15 @@ fn claude(ctx: &Ctx, a: ClaudeArgs) -> Result<()> {
          Try it in Claude Code:\n\n  \"{EXAMPLE_PROMPT}\""
     );
     Ok(())
+}
+
+/// A word for the shell line above: quoted only when it needs to be.
+fn shell_quote(s: &str) -> String {
+    if s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-~:".contains(c)) {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
 }
 
 fn indent(s: &str) -> String {

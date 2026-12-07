@@ -409,7 +409,8 @@ async function allowCapability(name, capability, allowed) {
 function exchangeUrl(ex) {
   const scheme = ex.scheme || 'https';
   const port = ex.port && !((scheme === 'https' && ex.port === 443) || (scheme === 'http' && ex.port === 80)) ? ':' + ex.port : '';
-  return `${scheme}://${ex.host}${port}${ex.path || '/'}${ex.query ? '?' + ex.query : ''}`;
+  const host = ex.host.includes(':') && !ex.host.startsWith('[') ? `[${ex.host}]` : ex.host;
+  return `${scheme}://${host}${port}${ex.path || '/'}${ex.query ? '?' + ex.query : ''}`;
 }
 
 /** Runs a subdomain finder over the accepted scope domains and says what it added. */

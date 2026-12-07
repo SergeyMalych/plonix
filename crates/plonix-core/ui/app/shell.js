@@ -756,18 +756,21 @@ document.addEventListener('keydown', (e) => {
     if ($('#inspector') && !typing) return closeInspector();
   }
   // Bench: Mod+[ and Mod+] step through a tab's attempts; with Shift, through the experiment tabs.
-  if (S.view === 'bench' && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight') && !$('.modal')) {
+  // The platform's own modifier only: on a Mac, Ctrl+B and Ctrl+[ stay text editing keys.
+  const mod = ON_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (S.view === 'bench' && mod && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight') && !$('.modal')) {
     e.preventDefault();
     const dir = e.code === 'BracketLeft' ? -1 : 1;
     return e.shiftKey ? openExperiment(R.active + 1 + dir) : stepAttempt(dir);
   }
   // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
   // e.code, so it works whatever the keyboard layout.
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
+  if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
     e.preventDefault();
     return benchKey();
   }
-  if (S.view === 'bench' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && R.send) {
+  // Not while a dialog is open: there ⌘↵ belongs to the dialog (Save a finding…), and must not send to the target too.
+  if (S.view === 'bench' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && R.send && !$('.modal')) {
     e.preventDefault();
     return R.send();
   }

@@ -102,7 +102,8 @@ async function boot() {
   }
   syncLook();
   addEventListener('focus', syncLook);
-  if (S.status.demo) await loadDemoBench();
+  // The demo ships its Bench experiments with the project, in the same place.
+  await loadBenchTabs();
   const v = (location.hash.match(/^#\/(\w+)/) || [])[1];
   if (VIEWS[v]) S.view = v;
   if (LENS_WINDOW) {
@@ -157,19 +158,6 @@ function showLock(message) {
 
 /* ---------- the demo project ---------- */
 
-/** The demo ships its Bench experiments with the project; they are used
- * until this window has Bench tabs of its own. */
-async function loadDemoBench() {
-  if (pstore('plonix.bench')) return;
-  try {
-    const seed = await api('/api/views/bench');
-    if (Array.isArray(seed.tabs) && seed.tabs.length) {
-      R.tabs = seed.tabs;
-      R.active = seed.active || 0;
-      saveBench();
-    }
-  } catch (_) {}
-}
 
 /** A strip that says what the demo is, with the walkthrough as its one action. */
 function demoBar() {

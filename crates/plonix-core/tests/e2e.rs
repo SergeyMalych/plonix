@@ -978,7 +978,11 @@ async fn agent_settings_and_ask_context() {
         // Bodies over the extractors' old 2 MB default reach the handler, and
         // engine state kept beside UI state is not writable as a view.
         let big = serde_json::json!({ "x": "a".repeat(3 * 1024 * 1024) });
-        assert_eq!(put("/api/views/bench", &user, big).1["code"], "bad_request");
+        assert_eq!(put("/api/views/traffic", &user, big.clone()).1["code"], "bad_request");
+        // Bench tabs hold whole requests and responses, so they get more room.
+        assert_eq!(put("/api/views/bench", &user, big).0, 200);
+        let huge = serde_json::json!({ "x": "a".repeat(9 * 1024 * 1024) });
+        assert_eq!(put("/api/views/bench", &user, huge).1["code"], "bad_request");
         assert_eq!(put("/api/views/users", &user, serde_json::json!({ "x": 1 })).1["code"], "bad_request");
 
         // AgentSettings uses serde defaults, so a partial body sets the rest.

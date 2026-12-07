@@ -500,7 +500,7 @@ async fn create(State(hub): State<Arc<Hub>>, Json(b): Json<CreateBody>) -> Respo
     if !parent.is_absolute() {
         return err(StatusCode::BAD_REQUEST, "bad_request", "the location must be a full path, such as ~/Plonix");
     }
-    let dir = parent.join(project::slug(&b.name));
+    let dir = project::new_dir(&parent, &b.name);
     let home = hub.home.clone();
     let r = tokio::task::spawn_blocking(move || -> Result<Project> {
         let p = Project::create(&dir, &b.name)?;
