@@ -14,6 +14,7 @@
 //! method:POST           status:404  status:5xx  status:none (no response)
 //! path:/api             path prefix (globs: path:*admin*)
 //! ext:js                file extension of the path
+//! ip:203.0.113.7        server IP address (ip:10.0.* or ip:10.0. for a range)
 //! mime:json             substring of the response content type
 //! kind:static           images, fonts, stylesheets, scripts and media
 //! scope:in | scope:out  source:proxy | source:replay | source:import
@@ -31,6 +32,8 @@ use crate::model::{Exchange, Source};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Field {
     Host(String),
+    /// The server's IP address: exact, a prefix ending in `.` or `:`, or a glob.
+    Ip(String),
     Method(String),
     Status(StatusMatch),
     Path(String),
@@ -149,6 +152,10 @@ fn field_matches(field: &Field, ex: &Exchange, in_scope: bool, text: &mut Option
             let host = ex.host.to_ascii_lowercase();
             if h.contains('*') { glob_match(h, &host) } else { host == *h || host.ends_with(&format!(".{h}")) }
         }
+        Field::Ip(p) => {
+            let ip = ex.server_ip.as_deref().unwrap_or("").to_ascii_lowercase();
+            !ip.is_empty() && if p.contains('*') { glob_match(p, &ip) } else if ip_prefix(p) { ip.starts_with(p.as_str()) } else { ip == *p }
+        }
         Field::Method(m) => ex.method.eq_ignore_ascii_case(m),
         Field::Status(StatusMatch::Exact(s)) => ex.status == Some(*s),
         Field::Status(StatusMatch::Class(c)) => ex.status.is_some_and(|s| s / 100 == *c),
@@ -190,6 +197,11 @@ fn field_matches(field: &Field, ex: &Exchange, in_scope: bool, text: &mut Option
     }
 }
 
+/// `ip:10.0.` or `ip:fd00:`: a value ending in a separator names a range.
+fn ip_prefix(p: &str) -> bool {
+    p.ends_with('.') || p.ends_with(':')
+}
+
 /// `*` matches any run of characters; everything else is literal.
 fn glob_match(pattern: &str, s: &str) -> bool {
     let parts: Vec<&str> = pattern.split('*').collect();
@@ -220,6 +232,18 @@ fn field_sql(field: &Field, scope_hosts: &[String], params: &mut Vec<Value>) -> 
                 params.push(Value::Text(h.clone()));
                 params.push(Value::Text(format!("%.{}", escape_like(h))));
                 "(e.host = ? OR e.host LIKE ? ESCAPE '\\')".to_string()
+            }
+        }
+        Field::Ip(p) => {
+            if p.contains('*') {
+                params.push(Value::Text(glob_to_like(p)));
+                "e.server_ip LIKE ? ESCAPE '\\'".to_string()
+            } else if ip_prefix(p) {
+                params.push(Value::Text(format!("{}%", escape_like(p))));
+                "e.server_ip LIKE ? ESCAPE '\\'".to_string()
+            } else {
+                params.push(Value::Text(p.clone()));
+                "e.server_ip = ?".to_string()
             }
         }
         Field::Method(m) => {
@@ -301,7 +325,7 @@ fn field_sql(field: &Field, scope_hosts: &[String], params: &mut Vec<Value>) -> 
 }
 
 fn is_field(k: &str) -> bool {
-    matches!(k.to_ascii_lowercase().as_str(), "host" | "method" | "status" | "path" | "mime" | "scope" | "source" | "ext" | "kind" | "is")
+    matches!(k.to_ascii_lowercase().as_str(), "host" | "ip" | "method" | "status" | "path" | "mime" | "scope" | "source" | "ext" | "kind" | "is")
 }
 
 fn parse_field(k: &str, v: &str, resolve: Resolver) -> Result<Field> {
@@ -327,6 +351,7 @@ fn parse_named(name: &str, resolve: Resolver) -> Result<Field> {
 fn parse_value(k: &str, v: &str) -> Result<Field> {
     Ok(match k {
         "host" => Field::Host(v.to_ascii_lowercase()),
+        "ip" => Field::Ip(v.trim_matches(['[', ']']).to_ascii_lowercase()),
         "method" => Field::Method(v.to_ascii_uppercase()),
         "status" => {
             let lv = v.to_ascii_lowercase();

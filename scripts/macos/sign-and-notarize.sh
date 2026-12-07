@@ -221,10 +221,16 @@ verify_app() {
   local details
   details="$(codesign --display --verbose=4 "$app" 2>&1)"
   echo "$details" | grep -E '^(Identifier|Authority|TeamIdentifier|Timestamp|flags)=' || true
-  echo "$details" | grep -q '^Authority=Developer ID Application:' ||
+  # Here-strings, not `echo | grep -q`: with pipefail, grep -q exits at the
+  # first match and echo's broken pipe would fail a signed app.
+  grep -q '^Authority=Developer ID Application:' <<<"$details" ||
     die "not signed with a Developer ID Application certificate"
-  echo "$details" | grep -Eq 'flags=.*runtime' || die "the hardened runtime is not enabled"
-  echo "$details" | grep -q '^Timestamp=' || die "the signature has no secure timestamp"
+  grep -Eq 'flags=.*runtime' <<<"$details" || die "the hardened runtime is not enabled"
+  grep -q '^Timestamp=' <<<"$details" || die "the signature has no secure timestamp"
+  if [ -n "${PLONIX_EXPECT_TEAM_ID:-}" ]; then
+    grep -qx "TeamIdentifier=$PLONIX_EXPECT_TEAM_ID" <<<"$details" ||
+      die "signed by another Apple team than $PLONIX_EXPECT_TEAM_ID"
+  fi
 
   step "Checking the notarization ticket"
   if ! xcrun stapler validate "$app"; then

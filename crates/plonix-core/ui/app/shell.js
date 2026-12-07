@@ -437,7 +437,59 @@ function openTarget(user) {
   input.select();
 }
 
+/** Before the capture browser opens, explains that it is a separate browser
+ * with a fresh profile of its own, so people know their everyday browser,
+ * its logins and history are not used or recorded. Shown until "Don't show
+ * this again" is ticked. Resolves true to go ahead, false when cancelled. */
+async function privateBrowserNote(user) {
+  if (store('plonix.browserNote') === 'off') return true;
+  let name = '';
+  try {
+    const st = await api('/api/browser');
+    // No browser yet: the download dialog explains the same, and this shows once it is there.
+    if (!st.browser) return true;
+    name = st.browser.name || '';
+  } catch (e) {}
+  const who = user ? userShortName(user) : '';
+  return new Promise((done) => {
+    let answered = false;
+    const answer = (ok) => {
+      if (answered) return;
+      answered = true;
+      if (ok && never.checked) store('plonix.browserNote', 'off');
+      obs.disconnect();
+      closeModal();
+      done(ok);
+    };
+    const never = h('input', { type: 'checkbox' });
+    const m = modal(
+      'Your own browser stays private',
+      [
+        h('p', {
+          class: 'mnote',
+          text: `Plonix opens ${name ? name + ' as a separate window' : 'a separate browser window'} with a fresh, empty profile of its own${user ? `, just for ${who}` : ''}. It is not the profile you use every day.`,
+        }),
+        h(
+          'ul',
+          { class: 'mnote privlist' },
+          h('li', { text: 'Your everyday logins, history, passwords, bookmarks and extensions are not used, read or recorded.' }),
+          h('li', { text: 'Only what you do in the new window is captured, so sign in there with the account you are testing.' }),
+          h('li', { text: 'The profile is kept with this project, so you stay signed in next time.' }),
+        ),
+        h('label', { class: 'domrow' }, never, 'Don’t show this again'),
+      ],
+      [h('button', { class: 'btn', text: 'Cancel', onclick: () => answer(false) }), h('button', { class: 'btn primary', text: 'Open browser', onclick: () => answer(true) })],
+    );
+    m.el.querySelector('.btn.primary').focus();
+    // Closed with Escape or a click outside: the same as Cancel.
+    const obs = new MutationObserver(() => !m.el.isConnected && answer(false));
+    obs.observe(document.body, { childList: true });
+  });
+}
+
 async function launchTarget(target, user) {
+  const asked = store('plonix.browserNote') !== 'off';
+  if (!(await privateBrowserNote(user))) return { ok: false, message: '' };
   try {
     const r = await api('/api/browser/open', { method: 'POST', body: { target, as_user: user ? user.id : null } });
     pstore('plonix.lastTarget', target);
@@ -456,6 +508,8 @@ async function launchTarget(target, user) {
       getPlonixBrowser(target, user);
       return { ok: false, message: '' };
     }
+    // The note replaced the dialog that asked, so say it here.
+    if (asked) toast(e.message, 'err');
     return { ok: false, message: e.message };
   }
 }
@@ -695,6 +749,18 @@ document.addEventListener('keydown', (e) => {
     if (S.view === 'traffic' && T.picked.size && !typing) return clearPicked();
     if ($('#inspector') && !typing) return closeInspector();
   }
+  // Bench: Mod+[ and Mod+] step through a tab's attempts; with Shift, through the experiment tabs.
+  if (S.view === 'bench' && (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'BracketLeft' || e.code === 'BracketRight') && !$('.modal')) {
+    e.preventDefault();
+    const dir = e.code === 'BracketLeft' ? -1 : 1;
+    return e.shiftKey ? openExperiment(R.active + 1 + dir) : stepAttempt(dir);
+  }
+  // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
+  // e.code, so it works whatever the keyboard layout.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
+    e.preventDefault();
+    return benchKey();
+  }
   if (S.view === 'bench' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && R.send) {
     e.preventDefault();
     return R.send();
@@ -726,11 +792,24 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'd' && IC.sel != null) dropHeld(IC.sel);
 });
 
+/** ⌘B, from the keyboard or the app's menu bar (one press can reach both, so a
+ * second call right after the first is ignored). */
+let benchKeyAt = 0;
+function benchKey() {
+  if (!S.token || !$('#main') || $('.modal')) return;
+  if (Date.now() - benchKeyAt < 400) return;
+  benchKeyAt = Date.now();
+  if (S.view === 'bench') return duplicateBenchTab();
+  if (T.sel && (S.view === 'traffic' || $('#inspector'))) return sendToBench(T.sel);
+  toast(`Pick a request first, then press ${MOD_KEY}B to open it on the Bench.`);
+}
+
 // Entry points for the Plonix app's menu bar.
 window.plonix = {
   go: (view) => S.token && $('#main') && go(view),
   openTarget: () => S.token && $('#main') && openTarget(),
   toggleSidebar: () => S.token && $('#main') && toggleSidebar(),
+  toBench: () => benchKey(),
   importHar: () => S.token && $('#main') && importHar(),
   exportHar: () => S.token && $('#main') && exportHar({ q: S.view === 'traffic' ? fullQuery() : '', ids: S.view === 'traffic' ? [...T.picked] : [] }),
 };

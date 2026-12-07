@@ -281,6 +281,7 @@ fn router(hub: Arc<Hub>) -> Router {
         .route("/api/projects/{id}/open", post(open))
         .route("/api/projects/{id}/close", post(close))
         .route("/api/projects/{id}/forget", post(forget))
+        .route("/api/projects/{id}/delete", post(delete))
         .route("/api/projects/{id}/reveal", post(reveal))
         .route("/api/projects/{id}/settings", get(project_settings))
         .route("/api/projects/{id}/settings/{section}", put(put_project_settings))
@@ -569,6 +570,27 @@ async fn forget(State(hub): State<Arc<Hub>>, Path(id): Path<String>) -> Response
     match project::forget(&hub.home, &id) {
         Ok(removed) => Json(json!({ "removed": removed })).into_response(),
         Err(e) => internal(e),
+    }
+}
+
+/// Deletes a project: its folder goes to the Trash and it leaves the list.
+async fn delete(State(hub): State<Arc<Hub>>, Path(id): Path<String>) -> Response {
+    // Right after a close the session can take a moment to let go of the
+    // project (the Start screen closes, then deletes), so wait a little.
+    for _ in 0..40 {
+        if session::find(&hub.home, &id).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(125)).await;
+    }
+    if session::find(&hub.home, &id).is_some() {
+        return err(StatusCode::CONFLICT, "project_open", "close the project before deleting it");
+    }
+    let home = hub.home.clone();
+    match tokio::task::spawn_blocking(move || project::delete(&home, &id)).await {
+        Ok(Ok(())) => Json(json!({ "deleted": true })).into_response(),
+        Ok(Err(e)) => err(StatusCode::CONFLICT, "cannot_delete", &format!("{e:#}")),
+        Err(e) => internal(e.into()),
     }
 }
 

@@ -146,6 +146,7 @@ impl Engine {
                 ex.tls_sans = up.tls_sans;
                 ex.http_version = up.version;
                 ex.client_cert = up.client_cert;
+                ex.server_ip = up.server_ip;
             }
             Err(e) => ex.error = Some(format!("{e:#}")),
         }

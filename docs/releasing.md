@@ -78,7 +78,30 @@ With an Apple ID instead: create an app-specific password at [account.apple.com]
 
 Check it works: `xcrun notarytool history --keychain-profile plonix-notary`.
 
-### 4. The update signing key
+### 4. Tell the script which team to use
+
+If your keychain holds Developer ID certificates of more than one team (for example a team you used before and your own), say which one `release.sh` should use in `~/Plonix/signing.env`. The file stays on your Mac and is never part of the repository:
+
+```sh
+# ~/Plonix/signing.env
+APPLE_TEAM_ID=AB12CD34EF
+APPLE_KEYCHAIN_PROFILE=plonix-notary
+```
+
+`release.sh` reads it before anything else; the same variables set on the command line win. It signs with the Developer ID Application identity whose name ends in `(AB12CD34EF)`, notarizes with that profile, and checks that the signed app's `TeamIdentifier` is that team. With only one Developer ID certificate in the keychain, the file is optional.
+
+### Moving to another Apple team
+
+Updates keep working when the team changes: Plonix.app checks an update against its own update key (step 5), not against the Apple team. To sign the next release with another team:
+
+1. Make a Developer ID Application certificate for the new team (step 2) on the Mac that runs `release.sh`.
+2. Save a notarytool profile with that team's credentials (step 3), under a new name such as `plonix-notary-AB12CD34EF`, so the old one still works until you are sure.
+3. Put the new `APPLE_TEAM_ID` and `APPLE_KEYCHAIN_PROFILE` in `~/Plonix/signing.env` (step 4).
+4. Check: `xcrun notarytool history --keychain-profile plonix-notary-AB12CD34EF` works, and `security find-identity -v -p codesigning` lists `Developer ID Application: … (AB12CD34EF)`.
+
+Apple may hold the first submissions of a newly enrolled team for review for a day or more; `release.sh` waits, and a run that stops can be started again.
+
+### 5. The update signing key
 
 Plonix.app only installs updates signed with its own update key, which is separate from the Apple certificate ([docs/updates.md](updates.md)). `release.sh` reads it from `~/Plonix/signing-keys/plonix-updater.key`; set `PLONIX_UPDATER_KEY` for another path and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has a password. CI signs the Windows update package with the same key from the `TAURI_SIGNING_PRIVATE_KEY` secret.
 
@@ -162,5 +185,6 @@ Add `--no-notarize` to only sign.
 - **Notarization rejected.** The script prints Apple's log. For a submission made by Tauri, run `xcrun notarytool history` and `xcrun notarytool log <id>` with the same credentials. The usual causes are a missing secure timestamp, the hardened runtime being off, or a binary signed with a different identity.
 - **"The specified item could not be found in the keychain".** `APPLE_SIGNING_IDENTITY` doesn't match the certificate in `APPLE_CERTIFICATE`. Compare it with the output of `security find-identity -v -p codesigning`.
 - **Ask Claude Code does nothing in a signed build.** Check the app has the Apple Events entitlement (`codesign -d --entitlements - Plonix.app`) and that Plonix is allowed under **System Settings › Privacy & Security › Automation**.
+- **"several Developer ID identities".** The keychain has certificates of more than one team. Set `APPLE_TEAM_ID` in `~/Plonix/signing.env` (step 4).
 - **"no Developer ID Application identity in your keychain".** The certificate is missing, is another kind (see step 2), or its private key is on another Mac. `security find-identity -v -p codesigning` only lists certificates whose private key is present.
 - **The certificate expires or leaks.** Create a new one (step 2), and if it leaked, revoke the old one in the developer portal. Apps already notarized keep working.

@@ -72,6 +72,9 @@ pub struct InboundResponse {
     pub version: String,
     /// The client certificate presented, when the server asked for one.
     pub client_cert: Option<String>,
+    /// The server address connected to, when Plonix connected to it directly
+    /// (not through an upstream proxy, which resolves the name itself).
+    pub server_ip: Option<String>,
     /// The full body size, when only the first part of it is in `body`.
     pub truncated_from: Option<u64>,
 }
@@ -92,6 +95,7 @@ pub struct UpgradeResponse {
     pub headers: Headers,
     pub tls_sans: Vec<String>,
     pub client_cert: Option<String>,
+    pub server_ip: Option<String>,
     pub outcome: Upgrade,
 }
 
@@ -111,6 +115,7 @@ pub struct StreamingResponse {
     pub tls_sans: Vec<String>,
     pub version: String,
     pub client_cert: Option<String>,
+    pub server_ip: Option<String>,
 }
 
 /// How a protocol version is shown and recorded.
@@ -371,7 +376,7 @@ impl Upstream {
                 }
             }
             let truncated_from = (seen > body.len() as u64).then_some(seen);
-            Ok(InboundResponse { status: r.status, headers: r.headers, body: body.into(), tls_sans: r.tls_sans, version: r.version, client_cert: r.client_cert, truncated_from })
+            Ok(InboundResponse { status: r.status, headers: r.headers, body: body.into(), tls_sans: r.tls_sans, version: r.version, client_cert: r.client_cert, server_ip: r.server_ip, truncated_from })
         };
         let host = req_host.clone();
         tokio::time::timeout(self.total_timeout, fut).await.map_err(|_| no_answer(&host, self.total_timeout))?
@@ -414,6 +419,7 @@ impl Upstream {
         let host = req.host.clone();
         let fut = async {
             let tcp = self.connect(&req.host, req.port).await?;
+            let server_ip = self.server_ip(&req.host, &tcp);
             let (resp, tls_sans, client_cert) = if req.scheme == "https" {
                 let (tls, hs) = self.tls_connect(&req.host, req.port, tcp, true).await?;
                 (send_http1(TokioIo::new(tls), req, None).await.map_err(|e| hs.hint(e))?, hs.sans, hs.presented)
@@ -426,7 +432,7 @@ impl Upstream {
             } else {
                 Upgrade::Refused(resp.into_body())
             };
-            Ok(UpgradeResponse { status, headers, tls_sans, client_cert, outcome })
+            Ok(UpgradeResponse { status, headers, tls_sans, client_cert, server_ip, outcome })
         };
         tokio::time::timeout(self.total_timeout, fut).await.map_err(|_| no_answer(&host, self.total_timeout))?
     }
@@ -451,23 +457,35 @@ impl Upstream {
             return exchange(TokioIo::new(tcp), req, body).await;
         }
         let tcp = self.connect(&req.host, req.port).await?;
+        let server_ip = self.server_ip(&req.host, &tcp);
 
-        if req.scheme == "https" {
+        let mut resp = if req.scheme == "https" {
             let (tls, hs) = self.tls_connect(&req.host, req.port, tcp, false).await?;
             let hint = |e| hs.hint(e);
             let mut resp = if tls.get_ref().1.alpn_protocol() == Some(b"h2") {
                 let resp = send_http2(TokioIo::new(tls), req, body).await.map_err(hint)?;
                 let (status, headers) = head_of(&resp);
-                StreamingResponse { status, headers, body: resp.into_body(), tls_sans: vec![], version: "HTTP/2".into(), client_cert: None }
+                StreamingResponse { status, headers, body: resp.into_body(), tls_sans: vec![], version: "HTTP/2".into(), client_cert: None, server_ip: None }
             } else {
                 exchange(TokioIo::new(tls), req, body).await.map_err(hint)?
             };
             resp.tls_sans = hs.sans;
             resp.client_cert = hs.presented;
-            Ok(resp)
+            resp
         } else {
-            exchange(TokioIo::new(tcp), req, body).await
+            exchange(TokioIo::new(tcp), req, body).await?
+        };
+        resp.server_ip = server_ip;
+        Ok(resp)
+    }
+
+    /// The address `tcp` reached for `host`, unless an upstream proxy was in
+    /// between: then the address is the proxy's, not the server's.
+    fn server_ip(&self, host: &str, tcp: &TcpStream) -> Option<String> {
+        if self.proxy_for(host).is_some() {
+            return None;
         }
+        tcp.peer_addr().ok().map(|a| a.ip().to_canonical().to_string())
     }
 }
 
@@ -621,7 +639,7 @@ where
     let resp = send_http1(io, req, body).await?;
     let (status, headers) = head_of(&resp);
     let version = version_name(resp.version()).to_string();
-    Ok(StreamingResponse { status, headers, body: resp.into_body(), tls_sans: vec![], version, client_cert: None })
+    Ok(StreamingResponse { status, headers, body: resp.into_body(), tls_sans: vec![], version, client_cert: None, server_ip: None })
 }
 
 fn head_of<B>(resp: &http::Response<B>) -> (u16, Headers) {
@@ -906,6 +924,7 @@ mod tests {
         let up = Upstream::new(false, vec![]).unwrap();
         let r = up.send_capped(get(port, "GET"), 100).await.unwrap();
         assert_eq!((r.body.len(), r.truncated_from), (100, Some(5000)));
+        assert_eq!(r.server_ip.as_deref(), Some("127.0.0.1"), "the address connected to is recorded");
         let r = up.send_capped(get(port, "GET"), 5000).await.unwrap();
         assert_eq!((r.body.len(), r.truncated_from), (5000, None));
     }

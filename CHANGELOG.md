@@ -2,6 +2,34 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [0.5.6] - 2026-12-08
+
+### Added
+- **Choose your Traffic columns.** Right-click any column title to show or hide columns; Default columns puts them back. Your choice is saved with the project.
+- **Server IP.** A new IP column (off until you switch it on) shows the address each request went to, and the Lens shows it next to the protocol. Filter with `ip:203.0.113.7`, or `ip:10.0.` for a range; right-click a row to show or hide its address. HAR files keep it both ways. Requests sent through an upstream proxy, and ones captured before this version, have none.
+
+### Changed
+- **Time is off by default in Traffic**, to leave Path more room. Switch it back on with a right-click on the column titles.
+
+### Fixed
+- **Deleting an open project** from the Start screen no longer stops with "close the project before deleting it" while the project is still closing.
+- **Bench tab tooltips** no longer name shortcuts that do not exist.
+
+## [0.5.5] - 2026-12-07
+
+### Added
+- **Attempts on the Bench.** A row above the request lists every send in the tab, with its status and what changed from the one before. Click one to bring its request and response back, step with ‹ › or ⌘[ ⌘], and Shift-click two to compare them. Edits you had not sent yet are kept aside and come back in one click. Experiment tabs show how many sends they have, and ⌘⇧[ ⌘⇧] move between tabs.
+- **⌘B / Ctrl+B sends to the Bench.** The selected request in Traffic or the Lens opens on the Bench in a new tab. On the Bench, ⌘B (or the new ⧉ button) copies the open request, edits included, into a tab of its own. It is in the View menu too.
+- **Delete a project.** The ⋯ menu on the Start screen has **Delete project…**, which moves the project folder to the Trash (Recycle Bin on Windows), so it can still be put back. From the terminal: `plonix projects delete <name>`.
+- **Search in Settings.** Type at the top of Settings to see only the matching settings, also by everyday words (`socks` finds the upstream proxy, `dark` the theme).
+
+### Changed
+- **A note before the capture browser opens.** It explains that the capture browser is a separate window with a fresh, empty profile: your everyday logins, history, passwords and extensions are not used or recorded. "Don't show this again" turns it off.
+- **New Apple developer account for the Mac app.** The Mac app is signed and notarized under the maintainer's own Apple developer account. Updates install as before.
+
+### Fixed
+- **The ⋯ menu on the Start screen** opens again.
+
 ## [0.5.4] - 2026-11-21
 
 ### Added
@@ -275,6 +303,8 @@ The first public release of Plonix for Mac.
 - Crash reports stay on your Mac; Plonix offers to open a prefilled GitHub issue and never sends anything on its own.
 - Documentation at plonix.io/docs.
 
+[0.5.6]: https://github.com/SergeyMalych/plonix/compare/v0.5.5...v0.5.6
+[0.5.5]: https://github.com/SergeyMalych/plonix/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/SergeyMalych/plonix/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/SergeyMalych/plonix/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/SergeyMalych/plonix/compare/v0.5.1...v0.5.2

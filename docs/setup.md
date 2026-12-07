@@ -10,7 +10,10 @@ certificate HTTPS needs, and the `plonix` command for the terminal.
 **Open target** (⌘O on a Mac, Ctrl+O on Windows) and `plonix open <target>` open the site in
 the *capture browser*: a separate browser window with a profile of its own,
 routed through the Plonix proxy. Your everyday browser, its cookies and its
-settings are never touched. Plonix picks, in order:
+settings are never touched: even when it is the same Chrome you use every day,
+it runs with a fresh profile kept in the project folder, so your logins,
+history, passwords and extensions are not used or recorded. Plonix picks, in
+order:
 
 1. `$PLONIX_BROWSER`, if you set it to a browser's executable.
 2. The first Chromium-based browser it finds: Google Chrome, Chromium, Brave,
