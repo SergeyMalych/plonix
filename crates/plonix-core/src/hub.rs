@@ -271,6 +271,9 @@ fn router(hub: Arc<Hub>) -> Router {
         .route("/api/ui/style", get(ui_style).put(put_ui_style))
         .route("/api/hub", get(about))
         .route("/api/terms", get(terms).post(accept_terms))
+        .route("/api/usage/example", get(usage_example))
+        .route("/api/usage/public", get(usage_public))
+        .route("/api/usage/choice", post(usage_choice))
         .route("/api/starter", get(starter).post(install_starter))
         .route("/api/projects", get(projects).post(create))
         .route("/api/projects/add", post(add_existing))
@@ -278,6 +281,7 @@ fn router(hub: Arc<Hub>) -> Router {
         .route("/api/projects/{id}/open", post(open))
         .route("/api/projects/{id}/close", post(close))
         .route("/api/projects/{id}/forget", post(forget))
+        .route("/api/projects/{id}/delete", post(delete))
         .route("/api/projects/{id}/reveal", post(reveal))
         .route("/api/projects/{id}/settings", get(project_settings))
         .route("/api/projects/{id}/settings/{section}", put(put_project_settings))
@@ -363,6 +367,7 @@ async fn terms(State(hub): State<Arc<Hub>>) -> Response {
         "privacy_url": crate::terms::PRIVACY_URL,
         "share_usage": crate::usage::sharing(&hub.home),
         "usage_disabled_by_env": crate::usage::disabled_by_env(),
+        "ask_usage": crate::usage::should_ask(&hub.home),
     }))
     .into_response()
 }
@@ -370,8 +375,9 @@ async fn terms(State(hub): State<Arc<Hub>>) -> Response {
 #[derive(Deserialize)]
 struct AcceptBody {
     accept: bool,
+    /// Left out when the usage question comes on a card of its own.
     #[serde(default)]
-    share_usage: bool,
+    share_usage: Option<bool>,
 }
 
 /// Records the first-launch answer: the terms, and whether to share usage statistics.
@@ -379,11 +385,46 @@ async fn accept_terms(State(hub): State<Arc<Hub>>, Json(b): Json<AcceptBody>) ->
     if !b.accept {
         return err(StatusCode::BAD_REQUEST, "bad_request", "accept the license and terms to continue");
     }
-    let r = crate::usage::set_sharing(&hub.home, b.share_usage).and_then(|_| crate::terms::accept(&hub.home));
-    match r {
+    let r = match b.share_usage {
+        Some(share) => crate::usage::set_sharing(&hub.home, share),
+        None => Ok(()),
+    };
+    match r.and_then(|_| crate::terms::accept(&hub.home)) {
         Ok(()) => {
             crate::usage::flush();
-            Json(json!({ "accepted": true, "share_usage": crate::usage::sharing(&hub.home) })).into_response()
+            Json(json!({ "accepted": true, "share_usage": crate::usage::sharing(&hub.home), "ask_usage": crate::usage::should_ask(&hub.home) })).into_response()
+        }
+        Err(e) => internal(e),
+    }
+}
+
+/// The first-run usage card: an example report from this computer.
+async fn usage_example(State(hub): State<Arc<Hub>>) -> Response {
+    Json(json!({ "report": crate::usage::example(&hub.home), "privacy_url": crate::terms::PRIVACY_URL, "page": "https://plonix.io/analytics" })).into_response()
+}
+
+/// The first-run usage card: the public totals, read live from plonix.io.
+async fn usage_public() -> Response {
+    match tokio::task::spawn_blocking(crate::usage::public_stats).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        _ => err(StatusCode::BAD_GATEWAY, "offline", "plonix.io could not be reached"),
+    }
+}
+
+#[derive(Deserialize)]
+struct UsageChoice {
+    share: bool,
+}
+
+/// The answer on the first-run usage card.
+async fn usage_choice(State(hub): State<Arc<Hub>>, Json(b): Json<UsageChoice>) -> Response {
+    if b.share && crate::usage::disabled_by_env() {
+        return err(StatusCode::CONFLICT, "disabled_by_env", "PLONIX_NO_ANALYTICS or DO_NOT_TRACK is set on this computer");
+    }
+    match crate::usage::set_sharing(&hub.home, b.share) {
+        Ok(()) => {
+            crate::usage::flush();
+            Json(json!({ "share_usage": crate::usage::sharing(&hub.home) })).into_response()
         }
         Err(e) => internal(e),
     }
@@ -532,6 +573,27 @@ async fn forget(State(hub): State<Arc<Hub>>, Path(id): Path<String>) -> Response
     }
 }
 
+/// Deletes a project: its folder goes to the Trash and it leaves the list.
+async fn delete(State(hub): State<Arc<Hub>>, Path(id): Path<String>) -> Response {
+    // Right after a close the session can take a moment to let go of the
+    // project (the Start screen closes, then deletes), so wait a little.
+    for _ in 0..40 {
+        if session::find(&hub.home, &id).is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(125)).await;
+    }
+    if session::find(&hub.home, &id).is_some() {
+        return err(StatusCode::CONFLICT, "project_open", "close the project before deleting it");
+    }
+    let home = hub.home.clone();
+    match tokio::task::spawn_blocking(move || project::delete(&home, &id)).await {
+        Ok(Ok(())) => Json(json!({ "deleted": true })).into_response(),
+        Ok(Err(e)) => err(StatusCode::CONFLICT, "cannot_delete", &format!("{e:#}")),
+        Err(e) => internal(e.into()),
+    }
+}
+
 /// Shows the project folder in the file manager.
 async fn reveal(State(hub): State<Arc<Hub>>, Path(id): Path<String>) -> Response {
     let Some(entry) = project::find(&hub.home, &id) else {
@@ -649,7 +711,12 @@ async fn put_global_settings(State(hub): State<Arc<Hub>>, Path(section): Path<St
     };
     match sec.check(&b.values, &settings::global(&hub.home, &section)) {
         Ok(values) => match settings::save_global(&hub.home, &section, &values) {
-            Ok(()) => Json(json!({ "section": section, "values": values, "applies": sec.applies })).into_response(),
+            Ok(()) => {
+                if section == crate::usage::SECTION {
+                    crate::usage::mark_asked(&hub.home);
+                }
+                Json(json!({ "section": section, "values": values, "applies": sec.applies })).into_response()
+            }
             Err(e) => internal(e),
         },
         Err(problems) => bad_settings(problems),

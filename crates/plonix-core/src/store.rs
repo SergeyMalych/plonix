@@ -57,6 +57,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 7, what: "what program extensions found in each exchange", run: v7_extension_hits },
     Migration { version: 8, what: "scope evidence that came from a tool, not an exchange", run: v8_evidence_without_exchange },
     Migration { version: 9, what: "plain header rules, where each rule applies and its condition", run: v9_rule_kinds },
+    Migration { version: 10, what: "the IP address of the server each exchange went to", run: v10_server_ip },
 ];
 
 /// The schema version this build reads and writes.
@@ -161,6 +162,15 @@ fn v9_rule_kinds(tx: &rusqlite::Transaction) -> Result<()> {
         if !has_column(tx, "replace_rules", name)? {
             tx.execute_batch(&format!("ALTER TABLE replace_rules ADD COLUMN {name} {def}"))?;
         }
+    }
+    Ok(())
+}
+
+/// The server address each exchange connected to (the Traffic IP column).
+/// Older exchanges have none.
+fn v10_server_ip(tx: &rusqlite::Transaction) -> Result<()> {
+    if !has_column(tx, "exchanges", "server_ip")? {
+        tx.execute_batch("ALTER TABLE exchanges ADD COLUMN server_ip TEXT")?;
     }
     Ok(())
 }
@@ -313,7 +323,7 @@ pub struct Store {
     conn: Mutex<Connection>,
 }
 
-const SUMMARY_COLS: &str = "e.id, e.ts, e.method, e.scheme, e.host, e.port, e.path, e.query, e.status, e.mime, e.resp_len, e.duration_ms, e.source, e.edited, e.replaced IS NOT NULL";
+const SUMMARY_COLS: &str = "e.id, e.ts, e.method, e.scheme, e.host, e.port, e.path, e.query, e.status, e.mime, e.resp_len, e.duration_ms, e.source, e.edited, e.replaced IS NOT NULL, e.server_ip";
 
 /// The ORDER BY for a Traffic column sort (see [`Store::search_sorted`]).
 /// Only known columns map to SQL, so the value is never spliced in raw.
@@ -333,6 +343,7 @@ fn sort_clause(sort: Option<&str>) -> String {
         "size" => "e.resp_len",
         "ms" | "duration" => "e.duration_ms",
         "time" | "ts" => "e.ts",
+        "ip" => "e.server_ip",
         _ => return "e.id DESC".into(),
     };
     // Rows with no value (no response yet) go last either way.
@@ -342,7 +353,7 @@ fn sort_clause(sort: Option<&str>) -> String {
 /// The columns [`row_to_exchange`] reads, in order.
 const EXCHANGE_COLS: &str = "id, ts, scheme, host, port, method, path, query, req_headers, req_body, status, resp_headers,
     resp_body, duration_ms, error, tls_sans, source, initiator, req_truncated, req_size, resp_truncated, resp_size, http_version,
-    edited, original_request, original_response, replaced, client_cert";
+    edited, original_request, original_response, replaced, client_cert, server_ip";
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
@@ -530,6 +541,7 @@ impl Store {
                 source: r.get(12)?,
                 edited: r.get(13)?,
                 replaced: r.get(14)?,
+                server_ip: r.get(15)?,
             })
         })?;
         Ok((rows.collect::<Result<_, _>>()?, total))
@@ -1285,6 +1297,7 @@ fn row_to_exchange(r: &Row) -> rusqlite::Result<Exchange> {
         original_response: r.get(25)?,
         replaced: r.get::<_, Option<String>>(26)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
         client_cert: r.get(27)?,
+        server_ip: r.get(28)?,
     })
 }
 
@@ -1345,8 +1358,8 @@ fn insert_one(tx: &rusqlite::Transaction, ex: &Exchange) -> Result<i64> {
     tx.prepare_cached(
         "INSERT INTO exchanges (ts, scheme, host, port, method, path, query, req_headers, req_body, status,
             resp_headers, resp_body, resp_len, mime, duration_ms, error, tls_sans, source, initiator,
-            req_truncated, req_size, resp_truncated, resp_size, http_version, edited, original_request, original_response, replaced, client_cert)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
+            req_truncated, req_size, resp_truncated, resp_size, http_version, edited, original_request, original_response, replaced, client_cert, server_ip)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
     )?
     .execute(params![
         ex.ts,
@@ -1378,6 +1391,7 @@ fn insert_one(tx: &rusqlite::Transaction, ex: &Exchange) -> Result<i64> {
         ex.original_response,
         if ex.replaced.is_empty() { None } else { Some(serde_json::to_string(&ex.replaced)?) },
         ex.client_cert,
+        ex.server_ip,
     ])?;
     let id = tx.last_insert_rowid();
     tx.prepare_cached("INSERT INTO exchanges_fts (rowid, url, req, resp) VALUES (?1, ?2, ?3, ?4)")?
@@ -1708,6 +1722,36 @@ mod tests {
         assert_eq!(run("host:api.example.com -status:3xx"), vec!["/api/upload"]);
         assert_eq!(run("host:api.example.com -mime:json"), vec!["/api/upload"]);
         assert_eq!(s.facets(&rules).unwrap().other_hosts, vec![Count { value: "tracker.ads.net".into(), count: 1 }]);
+    }
+
+    #[test]
+    fn server_ip_is_kept_listed_and_searchable() {
+        let s = Store::open_in_memory().unwrap();
+        let rules = seeded(&s);
+        for (path, ip) in [("/a", Some("203.0.113.7")), ("/b", Some("2001:db8::1")), ("/c", None)] {
+            let mut ex = sample("www.example.com", "GET", path, 200, "");
+            ex.server_ip = ip.map(String::from);
+            s.insert_exchange(&ex).unwrap();
+        }
+        let run = |q: &str| -> Vec<(String, Option<String>)> {
+            let (rows, _) = s.search(&Query::parse(q).unwrap(), &rules, 50, 0).unwrap();
+            let mut v: Vec<_> = rows.into_iter().map(|r| (r.path, r.server_ip)).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(run("ip:203.0.113.7"), vec![("/a".into(), Some("203.0.113.7".into()))]);
+        assert_eq!(run("ip:203.0.").len(), 1);
+        assert_eq!(run("ip:2001:DB8:").len(), 1);
+        assert_eq!(run("ip:*:*").len(), 1);
+        assert_eq!(run("ip:203.0"), vec![], "without a trailing dot the address must match whole");
+        // Hiding an address keeps the requests that have none.
+        assert_eq!(run("-ip:203.0.113.7").iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), vec!["/b", "/c"]);
+        let full = s.get_exchange(1).unwrap().unwrap();
+        assert_eq!(full.server_ip.as_deref(), Some("203.0.113.7"));
+        assert!(Query::parse("ip:203.0.").unwrap().matches(&full, true));
+        assert!(!Query::parse("ip:10.").unwrap().matches(&full, true));
+        let (sorted, _) = s.search_sorted(&Query::default(), &rules, Some("ip"), 50, 0).unwrap();
+        assert_eq!(sorted.last().unwrap().server_ip, None, "rows with no address sort last");
     }
 
     #[test]

@@ -59,6 +59,7 @@
 [data-style="studio"] .rail .nav button:hover, [data-style="studio"] .rail .railtoggle:hover { background: #ffffff1f; color: #fff; }
 [data-style="studio"] .rail .nav button.on { background: #f1b11b; color: #1e1c19; font-weight: 600; --st-ink: #1e1c19; --st-blue: #1d4fc4; }
 [data-style="studio"] .rail .nav button.on .ct { color: #1e1c19b0; }
+[data-style="studio"] .rail .nav button.on[data-v="bench"] .ico { background: #1e1c19; }
 [data-style="studio"] .railtip { background: var(--st-ink); color: var(--surface); border-radius: 999px; padding: 5px 12px; box-shadow: none; font-weight: 600; }
 [data-style="studio"] .railtip:has(.rtnote) { border-radius: 12px; }
 [data-style="studio"] .rail .nav button .ct.hot { background: #e5401f; color: #fff; }
@@ -138,3 +139,24 @@
 [data-style="studio"] .starcard { border-radius: 14px; }
 [data-style="studio"] .starcard .starmark { background: var(--st-yellow); color: #1e1c19; }
 [data-style="studio"] .starcard .starx { border-radius: 999px; }
+
+/* first launch: usage statistics card, in the four flat primaries */
+[data-style="studio"] .ushape { gap: 2px; }
+[data-style="studio"] .ushape i { border-radius: 0; background: var(--st-red); }
+[data-style="studio"] .ushape i:nth-child(1) { border-radius: 50% 0 0 0; }
+[data-style="studio"] .ushape i:nth-child(2) { background: var(--st-yellow); border-radius: 50%; }
+[data-style="studio"] .ushape i:nth-child(3) { background: var(--st-blue); }
+[data-style="studio"] .ushape i:nth-child(4) { background: var(--st-green); border-radius: 0 0 50% 0; }
+[data-style="studio"] .utile { border: 0; border-radius: 0; border-left: 4px solid var(--st-blue); }
+[data-style="studio"] .utile.t2 { border-left-color: var(--st-red); }
+[data-style="studio"] .utile.t3 { border-left-color: var(--st-yellow); }
+[data-style="studio"] .usbar, [data-style="studio"] .ubar div { border-radius: 0; }
+[data-style="studio"] .usbar .mac { background: var(--st-blue); }
+[data-style="studio"] .usbar .win { background: var(--st-green); }
+[data-style="studio"] .ubar:nth-child(4n+1) div i { background: var(--st-blue); }
+[data-style="studio"] .ubar:nth-child(4n+2) div i { background: var(--st-red); }
+[data-style="studio"] .ubar:nth-child(4n+3) div i { background: var(--st-yellow); }
+[data-style="studio"] .ubar:nth-child(4n+4) div i { background: var(--st-green); }
+[data-style="studio"] .ulist li.yes i { background: var(--st-green); color: #fff; }
+[data-style="studio"] .ulist li.no i { background: var(--st-red); color: #fff; }
+[data-style="studio"] .ulivedot { background: var(--st-green); box-shadow: none; }

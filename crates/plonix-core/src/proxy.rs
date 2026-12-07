@@ -214,6 +214,7 @@ async fn handle(req: Request<Incoming>, ctx: Ctx) -> Result<ProxyResponse, Infal
             pending.ex.tls_sans = up.tls_sans;
             pending.ex.http_version = up.version;
             pending.ex.client_cert = up.client_cert;
+            pending.ex.server_ip = up.server_ip;
             respond(&ctx.engine, up.status, up.headers, up.body, pending).await
         }
         Err(e) => unreachable(e, pending),
@@ -654,6 +655,7 @@ async fn websocket(mut req: Request<Incoming>, ctx: Ctx, outbound: OutboundReque
     };
     pending.ex.tls_sans = up.tls_sans;
     pending.ex.client_cert = up.client_cert;
+    pending.ex.server_ip = up.server_ip;
     pending.ex.http_version = "HTTP/1.1".into();
     let server = match up.outcome {
         Upgrade::Refused(body) => return deliver(up.status, up.headers, RespBody::Stream(body), pending),

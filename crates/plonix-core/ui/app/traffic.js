@@ -8,7 +8,10 @@
 
 const T = { text: '', filters: [], items: [], total: 0, sel: null, live: true, maxId: 0, inspH: store('plonix.inspH'), picked: new Set(), pickAnchor: null, group: store('plonix.groupAlike') !== false, shortPath: store('plonix.shortPath') === true, open: new Set(), visible: null };
 
-const sameKey = (ex) => `${ex.method} ${ex.host}:${ex.port} ${target(ex)}`;
+/** What makes two rows "the same" for Grouped: the whole request line, or in
+ *  Short path, the folded path, so look-alikes that differ only in an id or
+ *  token (which Short path hides anyway) fold together too. */
+const sameKey = (ex) => `${ex.method} ${ex.host}:${ex.port} ${T.shortPath ? ex.short_path || ex.path : target(ex)}`;
 
 /** Runs of the same request sent one right after another, in list order.
  *  The same request again after something else starts a new run. */
@@ -67,7 +70,7 @@ function drawGroupToggle() {
   if (!box) return;
   clear(
     box,
-    h('button', { class: T.group ? 'on' : '', text: 'Grouped', title: 'Fold the same request sent several times in a row into one row. Click it to see each one.', onclick: () => setGrouping(true) }),
+    h('button', { class: T.group ? 'on' : '', text: 'Grouped', title: 'Fold the same request sent several times in a row into one row (in Short path, also requests that differ only in an id). Click it to see each one.', onclick: () => setGrouping(true) }),
     h('button', { class: T.group ? '' : 'on', text: 'Every request', title: 'Show every request on its own row', onclick: () => setGrouping(false) }),
   );
 }
@@ -82,6 +85,7 @@ function drawGroupToggle() {
 const FILTER_FIELDS = {
   is: 'Named filter',
   host: 'Host',
+  ip: 'Server IP',
   path: 'Path',
   ext: 'Extension',
   method: 'Method',
@@ -92,7 +96,7 @@ const FILTER_FIELDS = {
   source: 'Source',
   text: 'Text',
 };
-const FIELD_RE = /^(-?)(host|method|status|path|mime|scope|source|ext|kind|is):(.+)$/i;
+const FIELD_RE = /^(-?)(host|ip|method|status|path|mime|scope|source|ext|kind|is):(.+)$/i;
 
 const fieldOf = (term) => (FIELD_RE.exec(term) || [])[2]?.toLowerCase() || 'text';
 const valueOf = (term) => (fieldOf(term) === 'text' ? term.replace(/^"|"$/g, '') : term.slice(term.indexOf(':') + 1));
@@ -198,27 +202,38 @@ function filtersChanged() {
  * Traffic columns. Path takes whatever width is left; every other column has a
  * width the user can drag, saved with the project. Columns left of Path are
  * dragged by their right edge, the ones right of it by their left edge, so the
- * edge under the pointer always follows it.
+ * edge under the pointer always follows it. Right-click a column title to
+ * show or hide any column but Path; those marked `opt` start hidden.
  */
 const TCOLS = [
-  { key: 'n', label: '#', w: 52, th: 'num' },
+  { key: 'n', label: '#', name: 'Number (#)', w: 52, th: 'num' },
   { key: 'method', label: 'Method', w: 66 },
   { key: 'host', label: 'Host', w: 220, col: 'c-host', th: 'c-host' },
+  { key: 'ip', label: 'IP', name: 'Server IP', w: 124, col: 'c-ip', th: 'c-ip', opt: true, about: 'The server’s IP address. Blank when the request went through an upstream proxy, or was captured before Plonix recorded it' },
   { key: 'path', label: 'Path' },
   { key: 'status', label: 'Status', w: 74 },
   { key: 'type', label: 'Type', w: 92 },
   { key: 'size', label: 'Size', w: 72, col: 'c-size', th: 'num c-size' },
-  { key: 'ms', label: 'ms', w: 60, col: 'c-ms', th: 'num c-ms' },
-  { key: 'time', label: 'Time', w: 112 },
+  { key: 'ms', label: 'ms', name: 'Duration (ms)', w: 60, col: 'c-ms', th: 'num c-ms' },
+  { key: 'time', label: 'Time', w: 112, opt: true },
 ];
 const TCOL_MIN = 36;
 
+/** The columns on screen: the ones switched on, or by default all but the `opt` ones. Path always shows. */
+function shownCols() {
+  const on = T.colOn;
+  return TCOLS.filter((c) => c.key === 'path' || (on ? on.includes(c.key) : !c.opt));
+}
+
+const colShown = (key) => shownCols().some((c) => c.key === key);
+
 function trafficColumns() {
   const widths = T.colW || {};
-  const cols = TCOLS.map((c) => h('col', { class: c.col, style: c.w ? { width: (widths[c.key] || c.w) + 'px' } : null }));
-  const flex = TCOLS.findIndex((c) => !c.w);
-  const ths = TCOLS.map((c, i) => {
-    const th = h('th', { class: (c.th ? c.th + ' ' : '') + 'sortable', 'data-col': c.key, title: 'Sort by ' + c.label, onclick: () => cycleSort(c.key) }, h('span', { class: 'sortarrow' }), h('span', { class: 'collabel', text: c.label }));
+  const vis = shownCols();
+  const cols = vis.map((c) => h('col', { class: c.col, style: c.w ? { width: (widths[c.key] || c.w) + 'px' } : null }));
+  const flex = vis.findIndex((c) => !c.w);
+  const ths = vis.map((c, i) => {
+    const th = h('th', { class: (c.th ? c.th + ' ' : '') + 'sortable', 'data-col': c.key, title: (c.about ? c.about + '\n' : '') + 'Sort by ' + c.label + ' · right-click to choose columns', onclick: () => cycleSort(c.key), oncontextmenu: columnMenu }, h('span', { class: 'sortarrow' }), h('span', { class: 'collabel', text: c.label }));
     if (c.w) th.append(h('span', { class: 'colgrip ' + (i < flex ? 'r' : 'l'), title: 'Drag to resize · double-click to reset', onclick: (e) => e.stopPropagation(), onmousedown: (e) => startColResize(e, c, cols[i], i < flex ? 1 : -1), ondblclick: (e) => (e.stopPropagation(), setColWidth(c, cols[i], null)) }));
     return th;
   });
@@ -258,7 +273,14 @@ async function loadTrafficColumns(cols, head) {
       const w = v.widths && v.widths[c.key];
       if (c.w && Number.isFinite(w) && w >= TCOL_MIN) T.colW[c.key] = Math.round(w);
     }
-    TCOLS.forEach((c, i) => c.w && (cols[i].style.width = (T.colW[c.key] || c.w) + 'px'));
+    const on = Array.isArray(v.show) ? TCOLS.filter((c) => v.show.includes(c.key)).map((c) => c.key) : null;
+    if (String(on) !== String(T.colOn || null)) {
+      T.colOn = on;
+      redrawColumns();
+      cols = [...document.querySelectorAll('.ttable colgroup col')];
+      head = $('.ttable thead');
+    }
+    shownCols().forEach((c, i) => c.w && cols[i] && (cols[i].style.width = (T.colW[c.key] || c.w) + 'px'));
     const sort = typeof v.sort === 'string' && TCOLS.some((c) => c.key === v.sort.replace(/^-/, '')) ? v.sort : '';
     if (sort !== (T.sort || '')) {
       T.sort = sort;
@@ -280,7 +302,65 @@ function setColWidth(c, col, w) {
 
 function saveTrafficColumns() {
   clearTimeout(T.colSaveT);
-  T.colSaveT = setTimeout(() => api('/api/views/traffic-columns', { method: 'PUT', body: { widths: T.colW || {}, sort: T.sort || '' } }).catch(() => {}), 300);
+  T.colSaveT = setTimeout(() => api('/api/views/traffic-columns', { method: 'PUT', body: { widths: T.colW || {}, sort: T.sort || '', show: T.colOn || null } }).catch(() => {}), 300);
+}
+
+/** Rebuilds the header and rows for the columns now switched on. */
+function redrawColumns() {
+  const table = $('.ttable');
+  if (!table) return;
+  for (const old of table.querySelectorAll('colgroup, thead')) old.remove();
+  table.prepend(...trafficColumns());
+  if (T.items) drawRows(Infinity);
+}
+
+/** Shows or hides an optional column, saved with the project. */
+function setColumn(key, on) {
+  const now = new Set(shownCols().map((c) => c.key));
+  if (on) now.add(key);
+  else now.delete(key);
+  T.colOn = TCOLS.filter((c) => now.has(c.key)).map((c) => c.key);
+  // A hidden column cannot stay the sort.
+  if (!on && (T.sort || '').replace(/^-/, '') === key) {
+    T.sort = '';
+    if (T.refresh) T.refresh(true);
+  }
+  redrawColumns();
+  saveTrafficColumns();
+}
+
+/** Back to the columns Traffic starts with. */
+function resetColumns() {
+  const sorted = (T.sort || '').replace(/^-/, '');
+  T.colOn = null;
+  if (sorted && !colShown(sorted)) {
+    T.sort = '';
+    if (T.refresh) T.refresh(true);
+  }
+  redrawColumns();
+  saveTrafficColumns();
+}
+
+/** Right-click on the header: show or hide columns. */
+function columnMenu(e) {
+  e.preventDefault();
+  closePopover();
+  const menu = h(
+    'div',
+    { class: 'ctxmenu colmenu', role: 'menu' },
+    h('div', { class: 'mhead', text: 'Columns' }),
+    TCOLS.filter((c) => c.key !== 'path').map((c) => {
+      const on = colShown(c.key);
+      return h(
+        'button',
+        { role: 'menuitemcheckbox', 'aria-checked': String(on), title: c.about || null, onclick: () => (closePopover(), setColumn(c.key, !on)) },
+        h('span', { class: 'ck', text: on ? '✓' : '' }),
+        h('span', { text: c.name || c.label }),
+      );
+    }),
+    T.colOn ? [h('div', { class: 'msep' }), h('button', { role: 'menuitem', onclick: () => (closePopover(), resetColumns()) }, h('span', { class: 'ck' }), h('span', { text: 'Default columns' }))] : null,
+  );
+  showPopover(menu, { left: e.clientX, bottom: e.clientY - 6 });
 }
 
 function startColResize(e, c, col, dir) {
@@ -706,23 +786,28 @@ function foldSuggestions(box) {
     toggle.title = 'Show one row of suggestions';
     return;
   }
-  const row = lbl.offsetTop;
-  if (chips[chips.length - 1].offsetTop <= row && toggle.offsetTop <= row) {
+  // Items on one row differ a little in height, so "on a later row" means
+  // clearly lower than the label, not a pixel or two.
+  const row = lbl.offsetTop + lbl.offsetHeight / 2;
+  const below = (el) => el.offsetTop > row;
+  if (!below(chips[chips.length - 1]) && !below(toggle)) {
     toggle.remove();
     return;
   }
   let hidden = 0;
-  for (const c of chips) if (c.offsetTop > row) (c.hidden = true), hidden++;
+  for (const c of chips) if (below(c)) (c.hidden = true), hidden++;
   const label = () => {
     toggle.textContent = 'More… (' + hidden + ')';
     toggle.title = 'Show all ' + chips.length + ' suggestions';
   };
   label();
-  for (let i = chips.length - 1 - hidden; toggle.offsetTop > row && i > 0; i--) {
+  for (let i = chips.length - 1 - hidden; below(toggle) && i > 0; i--) {
     chips[i].hidden = true;
     hidden++;
     label();
   }
+  // Nothing left over: no "More… (0)".
+  if (!hidden) toggle.remove();
 }
 
 window.addEventListener('resize', () => {
@@ -737,6 +822,7 @@ window.addEventListener('resize', () => {
  */
 const QA_FIELDS = [
   ['host', 'Host and its subdomains', ['domain', 'site', 'server']],
+  ['ip', 'Server IP address (10.0. for a range)', ['address', 'server']],
   ['status', 'Status code or class', ['code', 'response', 'error']],
   ['method', 'Request method', ['verb', 'get', 'post']],
   ['path', 'Path starts with', ['url', 'endpoint', 'route']],
@@ -807,6 +893,9 @@ function qaValues(field) {
     case 'ext':
       for (const [v, n] of tally(items.map((i) => ((i.path || '').split('?')[0].match(/\.([a-z0-9]{1,6})$/i) || [])[1]?.toLowerCase()))) add(v, n);
       for (const x of ['js', 'css', 'json', 'html', 'png', 'svg', 'woff2', 'map', 'php']) add(x);
+      break;
+    case 'ip':
+      for (const [v, n] of tally(items.map((i) => i.server_ip))) add(v, n);
       break;
     case 'kind':
       add('static', 0, 'images, fonts, styles, scripts and media');
@@ -1162,7 +1251,7 @@ function rowMenu(e, ex) {
     { label: 'Hide ' + what, run: () => addFilter(term, 'exclude') },
   ];
   const idT = idTargetOf(ex);
-  const actions = [{ label: 'Send to Bench', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
+  const actions = [{ label: 'Send to Bench', key: MOD_KEY + 'B', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
   if (sessionGrant(ex)) actions.push({ label: 'Save login as a user', run: () => saveLoginAsUser(ex) });
   if (decide(ex.host) === 'accepted' && authHeadersOf(ex.req_headers || []).length) {
     actions.push({ label: 'Keep this session as a user…', run: () => keepSessionOf(ex) });
@@ -1182,6 +1271,7 @@ function rowMenu(e, ex) {
   const groups = [
     actions,
     both('host:' + ex.host, ex.host),
+    ex.server_ip ? both('ip:' + ex.server_ip, ex.server_ip) : null,
     seg && seg !== ex.path ? both('path:' + seg, seg + '/…') : both('path:' + ex.path, ex.path),
     both('status:' + cls, cls === 'none' ? 'no response' : cls + ' responses'),
     kind ? both('mime:' + kind, kind.toUpperCase() + ' responses') : null,
@@ -1194,14 +1284,19 @@ function rowMenu(e, ex) {
     groups.map((g, i) => [
       i ? h('div', { class: 'msep' }) : null,
       g.map((it) =>
-        h('button', {
-          role: 'menuitem',
-          text: it.label,
-          onclick: () => {
-            closePopover();
-            it.run();
+        h(
+          'button',
+          {
+            role: 'menuitem',
+            class: it.key ? 'haskey' : null,
+            text: it.key ? null : it.label,
+            onclick: () => {
+              closePopover();
+              it.run();
+            },
           },
-        }),
+          it.key ? [h('span', { text: it.label }), h('kbd', { class: 'mkey', text: it.key })] : null,
+        ),
       ),
     ]),
   );
@@ -1289,7 +1384,7 @@ function drawRows(freshAbove) {
           T.filters.length ? h('button', { class: 'btn sm', text: 'Clear filters', onclick: clearFilters }) : 'Try other words.',
         )
       : emptyTraffic(st);
-    clear(tbody, h('tr', null, h('td', { colspan: 9, style: { height: 'auto', whiteSpace: 'normal' } }, msg)));
+    clear(tbody, h('tr', null, h('td', { colspan: shownCols().length, style: { height: 'auto', whiteSpace: 'normal' } }, msg)));
     return;
   }
   const shown = [];
@@ -1304,6 +1399,7 @@ function drawRows(freshAbove) {
     }
   } else for (const ex of T.items) shown.push({ ex });
   T.visible = T.group ? shown.map((r) => r.ex.id) : null;
+  const vis = shownCols();
   const rows = shown.map(({ ex, group, member }) => {
     const tags = [];
     const k = group && runId(group);
@@ -1327,6 +1423,21 @@ function drawRows(freshAbove) {
     if (ex.source === 'import') tags.push(h('span', { class: 'tag imported', text: 'har', title: 'Imported from a HAR file' }));
     if (ex.edited) tags.push(h('span', { class: 'tag edited', text: 'edited', title: 'Changed in Intercept before it went on' }));
   if (ex.replaced) tags.push(h('span', { class: 'tag edited', text: 'changed', title: 'Changed on the way, by rules or by sending as a saved user' }));
+    const cell = {
+      n: () => h('td', { class: 'num', text: ex.id }),
+      method: () => h('td', null, h('span', { class: 'meth m-' + ex.method, text: ex.method })),
+      host: () => h('td', { class: 'host c-host', text: ex.host + (ex.port !== 443 && ex.port !== 80 ? ':' + ex.port : ''), title: ex.host }),
+      ip: () => h('td', { class: 'ip c-ip', text: ex.server_ip || '', title: ex.server_ip || null }),
+      path: () =>
+        T.shortPath
+          ? h('td', { class: 'url short', title: target(ex) }, h('span', { class: 'urlrow' }, tags, append(pathParts(ex.short_path || ex.path), [ex.query ? h('span', { class: 'pq', text: '?…' }) : null])))
+          : h('td', { class: 'url', title: target(ex) }, tags, tags.length ? ' ' : '', target(ex)),
+      status: () => h('td', null, h('span', { class: statusClass(ex.status), text: ex.status == null ? 'ERR' : ex.status })),
+      type: () => h('td', null, ex.in_scope ? null : h('span', { class: 'tag out', text: 'out' }), ' ', h('span', { class: 'mime', text: shortMime(ex.mime) })),
+      size: () => h('td', { class: 'num c-size', text: fmtSize(ex.resp_len) }),
+      ms: () => h('td', { class: 'num c-ms', text: ex.duration_ms }),
+      time: () => h('td', { class: 'num', text: group && !isOpen ? timeSpan(group) : fmtTime(ex.ts), title: group && !isOpen ? 'First to last: ' + fmtTime(Math.min(...group.map((x) => x.ts))) + ' – ' + fmtTime(Math.max(...group.map((x) => x.ts))) : null }),
+    };
     const tr = h(
       'tr',
       {
@@ -1344,17 +1455,7 @@ function drawRows(freshAbove) {
         ondblclick: () => sendToBench(ex.id),
         oncontextmenu: (e) => rowMenu(e, ex),
       },
-      h('td', { class: 'num', text: ex.id }),
-      h('td', null, h('span', { class: 'meth m-' + ex.method, text: ex.method })),
-      h('td', { class: 'host c-host', text: ex.host + (ex.port !== 443 && ex.port !== 80 ? ':' + ex.port : ''), title: ex.host }),
-      T.shortPath
-        ? h('td', { class: 'url short', title: target(ex) }, h('span', { class: 'urlrow' }, tags, append(pathParts(ex.short_path || ex.path), [ex.query ? h('span', { class: 'pq', text: '?…' }) : null])))
-        : h('td', { class: 'url', title: target(ex) }, tags, tags.length ? ' ' : '', target(ex)),
-      h('td', null, h('span', { class: statusClass(ex.status), text: ex.status == null ? 'ERR' : ex.status })),
-      h('td', null, ex.in_scope ? null : h('span', { class: 'tag out', text: 'out' }), ' ', h('span', { class: 'mime', text: shortMime(ex.mime) })),
-      h('td', { class: 'num c-size', text: fmtSize(ex.resp_len) }),
-      h('td', { class: 'num c-ms', text: ex.duration_ms }),
-      h('td', { class: 'num', text: group && !isOpen ? timeSpan(group) : fmtTime(ex.ts), title: group && !isOpen ? 'First to last: ' + fmtTime(Math.min(...group.map((x) => x.ts))) + ' – ' + fmtTime(Math.max(...group.map((x) => x.ts))) : null }),
+      vis.map((c) => cell[c.key]()),
     );
     return tr;
   });
@@ -1606,6 +1707,7 @@ async function openInspector(id) {
         h('span', { text: ex.duration_ms + ' ms' }),
         h('span', { text: fmtSize(ex.resp_size != null ? ex.resp_size : b64len(ex.resp_body)) }),
         ex.http_version ? h('span', { text: ex.http_version, title: 'The protocol spoken with the server' }) : null,
+        ex.server_ip ? h('span', { class: 'srvip', text: ex.server_ip, title: 'The server’s IP address' }) : null,
         ex.edited ? h('button', { class: 'tag edited', text: 'edited', title: 'Changed in Intercept before it went on. Show the original', onclick: () => showOriginal(ex) }) : null,
         sentAs(ex) ? h('button', { class: 'tag sentas', text: 'as ' + sentAs(ex), title: `Sent as the saved user ${sentAs(ex)}: their cookies and headers replaced the auth headers. Click to open Users`, onclick: () => leaveTo('users') }) : null,
         ruleNotes(ex).length ? h('button', { class: 'tag edited', text: 'changed', title: 'Changed by rules:\n' + ruleNotes(ex).join('\n') + '\n\nClick to open Rules', onclick: () => leaveTo('rules') }) : null,
@@ -1613,7 +1715,7 @@ async function openInspector(id) {
         ex.source === 'import' ? h('span', { class: 'tag imported', text: 'har', title: 'Imported from a HAR file' }) : null,
         h('span', { class: 'tag ' + scopeTag(decide(ex.host)), text: scopeLabel(decide(ex.host)) }),
       ),
-      h('button', { class: 'btn sm primary', text: 'Send to Bench', title: 'Edit and re-send on the Bench (b, or double-click a row)', onclick: () => sendToBench(id) }),
+      h('button', { class: 'btn sm primary', text: 'Send to Bench', title: `Edit and re-send on the Bench (${MOD_KEY}B, or double-click a row)`, onclick: () => sendToBench(id) }),
       h('button', { class: 'btn sm', text: 'Copy curl', title: 'Copy this request as a curl command', onclick: () => copyCurl(id) }),
       h('button', { class: 'btn sm', text: 'New finding', onclick: () => newFinding([id], `${ex.method} ${ex.path}`) }),
       askButton({ kind: 'request', id }),

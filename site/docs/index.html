@@ -49,7 +49,7 @@
 <h2 id="get-started">Get started</h2>
 <ul class="cards">
 <li><a href="getting-started.html"><b>Getting started</b><span>Plonix captures the traffic between your browser and the application you are testing, maps the target as you browse, and helps you experiment and prove what you find. This page…</span></a></li>
-<li><a href="install.html"><b>Install and open Plonix</b><span>Plonix is not signed by Apple or Microsoft yet, so the first time you open it, your computer asks whether you trust it. This page shows what you see and what to click, step by…</span></a></li>
+<li><a href="install.html"><b>Install and open Plonix</b><span>The Mac app is signed and notarized by Apple, so it opens like any other app you download: macOS asks once whether you want to open it. The Windows installer is not code-signed…</span></a></li>
 <li><a href="app.html"><b>The Plonix window</b><span>Plonix is a native app on macOS and Windows. Double-click it and the Start screen opens; pick or create a project and it opens in a window of its own with capture running. Open…</span></a></li>
 <li><a href="projects.html"><b>Projects, sessions and settings</b><span>A project is a folder. Plonix creates new ones in ~/Plonix/&lt;name&gt; unless you choose another place (on the Start screen, or plonix projects new &lt;name&gt; --location &lt;dir&gt;).</span></a></li>
 <li><a href="setup.html"><b>Setting up capture on any computer</b><span>Plonix aims to take you from download to captured traffic in under a minute, whatever is installed on your Mac or PC. This page covers the three things that can stand in the…</span></a></li>
@@ -68,7 +68,7 @@
 <li><a href="users.html"><b>Saved users and the Access check</b><span>Most access-control bugs show up when one user can see or do what another should not. Saved users keep each user's cookies and tokens, so you can send the same request as…</span></a></li>
 <li><a href="callbacks.html"><b>Callbacks</b><span>Some problems only show when the server reaches out on its own: it fetches a URL you gave it, looks up a host name, or sends mail. Callbacks hand out a unique host for each…</span></a></li>
 <li><a href="scanning.html"><b>Scanning</b><span>Scanning in Plonix turns captured traffic and a fingerprinted application into discovered targets and reproducible findings. It is built for authorized research on applications…</span></a></li>
-<li><a href="findings.html"><b>Findings</b><span>Findings (⌘5) are what you found, each with the requests that prove it attached as evidence. Plonix suggests; you decide what becomes a finding.</span></a></li>
+<li><a href="findings.html"><b>Findings</b><span>Findings (⌘7) are what you found, each with the requests that prove it attached as evidence. Plonix suggests; you decide what becomes a finding.</span></a></li>
 <li><a href="programs.html"><b>Programs</b><span>Bug bounty and vulnerability disclosure programs say which assets you may test and under which rules. Plonix reads a program, shows you what it will change, and from then on…</span></a></li>
 </ul>
 <h2 id="ai-and-the-market">AI and the Market</h2>
@@ -88,7 +88,7 @@
 <h2 id="contributing">Contributing</h2>
 <ul class="cards">
 <li><a href="feedback.html"><b>Report a bug or suggest a feature</b><span>Something doesn't work, or you wish Plonix did something it doesn't? Tell us on GitHub. Reports and ideas from people using Plonix decide what gets fixed and built next.</span></a></li>
-<li><a href="releasing.html"><b>Releasing Plonix</b><span>This page is for maintainers. It covers the one-time setup that lets CI sign and notarize Plonix.app, and how to cut a release.</span></a></li>
+<li><a href="releasing.html"><b>Releasing Plonix</b><span>This page is for maintainers. It covers the one-time setup for signing and notarizing Plonix.app, and how to cut a release.</span></a></li>
 </ul>
 </main>
 </div>
@@ -145,5 +145,6 @@
   });
 })();
 </script>
+<script src="/assets/count.js?v=1" defer></script>
 </body>
 </html>

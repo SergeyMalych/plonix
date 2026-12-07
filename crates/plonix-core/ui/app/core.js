@@ -5,7 +5,7 @@
 /* ---------- formatting ---------- */
 
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-const fmtDate = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const b64len = (s) => (s ? Math.floor((s.length * 3) / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0) : 0);
 const statusClass = (s) => (s == null ? 'sc sc-x' : 'sc sc-' + String(s)[0]);
 const target = (ex) => ex.path + (ex.query ? '?' + ex.query : '');
@@ -71,7 +71,7 @@ async function boot() {
   applyTheme(store('plonix.theme') || 'auto');
   applyDensity(store('plonix.density') || 'dense');
   applyStyle(store('plonix.style') || 'studio');
-  showTextSize(store('plonix.text'));
+  showTextSize(store('plonix.textSize'));
   const hash = location.hash;
   const code = hash.startsWith('#code=') ? hash.slice(6) : null;
   if (code) {
@@ -239,6 +239,7 @@ async function filterTour() {
     ['method:POST', 'request method'],
     ['path:/api', 'path prefix (globs: path:*admin*)'],
     ['ext:js  mime:json', 'file extension, response type'],
+    ['ip:10.0.', 'server IP address, or a range ending in a dot'],
     ['kind:static', 'images, fonts, styles, scripts and media'],
     ['scope:in  source:replay', 'in scope or not; captured or sent from the Bench'],
     ['is:auth', 'a named filter from a filter pack (see + Filter)'],
@@ -296,6 +297,13 @@ const TOUR_STEPS = [
     title: 'Short paths',
     test: 'shortpath',
     text: 'Long paths full of ids and tokens are hard to scan. Short path folds them into {id} and {token}, as the Map does, and keeps the last part of each path in view. Hover a row for the full path.',
+  },
+  {
+    view: 'traffic',
+    target: '.ttable thead',
+    title: 'More columns',
+    test: 'columns',
+    text: 'Right-click any column title to choose the columns you want. The server’s IP address starts hidden; switch it on here, filter by it with ip:, or right-click a row to show only or hide its address.',
   },
   {
     view: 'traffic',
@@ -391,7 +399,7 @@ const TOUR_STEPS = [
     target: ['.reqbar', '#main .view'],
     title: 'Bench',
     test: 'bench',
-    text: 'Each tab is an experiment: edit a request, send it, branch it and compare the responses. The demo comes with three ready-made experiments.',
+    text: `Each tab is an experiment: edit a request, send it, branch it and compare the responses. The demo comes with three ready-made experiments. ${MOD_KEY}B sends the selected request here from anywhere, and on the Bench copies the open request into a new tab.`,
   },
   {
     view: 'bench',
@@ -403,6 +411,17 @@ const TOUR_STEPS = [
     title: 'Tidy requests',
     test: 'tidy',
     text: 'Tidy reads the request for you: a sign-in token shows whose it is, as JWT of Maya, Base64 values show decoded, and the headers every browser adds fold into one line. Click a token to see its claims, edit it or swap in another user’s. Raw shows every byte, and Send always sends the real values.',
+  },
+  {
+    view: 'bench',
+    prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i >= 0) R.active = i;
+    },
+    target: ['#attempts', '#main .view'],
+    title: 'Attempts',
+    test: 'attempts',
+    text: `Every send in an experiment is an attempt, lined up above the request and labelled by what it changed. Click one, or press ‹ and › (${MOD_KEY}[ and ${MOD_KEY}]), to bring back its request and its response together. Edits you have not sent wait under Unsent edit, and ${MOD_KEY}⇧[ and ${MOD_KEY}⇧] move between experiment tabs.`,
   },
   {
     view: 'bench',
@@ -527,6 +546,13 @@ const TOUR_STEPS = [
     target: '#main .view > .toolbar',
     title: 'Agents',
     text: 'Let an AI agent such as Claude Code work with this project over MCP: ask about the traffic, the map and the findings, and see what each answer was based on. When Claude watches your traffic, you set how many tokens it may use a day, and Stop ends a look at once.',
+  },
+  {
+    view: 'settings',
+    target: '.slist .sfind',
+    title: 'Search settings',
+    test: 'settingssearch',
+    text: 'Every setting is one search away. Type what you are after, such as socks, port or dark, and only the matching settings show, ready to change. Esc clears the search.',
   },
   {
     title: 'That’s the tour',
@@ -1131,6 +1157,18 @@ const TOUR_TESTS = {
     },
     undo: () => S.acting && api('/api/users/acting', { method: 'PUT', body: { id: null } }).then(() => ((S.acting = null), drawActing())).catch(() => {}),
   },
+  settingssearch: {
+    run: async (t) => {
+      const box = await t.until(() => $('.slist .ssearch'));
+      if (!box) return 'Settings did not open.';
+      await t.type(box, 'socks', { ms: 90 });
+      await t.wait(250);
+      t.ring('.spane');
+      const rows = [...document.querySelectorAll('.sresults .frow:not([hidden]) .flabel')].map((l) => l.textContent);
+      return rows.length ? `Typed “socks”, and only the ${plural(rows.length, 'setting')} for an upstream proxy are left. Put a socks5:// address in Upstream proxy, and this project’s traffic goes out through it.` : 'Nothing matched “socks”.';
+    },
+    undo: () => S.settingsUi && S.settingsUi.search(''),
+  },
   rules: {
     run: async (t) => {
       const ex = await api('/api/send', { method: 'POST', body: { method: 'GET', url: 'https://api.brightcart.example/v1/orders/1042', headers: [['Accept', 'application/json']] } });
@@ -1154,6 +1192,30 @@ const TOUR_TESTS = {
       await t.wait(500);
       const parts = document.querySelectorAll('.modal .askparts input[type=checkbox]:checked').length;
       return `Ask Claude opened on this request with your question, and shows exactly what Claude Code gets${parts ? ` (${plural(parts, 'part')}, each one you can untick)` : ''}. Press Ask Claude and the answer is written here, then kept in Agents.`;
+    },
+  },
+  attempts: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i < 0 || R.tabs[i].history.length < 2) return 'The order lookup experiment is gone; start the demo over to get it back.';
+      const tab = R.tabs[i];
+      R.active = i;
+      tab.panel = 'send';
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#attempts'));
+      t.ring('#attempts');
+      await t.wait(700);
+      // Step back one attempt, as Mod+[ does.
+      const before = tab.cur;
+      await t.press($('#attempts .iconbtn'));
+      await t.until(() => tab.cur !== before && $('#attempts'));
+      await t.wait(400);
+      t.ring(['#attempts', '.rsplit']);
+      const k = tab.history.findIndex((e) => e.id === tab.cur);
+      if (k < 0) return 'There is no earlier attempt to go back to yet. Send once more, then try again.';
+      const e = tab.history[k];
+      return `Attempt #${attemptNo(tab, k)} is back: ${e.req.method} ${e.req.url.replace(/^[a-z]+:\/\/[^/]+/i, '')} in the editor and its ${e.status == null ? 'error' : e.status} response beside it. Press › or ${MOD_KEY}] to step forward again.`;
     },
   },
   compare: {
@@ -1343,6 +1405,40 @@ const TOUR_TESTS = {
         if (was === null) return;
         if (T.shortPath !== was) setShortPath(was);
         was = null;
+      },
+    };
+  })(),
+  columns: (() => {
+    let was = null;
+    return {
+      run: async (t) => {
+        const head = await t.until(() => $('.ttable thead'));
+        if (!head) return 'Columns live in Traffic.';
+        was = T.colOn ? T.colOn.slice() : null;
+        T.tourColsSaved = true;
+        if (colShown('ip')) setColumn('ip', false);
+        await t.wait(300);
+        const th = $('.ttable thead th[data-col="host"]');
+        const r = th.getBoundingClientRect();
+        th.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom }));
+        const item = await t.until(() => [...document.querySelectorAll('.colmenu button')].find((b) => /ip/i.test(b.textContent)));
+        if (!item) return 'Right-click a column title to choose columns.';
+        await t.press(item);
+        await t.wait(400);
+        const cells = [...document.querySelectorAll('#rows td.ip')].filter((c) => c.textContent);
+        t.ring(cells[0] || '.ttable thead');
+        const ips = new Set(cells.map((c) => c.textContent));
+        return cells.length
+          ? `The IP column is on: ${plural(ips.size, 'server address', 'server addresses')} among the rows on screen. Hosts that share an address are often one server behind different names.`
+          : 'The IP column is on. Requests captured from now on fill it in.';
+      },
+      undo: () => {
+        if (!T.tourColsSaved) return;
+        T.tourColsSaved = false;
+        T.colOn = was;
+        was = null;
+        redrawColumns();
+        saveTrafficColumns();
       },
     };
   })(),

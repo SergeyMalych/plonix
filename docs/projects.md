@@ -21,6 +21,8 @@ Projects that an earlier Plonix kept as `~/.plonix/projects/<name>.db` move into
 
 `traffic.db` records its schema version. When a newer Plonix opens a project, it upgrades the file in place, one step at a time, each step all or nothing, and keeps everything in it. An older Plonix refuses to open a project a newer one has upgraded, and says so, rather than risk misreading it: update Plonix to open it.
 
+To delete a project, choose **Delete project…** in its **⋯** menu on the Start screen (or `plonix projects delete <name>`). Its folder moves to the Trash (the Recycle Bin on Windows) with everything in it, so it can still be put back and added again with **Add Existing**. An open project is closed first. **Remove from list…** keeps the folder where it is.
+
 A local folder works best. Captured traffic changes constantly, which syncs poorly, so Plonix warns about folders that a cloud storage service syncs.
 
 ## The demo project
@@ -71,6 +73,8 @@ Safety rules:
 - **Delete Out-of-Scope Traffic Now** in Settings › Storage does the same on demand, after a confirmation (`POST /api/storage/prune` with `{"confirm": true}`).
 
 ## Settings
+
+The search box above the sections finds any setting by what it is called, its help text, its group, or a common other word for it: `socks` finds the upstream proxy, `dark` the theme, `zoom` the text size. Only the matching settings show, each ready to change; Enter opens the first section found, and Esc clears the search.
 
 Settings come in sections. A section is either **global** (one value for all projects, stored in `$PLONIX_HOME/settings.json`) or **per project** (stored in the project's `plonix-project.json`, so it travels with the folder).
 
@@ -179,6 +183,7 @@ The Start screen is served on its own loopback address (8070 by default; `$PLONI
 | POST | `/api/projects/{id}/open` | Open it (or find its session) and return a one-time link for its window |
 | POST | `/api/projects/{id}/close` | Close its session |
 | POST | `/api/projects/{id}/forget` | Remove it from the list; the folder is kept |
+| POST | `/api/projects/{id}/delete` | Delete it: the folder moves to the Trash (Recycle Bin on Windows) and the project leaves the list. Refused while it is open |
 | GET | `/api/projects/{id}/settings` | Its settings sections and values |
 | PUT | `/api/projects/{id}/settings/{section}` | Save a section; `general` renames the project |
 | GET / PUT | `/api/settings` · `/api/settings/{section}` | Global settings |

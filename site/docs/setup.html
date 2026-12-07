@@ -53,7 +53,10 @@ certificate HTTPS needs, and the <code>plonix</code> command for the terminal.</
 <p><strong>Open target</strong> (⌘O on a Mac, Ctrl+O on Windows) and <code>plonix open &lt;target&gt;</code> open the site in
 the <em>capture browser</em>: a separate browser window with a profile of its own,
 routed through the Plonix proxy. Your everyday browser, its cookies and its
-settings are never touched. Plonix picks, in order:</p>
+settings are never touched: even when it is the same Chrome you use every day,
+it runs with a fresh profile kept in the project folder, so your logins,
+history, passwords and extensions are not used or recorded. Plonix picks, in
+order:</p>
 <ol><li><code>$PLONIX_BROWSER</code>, if you set it to a browser's executable.</li><li>The first Chromium-based browser it finds: Google Chrome, Chromium, Brave,
 Microsoft Edge, Chrome Canary (on a Mac in <code>/Applications</code> or
 <code>~/Applications</code>; on Windows in Program Files or your local app data).</li><li>The <strong>Plonix browser</strong>, if you downloaded it (below).</li><li>Firefox.</li></ol>
@@ -102,7 +105,8 @@ Access and delete &quot;Plonix CA&quot;.</p>
 Firefox › Settings › Privacy &amp; Security › Certificates (<code>plonix ca</code> shows the
 path).</p>
 <h2 id="the-plonix-command-from-the-app">The plonix command from the app<a class="anchor" href="#the-plonix-command-from-the-app" aria-label="Link to this section">#</a></h2>
-<p>Plonix.app carries the <code>plonix</code> command line tool inside it. To use it in a
+<p><strong>On Windows</strong> the installer puts the <code>plonix</code> command on your PATH: a copy of the tool that comes with the app goes into <code>bin</code> in the Plonix folder, and that folder is added to your user Path. Every update refreshes it, and uninstalling Plonix takes both away. Open a new terminal after installing and run <code>plonix --help</code>.</p>
+<p><strong>On a Mac</strong>, Plonix.app carries the <code>plonix</code> command line tool inside it. To use it in a
 terminal, choose <strong>Plonix › Install Command Line Tool…</strong>:</p>
 <ul><li>Plonix links <code>/usr/local/bin/plonix</code> to the tool inside the app, so the
 command always matches the app, updates included. <code>/usr/local/bin</code> is on
@@ -189,5 +193,6 @@ as soon as it is there.</p>
   });
 })();
 </script>
+<script src="/assets/count.js?v=1" defer></script>
 </body>
 </html>

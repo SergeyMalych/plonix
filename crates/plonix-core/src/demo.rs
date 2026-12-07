@@ -368,6 +368,21 @@ fn is_none_alg(auth: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// A made-up server address for a demo host, from the ranges kept for
+/// documentation (RFC 5737), the same for the same host every time. The
+/// shop's own sites share one address, as sites behind one load balancer do.
+fn demo_ip(host: &str) -> String {
+    let host = host.split(':').next().unwrap_or(host);
+    if host == API {
+        return "203.0.113.20".into();
+    }
+    if host == "brightcart.example" || host.ends_with(".brightcart.example") {
+        return "203.0.113.10".into();
+    }
+    let n = host.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+    format!("198.51.100.{}", 20 + n % 200)
+}
+
 /// Wraps a demo body as the response the engine records.
 fn inbound(req: &OutboundRequest, status: u16, mime: &str, body: String) -> InboundResponse {
     let bytes = Bytes::from(body.into_bytes());
@@ -378,7 +393,7 @@ fn inbound(req: &OutboundRequest, status: u16, mime: &str, body: String) -> Inbo
         ("X-Powered-By".into(), "Express".into()),
     ];
     let tls_sans = if req.scheme == "https" { vec![req.host.clone()] } else { vec![] };
-    InboundResponse { status, headers, body: bytes, tls_sans, version: "HTTP/2".into(), client_cert: None, truncated_from: None }
+    InboundResponse { status, headers, body: bytes, tls_sans, version: "HTTP/2".into(), client_cert: None, server_ip: Some(demo_ip(&req.host)), truncated_from: None }
 }
 
 struct Seeder<'a> {
@@ -510,6 +525,7 @@ impl Seeder<'_> {
             source: Some(source),
             initiator: (source == Source::Replay).then(|| "gui".to_string()),
             http_version: "HTTP/2".into(),
+            server_ip: Some(demo_ip(authority)),
             replaced,
             original_request,
             ..Default::default()

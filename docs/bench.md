@@ -33,6 +33,18 @@ here** and **Copy**. Tidy stays editable: type anywhere, and type over a token t
 replace it. **Raw** is the editor as it always was, every byte. Both send the
 same request, with the real values.
 
+## Attempts
+
+Every send in a tab is an attempt. The **Attempts** row above the request lists
+them oldest first, each with its number, status and what it changed from the one
+before (`…/1042`, `POST`, `Authorization ✎`), so you can go back without
+hunting through History. Click an attempt, or press ‹ and › (⌘[ and ⌘]), and
+its request comes back into the editor with its response beside it. If the
+editor held changes you had not sent, they wait under **Unsent edit** until you
+click it. Shift-click two attempts to compare them. ⇧⌘[ and ⇧⌘] move between
+the experiment tabs; each tab shows how many sends it has and a dot for the
+last status.
+
 ## Comparing sends
 
 Every send in a tab is kept in its **History**. Tick two sends and press
@@ -45,6 +57,11 @@ and **Request** switch what is compared, and **Close** hides it.
 Typical uses: the same record read by two users, ids one apart, a header added
 or removed, or a send before and after a change. **Branch** opens any earlier
 send in a new tab, and **Restore** puts it back in the editor.
+
+To try a variation without touching the request you have, press **⌘B** (Ctrl+B
+on Windows) or **⧉** next to the tabs: the open request, edits and all, opens in
+a new tab with an empty history. Anywhere else, ⌘B sends the selected request to
+the Bench.
 
 ![Compare view on the Bench: two order lookups side by side, with the changed lines highlighted](../site/assets/studio-compare-light.webp)
 

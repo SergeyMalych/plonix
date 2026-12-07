@@ -2,6 +2,71 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [0.5.6] - 2026-12-08
+
+### Added
+- **Choose your Traffic columns.** Right-click any column title to show or hide columns; Default columns puts them back. Your choice is saved with the project.
+- **Server IP.** A new IP column (off until you switch it on) shows the address each request went to, and the Lens shows it next to the protocol. Filter with `ip:203.0.113.7`, or `ip:10.0.` for a range; right-click a row to show or hide its address. HAR files keep it both ways. Requests sent through an upstream proxy, and ones captured before this version, have none.
+
+### Changed
+- **Time is off by default in Traffic**, to leave Path more room. Switch it back on with a right-click on the column titles.
+
+### Fixed
+- **Deleting an open project** from the Start screen no longer stops with "close the project before deleting it" while the project is still closing.
+- **Bench tab tooltips** no longer name shortcuts that do not exist.
+
+## [0.5.5] - 2026-12-07
+
+### Added
+- **Attempts on the Bench.** A row above the request lists every send in the tab, with its status and what changed from the one before. Click one to bring its request and response back, step with ‹ › or ⌘[ ⌘], and Shift-click two to compare them. Edits you had not sent yet are kept aside and come back in one click. Experiment tabs show how many sends they have, and ⌘⇧[ ⌘⇧] move between tabs.
+- **⌘B / Ctrl+B sends to the Bench.** The selected request in Traffic or the Lens opens on the Bench in a new tab. On the Bench, ⌘B (or the new ⧉ button) copies the open request, edits included, into a tab of its own. It is in the View menu too.
+- **Delete a project.** The ⋯ menu on the Start screen has **Delete project…**, which moves the project folder to the Trash (Recycle Bin on Windows), so it can still be put back. From the terminal: `plonix projects delete <name>`.
+- **Search in Settings.** Type at the top of Settings to see only the matching settings, also by everyday words (`socks` finds the upstream proxy, `dark` the theme).
+
+### Changed
+- **A note before the capture browser opens.** It explains that the capture browser is a separate window with a fresh, empty profile: your everyday logins, history, passwords and extensions are not used or recorded. "Don't show this again" turns it off.
+- **New Apple developer account for the Mac app.** The Mac app is signed and notarized under the maintainer's own Apple developer account. Updates install as before.
+
+### Fixed
+- **The ⋯ menu on the Start screen** opens again.
+
+## [0.5.4] - 2026-11-21
+
+### Added
+- **A first-run card about usage statistics.** After the terms of use, Plonix asks once, on a card of its own, whether to share anonymous usage statistics. It shows what a report holds and what is never sent, an example report from your computer, and live numbers from plonix.io/analytics. Nothing is counted until you pick **Share Anonymous Stats** or **No Thanks**, and sharing stays off unless you turn it on.
+
+### Changed
+- **Appearance applies on click.** Theme, Spacing and Style in Settings › Appearance change the window and save the moment you pick them, on the Start screen and in project windows. There is no Save button to look for.
+- **Install guide for the notarized Mac app.** plonix.io/docs/install and the "Next: open Plonix" dialog after a download now show the two steps a signed Mac app needs.
+
+## [0.5.3] - 2026-11-14
+
+### Added
+- **The Mac app is signed and notarized by Apple.** Plonix opens like any other downloaded app: no Privacy & Security step and no Terminal command the first time.
+- **Connect Claude Code in one click.** Agents › Setup has a **Connect Claude Code** button: Plonix adds itself to Claude Code for all your projects, with nothing to put on your PATH first.
+- **`plonix` on PATH on Windows.** The Windows installer now puts the `plonix` command on your PATH (open a new terminal after installing), and uninstalling takes it away again.
+- **Errors that quote your input.** When an error response repeats a value you sent, the Lens suggests opening the request on the Bench with that value marked.
+- **Save users from the terminal.** `plonix users found` lists the sessions found in captured traffic, and `plonix users save <name> --from <request id>` saves one as a user.
+
+### Changed
+- **Ask Claude stays on your project.** Claude is told it is working inside Plonix and looks at the project before it answers, and your own Claude Code notes, settings and hooks no longer steer these answers.
+- **Windows wording for the certificate.** `plonix open`, `plonix ca` and `plonix ca trust` on Windows talk about your Windows certificates, not the macOS keychain.
+- **Grouped in Short path** also folds look-alike requests in a row that differ only in an id or token.
+- **Times are 24-hour everywhere**, as Traffic already showed them.
+- **`plonix replay -H`** points out when it still sent a captured cookie or token next to the one you set; it now says "Sent #12 again → #13".
+- **Found in traffic** names a session from a "who am I" answer like `{"user": "alice"}`.
+- **plonix.io** has a page for addresses that do not exist, and short links /privacy and /install. The Privacy page says what the website itself counts.
+- **Bigger text by default.** 100% now shows text as big as 110% did, and sizes go from 70% to 150%. A size you picked before stays as it looked: 110% now reads 100%, 100% reads 90%, and so on.
+- **View menu: − 100% +.** Bigger Text, Smaller Text and Actual Text Size are now −, the current size and +. The size itself puts it back to 100% (⌘0).
+
+### Fixed
+- **The `plonix` command starts on a clean Windows.** It no longer needs the Visual C++ runtime, which a fresh Windows does not have; before, every command stopped at once with no message.
+- **The Bench icon** no longer disappears when Bench is the open screen in Studio.
+- **Short windows** give the Lens more room under the list.
+- **Traffic** no longer shows "More… (0)" when every suggestion fits.
+- **`plonix open`** marks a step that did not work with "!" instead of a check mark.
+- **Shortcut numbers** in the README and docs match the sidebar again (⌘7 Findings, ⌘8 Agents); a docs check keeps them in step.
+
 ## [0.5.2] - 2026-10-21
 
 ### Added
@@ -238,6 +303,10 @@ The first public release of Plonix for Mac.
 - Crash reports stay on your Mac; Plonix offers to open a prefilled GitHub issue and never sends anything on its own.
 - Documentation at plonix.io/docs.
 
+[0.5.6]: https://github.com/SergeyMalych/plonix/compare/v0.5.5...v0.5.6
+[0.5.5]: https://github.com/SergeyMalych/plonix/compare/v0.5.4...v0.5.5
+[0.5.4]: https://github.com/SergeyMalych/plonix/compare/v0.5.3...v0.5.4
+[0.5.3]: https://github.com/SergeyMalych/plonix/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/SergeyMalych/plonix/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/SergeyMalych/plonix/compare/v0.1.5...v0.5.1
 [0.1.5]: https://github.com/SergeyMalych/plonix/compare/v0.1.4...v0.1.5

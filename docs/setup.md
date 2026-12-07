@@ -10,7 +10,10 @@ certificate HTTPS needs, and the `plonix` command for the terminal.
 **Open target** (⌘O on a Mac, Ctrl+O on Windows) and `plonix open <target>` open the site in
 the *capture browser*: a separate browser window with a profile of its own,
 routed through the Plonix proxy. Your everyday browser, its cookies and its
-settings are never touched. Plonix picks, in order:
+settings are never touched: even when it is the same Chrome you use every day,
+it runs with a fresh profile kept in the project folder, so your logins,
+history, passwords and extensions are not used or recorded. Plonix picks, in
+order:
 
 1. `$PLONIX_BROWSER`, if you set it to a browser's executable.
 2. The first Chromium-based browser it finds: Google Chrome, Chromium, Brave,
@@ -82,7 +85,9 @@ path).
 
 ## The plonix command from the app
 
-Plonix.app carries the `plonix` command line tool inside it. To use it in a
+**On Windows** the installer puts the `plonix` command on your PATH: a copy of the tool that comes with the app goes into `bin` in the Plonix folder, and that folder is added to your user Path. Every update refreshes it, and uninstalling Plonix takes both away. Open a new terminal after installing and run `plonix --help`.
+
+**On a Mac**, Plonix.app carries the `plonix` command line tool inside it. To use it in a
 terminal, choose **Plonix › Install Command Line Tool…**:
 
 - Plonix links `/usr/local/bin/plonix` to the tool inside the app, so the

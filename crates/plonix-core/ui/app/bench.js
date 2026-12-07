@@ -93,6 +93,21 @@ function newBlankTab() {
   renderBench($('#main'));
 }
 
+/** ⌘B on the Bench: the open request, exactly as it stands in the editor, in a
+ * new tab with a fresh history. The original tab stays as it is. */
+function duplicateBenchTab() {
+  const tab = R.tabs[R.active];
+  if (!tab) return newBlankTab();
+  const copy = JSON.parse(JSON.stringify({ ...tab, error: undefined, runState: undefined, undo: undefined, draft: undefined, did: undefined }));
+  Object.assign(copy, { name: tab.name.replace(/ ⎇\d+$/, '') + ' ⎇' + tabNo(), history: [], cur: null, picks: [], sent: 0 });
+  R.tabs.splice(R.active + 1, 0, copy);
+  R.active += 1;
+  saveBench();
+  renderBench($('#main'));
+  updateChrome();
+  toast('Copied into a new tab. The original is unchanged.', 'ok');
+}
+
 /** Splits the editor text into headers and body. */
 function parseRaw(raw) {
   const text = raw.replace(/\r\n/g, '\n');
@@ -129,7 +144,9 @@ function renderBench(main) {
       h(
         'div',
         { class: 'rtab' + (i === R.active ? ' on' : ''), title: t.url, onclick: () => ((R.active = i), saveBench(), renderBench(main)) },
+        tabDot(t),
         h('span', { class: 'nm', text: t.name }),
+        t.history && t.history.length ? h('span', { class: 'cnt', text: String(t.history.length), title: `${t.history.length} send${t.history.length === 1 ? '' : 's'} in this experiment` }) : null,
         h('button', {
           class: 'x',
           text: '✕',
@@ -146,6 +163,7 @@ function renderBench(main) {
       ),
     ),
     h('button', { class: 'iconbtn', text: '+', title: 'New blank request', onclick: newBlankTab }),
+    tab ? h('button', { class: 'iconbtn', text: '⧉', title: `Duplicate this request in a new tab (${MOD_KEY}B)`, 'aria-label': 'Duplicate this request', onclick: duplicateBenchTab }) : null,
   );
   const view = h(
     'div',
@@ -177,7 +195,7 @@ function renderBench(main) {
     return;
   }
 
-  const method = h('input', { class: 'method', value: tab.method, spellcheck: 'false', list: 'methods', oninput: () => ((tab.method = method.value.toUpperCase()), saveBench(), proposalEdited(tab, main)) });
+  const method = h('input', { class: 'method', value: tab.method, spellcheck: 'false', list: 'methods', oninput: () => ((tab.method = method.value.toUpperCase()), saveBench(), proposalEdited(tab, main), refreshAttempts(tab, main)) });
   const url = h('input', {
     id: 'benchurl',
     value: tab.url,
@@ -189,6 +207,7 @@ function renderBench(main) {
       renderScopeHint();
       refreshRun();
       proposalEdited(tab, main);
+      refreshAttempts(tab, main);
     },
     onkeydown: (e) => e.key === 'Enter' && !e.metaKey && !e.ctrlKey && send(),
   });
@@ -197,7 +216,7 @@ function renderBench(main) {
     value: tab.raw,
     spellcheck: 'false',
     onfocus: () => (R.cbField = 'editor'),
-    oninput: () => ((tab.raw = editor.value), saveBench(), refreshRun(), proposalEdited(tab, main), editor._onedit && editor._onedit(), editor._onbody && editor._onbody()),
+    oninput: () => ((tab.raw = editor.value), saveBench(), refreshRun(), proposalEdited(tab, main), refreshAttempts(tab, main), editor._onedit && editor._onedit(), editor._onbody && editor._onbody()),
     onkeydown: (e) => {
       if (e.key === 'Tab') {
         e.preventDefault();
@@ -236,7 +255,9 @@ function renderBench(main) {
         len: b64len(ex.resp_body),
         error: ex.error,
         req: { method: tab.method, url: tab.url, raw: tab.raw },
+        n: (tab.sent = (tab.sent || tab.history.length) + 1),
       });
+      tab.draft = null;
       tab.history = tab.history.slice(0, 100);
       tab.cur = ex.id;
       if (!ex.error) starMoment('sent');
@@ -350,6 +371,7 @@ function renderBench(main) {
       h('datalist', { id: 'methods' }, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => h('option', { value: m }))),
       h('div', { class: 'reqbar' }, panelToggle, method, h('div', { class: 'urlwrap' }, url), urlMarkBtn, toolOn('saved-users') ? userSwitcher(tab, main) : null, runMode ? null : sendBtn),
       h('div', { id: 'scopehint' }),
+      runMode ? null : attemptStrip(tab, main),
       runMode ? null : h('div', { id: 'propslot' }),
       runMode
         ? sideBySide('rsplit', 'bench', reqCol, runCol)
@@ -2047,9 +2069,7 @@ function historyPanel(tab, main) {
         title: 'Load this request back into the editor',
         onclick: (ev) => {
           ev.stopPropagation();
-          Object.assign(tab, { method: e.req.method, url: e.req.url, raw: e.req.raw, cur: e.id, error: null });
-          saveBench();
-          renderBench(main);
+          openAttempt(tab, e, main);
         },
       }),
       h('button', {
@@ -2122,6 +2142,183 @@ function historyPanel(tab, main) {
   ];
 }
 const HIST_H = 'plonix.bench.histH';
+
+/* ----- Attempts: every send of an experiment, one click away ----- */
+
+/** The status of an experiment's last send, as a dot on its tab. */
+function tabDot(t) {
+  const last = t.history && t.history[0];
+  if (!last) return null;
+  const st = last.status;
+  const tone = st == null || st >= 500 ? 'bad' : st >= 400 ? 'warn' : 'ok';
+  return h('span', { class: 'tdot ' + tone, title: 'Last send: ' + (st == null ? 'error' : st) });
+}
+
+/** Attempt number of a history entry: its place in the order it was sent. */
+const attemptNo = (tab, i) => tab.history[i].n || tab.history.length - i;
+
+const sameReq = (a, b) => !!a && !!b && a.method === b.method && a.url === b.url && a.raw === b.raw;
+
+/** True when the editor holds a request that was never sent from this tab. */
+function isUnsent(tab) {
+  const now = { method: tab.method, url: tab.url, raw: tab.raw };
+  return !tab.history.some((e) => sameReq(e.req, now));
+}
+
+/**
+ * A short label for what an attempt changed against the one before it: the
+ * part of the URL that differs (…/1042), the method, or the header or body
+ * that changed. The first attempt shows the end of its path.
+ */
+function attemptLabel(e, prev) {
+  const tail = (u) => {
+    const m = /^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(u || '');
+    const p = (m && m[1]) || u || '/';
+    const segs = p.split('/');
+    return segs.length > 2 ? '…/' + segs[segs.length - 1] : p;
+  };
+  if (!prev) return tail(e.req.url);
+  if (e.req.method !== prev.req.method) return e.req.method;
+  if (e.req.url !== prev.req.url) return urlChange(prev.req.url, e.req.url);
+  if (e.req.raw !== prev.req.raw) {
+    const head = (r) => (r || '').split(/\r?\n\r?\n/)[0].split(/\r?\n/);
+    const [a, b] = [head(prev.req.raw), head(e.req.raw)];
+    const changed = b.find((l) => !a.includes(l)) || a.find((l) => !b.includes(l));
+    if (changed) return changed.split(':')[0].trim() + ' ✎';
+    return 'body ✎';
+  }
+  return 'same again';
+}
+
+/** The changed stretch of a URL, widened to whole path segments or query parts. */
+function urlChange(a, b) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  let s = i;
+  while (s > 0 && !'/?&='.includes(b[s - 1])) s--;
+  let e = b.length - j;
+  while (e < b.length && !'/?&#'.includes(b[e])) e++;
+  if (s > 0 && '/?&'.includes(b[s - 1]) && !/^[a-z]+:\/\/[^/]*$/i.test(b.slice(0, s - 1))) s--;
+  const mid = b.slice(s, e) || '(removed)';
+  const pre = s > 0 && !/^[a-z]+:\/\/[^/]*$/i.test(b.slice(0, s)) ? '…' : '';
+  return pre + (mid.length > 40 ? mid.slice(0, 39) + '…' : mid) + (e < b.length ? '…' : '');
+}
+
+/**
+ * Loads an attempt back: its request into the editor and its response next
+ * to it. Unsent edits are kept aside so "Unsent edit" can bring them back.
+ */
+function openAttempt(tab, e, main) {
+  if (isUnsent(tab)) tab.draft = { method: tab.method, url: tab.url, raw: tab.raw };
+  Object.assign(tab, { method: e.req.method, url: e.req.url, raw: e.req.raw, cur: e.id, error: null });
+  saveBench();
+  renderBench(main);
+}
+
+function openDraft(tab, main) {
+  if (!tab.draft) return;
+  Object.assign(tab, tab.draft, { error: null });
+  tab.draft = null;
+  saveBench();
+  renderBench(main);
+}
+
+/** Steps to the previous (-1) or next (+1) attempt of the open experiment. */
+function stepAttempt(dir) {
+  const tab = R.tabs[R.active];
+  if (S.view !== 'bench' || !tab || tab.panel === 'run' || !tab.history.length) return;
+  const main = $('#main');
+  const i = tab.history.findIndex((e) => e.id === tab.cur);
+  const unsent = isUnsent(tab);
+  // History is newest first: older is further down the list.
+  if (dir < 0) {
+    const to = unsent ? 0 : i + 1;
+    if (to < tab.history.length) openAttempt(tab, tab.history[to], main);
+  } else if (unsent) return;
+  else if (i > 0) openAttempt(tab, tab.history[i - 1], main);
+  else if (tab.draft) openDraft(tab, main);
+}
+
+/** Redraws the attempts row as the request is edited (shows "Unsent edit"). */
+function refreshAttempts(tab, main) {
+  clearTimeout(R.attemptsT);
+  R.attemptsT = setTimeout(() => {
+    const old = $('#attempts');
+    if (!old || old._tab !== tab) return;
+    const next = attemptStrip(tab, main);
+    if (next) old.replaceWith(next);
+  }, 150);
+}
+
+/** Switches to the n-th experiment tab (1-based). */
+function openExperiment(n) {
+  if (S.view !== 'bench' || n < 1 || n > R.tabs.length) return;
+  R.active = n - 1;
+  saveBench();
+  renderBench($('#main'));
+}
+
+/**
+ * A row of every attempt in this experiment, oldest first, each labelled by
+ * what it changed. Click one to bring back its request and response;
+ * shift-click two to compare them.
+ */
+function attemptStrip(tab, main) {
+  if (!tab.history.length) return null;
+  const list = tab.history.slice().reverse();
+  const unsent = isUnsent(tab);
+  const curIdx = tab.history.findIndex((e) => e.id === tab.cur);
+  const picks = tab.picks || [];
+  const chips = list.map((e, k) => {
+    const i = tab.history.length - 1 - k;
+    const on = e.id === tab.cur;
+    return h(
+      'button',
+      {
+        class: 'atchip' + (on ? (unsent ? ' resp' : ' on') : '') + (picks.includes(e.id) ? ' picked' : ''),
+        title: `${e.req.method} ${e.req.url}\n${e.status == null ? 'error' : e.status} · ${e.ms} ms · ${fmtSize(e.len)} · ${fmtTime(e.ts)}\nClick to bring it back · Shift-click two to compare`,
+        onclick: (ev) => {
+          if (ev.shiftKey) {
+            tab.picks = picks.filter((x) => x !== e.id);
+            if (!picks.includes(e.id)) tab.picks = [...tab.picks, e.id].slice(-2);
+            if (tab.picks.length === 2) R.scrollToCompare = true;
+            saveBench();
+            return renderBench(main);
+          }
+          openAttempt(tab, e, main);
+        },
+      },
+      h('b', { text: '#' + attemptNo(tab, i) }),
+      h('span', { class: statusClass(e.status), text: e.status == null ? 'ERR' : String(e.status) }),
+      h('span', { class: 'al', text: attemptLabel(e, list[k - 1]) }),
+    );
+  });
+  const draftChip =
+    unsent || tab.draft
+      ? h('button', {
+          class: 'atchip draft' + (unsent ? ' on' : ''),
+          title: unsent ? 'What is in the editor now, not sent yet' : 'Bring back the edit you had not sent',
+          onclick: () => !unsent && openDraft(tab, main),
+          text: '✎ Unsent edit',
+        })
+      : null;
+  const older = unsent ? tab.history.length > 0 : curIdx < tab.history.length - 1;
+  const newer = !unsent && (curIdx > 0 || !!tab.draft);
+  const strip = h(
+    'div',
+    { class: 'attempts', id: 'attempts' },
+    h('span', { class: 't', text: 'Attempts' }),
+    h('button', { class: 'iconbtn', text: '‹', title: `Previous attempt  (${MOD_KEY}[)`, disabled: !older, onclick: () => stepAttempt(-1) }),
+    h('button', { class: 'iconbtn', text: '›', title: `Next attempt  (${MOD_KEY}])`, disabled: !newer, onclick: () => stepAttempt(1) }),
+    h('div', { class: 'atchips' }, chips, draftChip),
+  );
+  strip._tab = tab;
+  // Keep the attempt in view when the row scrolls.
+  requestAnimationFrame(() => strip.querySelector('.atchip.on, .atchip.resp')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  return strip;
+}
 
 function compareLatest(tab, main) {
   if ((tab.picks || []).length !== 2) tab.picks = tab.history.slice(0, 2).map((e) => e.id).reverse();

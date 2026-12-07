@@ -163,6 +163,9 @@ pub fn entry(ex: &Exchange, messages: &[WsMessage]) -> Value {
     if let Some(c) = &ex.client_cert {
         e["_clientCertificate"] = json!(c);
     }
+    if let Some(ip) = &ex.server_ip {
+        e["serverIPAddress"] = json!(ip);
+    }
     if !messages.is_empty() {
         e["_webSocketMessages"] = messages
             .iter()
@@ -532,6 +535,7 @@ pub fn to_exchange(entry: &Value, body_limit: usize) -> Result<(Exchange, Vec<Ws
         resp_truncated,
         resp_size,
         http_version,
+        server_ip: entry.get("serverIPAddress").and_then(Value::as_str).map(|s| s.trim().trim_matches(['[', ']']).to_ascii_lowercase()).filter(|s| s.parse::<std::net::IpAddr>().is_ok()),
         ..Default::default()
     };
     let messages = ws_messages(entry.get("_webSocketMessages"), ts, body_limit);
@@ -645,7 +649,7 @@ mod tests {
         let file = r#"{"log": {"version": "1.2", "creator": {"name": "x"}, "pages": [{"id": "p"}],
             "entries": [{"request": {"url": "https://a.test/x?q=1", "method": "get", "headers": [{"name": ":authority", "value": "a.test"}, {"name": "Accept", "value": "*/*"}]},
                          "response": {"status": 200, "httpVersion": "h2", "headers": [{"name": "Content-Encoding", "value": "gzip"}], "content": {"text": "hello", "mimeType": "text/plain"}},
-                         "startedDateTime": "2024-05-01T12:30:00.123Z", "time": 12.6},
+                         "startedDateTime": "2024-05-01T12:30:00.123Z", "time": 12.6, "serverIPAddress": "[2001:DB8::1]"},
                         {"request": {"url": "ftp://a.test/"}, "response": {}}]}}"#;
         let mut seen = vec![];
         read_entries(file.as_bytes(), |v| {
@@ -660,6 +664,7 @@ mod tests {
         assert_eq!(ex.req_headers, vec![("Accept".to_string(), "*/*".to_string())]);
         assert!(ex.resp_headers.is_empty(), "a decoded body loses its content-encoding header");
         assert_eq!(ex.source, Some(Source::Import));
+        assert_eq!(ex.server_ip.as_deref(), Some("2001:db8::1"));
         assert!(seen[1].as_ref().unwrap_err().contains("not HTTP"));
         assert!(read_entries(&b"{\"log\": {}}"[..], |_| Ok(())).unwrap_err().to_string().contains("no log.entries"));
         assert!(read_entries(&b"[1, 2]"[..], |_| Ok(())).is_err());

@@ -19,7 +19,9 @@ async function renderSettings(main) {
   const host = h('div', { style: { flex: '1', minHeight: '0', display: 'flex' } });
   const back = backButton();
   clear(box, back ? h('div', { class: 'toolbar' }, back) : null, host);
-  PlonixSettings.render(host, data, {
+  S.settingsUi = PlonixSettings.render(host, data, {
+    // Straight into the search box, except while the walkthrough owns the keys.
+    focus: !TOUR.el,
     select: S.settingsSection || 'proxy',
     onSelect: (id) => (S.settingsSection = id),
     save: async (section, values) => {
@@ -61,6 +63,7 @@ function appearanceSection() {
     level: 'device',
     description: 'How Plonix looks on this computer.',
     applies: 'now',
+    instant: true,
     fields: [
       { key: 'theme', label: 'Theme', type: 'choice', options: [{ value: 'auto', label: 'Match system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] },
       { key: 'density', label: 'Spacing', type: 'choice', help: 'Dense fits more on screen. Roomy gives rows and panels more air.', options: [{ value: 'dense', label: 'Dense' }, { value: 'roomy', label: 'Roomy' }] },

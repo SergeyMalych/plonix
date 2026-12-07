@@ -6,7 +6,8 @@ The one thing Plonix can send on its own is a small, anonymous usage report, if 
 
 ## Your choice
 
-- Statistics are **off** unless you turn them on. On first launch, Plonix shows its license and [terms of use](../TERMS.md) with two checkboxes: **I accept the license and terms** (required) and **Share anonymous usage statistics** (unticked; tick it if you want to help). The CLI asks the same two questions the first time it runs in a terminal, and "no" is the default.
+- Statistics are **off** unless you turn them on. On first launch, Plonix first shows its license and [terms of use](../TERMS.md), then asks once on a card of its own, **Help shape Plonix?**: it lists what a report holds and what is never sent, shows an example report built on your computer (nothing is counted or kept to make it), and shows the live public totals from [plonix.io/analytics](https://plonix.io/analytics). Nothing is counted until you pick **Share Anonymous Stats** or **No Thanks**; if you close Plonix first, it asks again next time. The CLI asks the same question the first time it runs in a terminal, and "no" is the default.
+- To show the live totals, that card reads `https://plonix.io/api/stats`, the same public numbers the page shows. Nothing about your install goes with that request, and it is the only time Plonix reads it.
 - Change it any time: **Settings › Usage statistics** in the app, or `plonix usage on` / `plonix usage off`.
 - **Settings › Usage statistics › Show What Is Sent** and `plonix usage` show the next report exactly as it would be sent.
 - **Reset Install ID** (or `plonix usage reset`) deletes everything kept so far; the next count starts with a new random id.
@@ -99,3 +100,15 @@ The endpoint is a small function on the Plonix website (`functions/api/usage.js`
 ## The public totals
 
 [plonix.io/analytics](https://plonix.io/analytics) shows totals over the last 30 days, built by `functions/api/stats.js`: downloads (from the GitHub release files), active and new installs, hours of use, which features and screens are used, kinds of work, versions, systems, project size ranges, the most rejected well-known domains, and the most used kinds of filter. No group of fewer than five installs is ever shown: it is folded into "other", or left out. Single reports and install ids are never published.
+
+## The website
+
+The Plonix website, plonix.io, counts its own page views with a small script of its own (`site/assets/count.js`) and a function on the site (`functions/api/hit.js`). It sets no cookies, stores nothing in your browser, and gives you no id, so it cannot tell one visitor from another or follow you between pages or sites. Each page view sends only:
+
+- the page's path, such as `/docs/install` (anything that is not one of the site's own pages is counted as `other`),
+- the name of the site you followed a link from, such as `www.linkedin.com`, never its full address, and a `ref` or `utm_source` tag if the link had one,
+- and, when you click a download button, which download it was.
+
+The function turns these into fixed names (a page, a source such as `linkedin`, `reddit`, `hackernews` or `other`, and the two-letter country Cloudflare reports for the connection) and adds one to a total for that hour. It never stores your IP address, your browser's User-Agent or any other header, and no single visit is ever kept. Requests that look like bots are not counted. If your browser sends Global Privacy Control or Do Not Track, the script sends nothing at all.
+
+These totals are public too: [plonix.io/analytics](https://plonix.io/analytics) shows visits, page views, download clicks, where visits come from, which pages are read and visitors' countries, over the last 24 hours, 7 days and 30 days. The website has no other trackers and no ads. The usage statistics above come only from Plonix itself, never from the website.
