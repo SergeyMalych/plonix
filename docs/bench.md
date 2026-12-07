@@ -58,6 +58,11 @@ Typical uses: the same record read by two users, ids one apart, a header added
 or removed, or a send before and after a change. **Branch** opens any earlier
 send in a new tab, and **Restore** puts it back in the editor.
 
+To try a variation without touching the request you have, press **⌘B** (Ctrl+B
+on Windows) or **⧉** next to the tabs: the open request, edits and all, opens in
+a new tab with an empty history. Anywhere else, ⌘B sends the selected request to
+the Bench.
+
 ![Compare view on the Bench: two order lookups side by side, with the changed lines highlighted](../site/assets/studio-compare-light.webp)
 
 ## Claude's suggested edits

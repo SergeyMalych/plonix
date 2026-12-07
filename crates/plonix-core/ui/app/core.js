@@ -391,7 +391,7 @@ const TOUR_STEPS = [
     target: ['.reqbar', '#main .view'],
     title: 'Bench',
     test: 'bench',
-    text: 'Each tab is an experiment: edit a request, send it, branch it and compare the responses. The demo comes with three ready-made experiments.',
+    text: `Each tab is an experiment: edit a request, send it, branch it and compare the responses. The demo comes with three ready-made experiments. ${MOD_KEY}B sends the selected request here from anywhere, and on the Bench copies the open request into a new tab.`,
   },
   {
     view: 'bench',
