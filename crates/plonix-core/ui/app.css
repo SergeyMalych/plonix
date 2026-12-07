@@ -207,6 +207,9 @@ code, .mono { font-family: var(--mono); }
 .ctxmenu { min-width: 200px; padding: 4px; display: flex; flex-direction: column; }
 .ctxmenu button { text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 4px 10px; font-size: 12px; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .ctxmenu button:hover, .ctxmenu button:focus { background: var(--accent); color: var(--accent-fg); outline: 0; }
+.ctxmenu button.haskey { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.ctxmenu .mkey { font: inherit; font-size: 11px; color: var(--fg-3); background: none; border: 0; padding: 0; }
+.ctxmenu button:hover .mkey, .ctxmenu button:focus .mkey { color: inherit; opacity: .8; }
 .ctxmenu .msep { height: 1px; background: var(--line-2); margin: 4px 6px; }
 .pane { flex: 1; min-height: 0; overflow: auto; }
 

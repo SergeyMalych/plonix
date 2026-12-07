@@ -70,6 +70,7 @@ const VIEW_ITEMS: [(&str, &str, &str, &str); 9] = [
     ("go-callbacks", "Callbacks", "CmdOrCtrl+9", "window.plonix && plonix.go('callbacks')"),
 ];
 const OPEN_TARGET_SCRIPT: &str = "window.plonix && plonix.openTarget()";
+const TO_BENCH_SCRIPT: &str = "window.plonix && plonix.toBench && plonix.toBench()";
 const TOGGLE_SIDEBAR_SCRIPT: &str = "window.plonix && plonix.toggleSidebar()";
 const IMPORT_HAR_SCRIPT: &str = "window.plonix && plonix.importHar && plonix.importHar()";
 const EXPORT_HAR_SCRIPT: &str = "window.plonix && plonix.exportHar && plonix.exportHar()";
@@ -514,6 +515,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             let script = match id {
                 "open-target" => Some(OPEN_TARGET_SCRIPT),
                 "toggle-sidebar" => Some(TOGGLE_SIDEBAR_SCRIPT),
+                "to-bench" => Some(TO_BENCH_SCRIPT),
                 "import-har" => Some(IMPORT_HAR_SCRIPT),
                 "export-har" => Some(EXPORT_HAR_SCRIPT),
                 _ => VIEW_ITEMS.iter().find(|(item, ..)| *item == id).map(|(.., script)| *script),
@@ -596,6 +598,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let smaller = MenuItem::with_id(app, text_size::SMALLER_ID, "\u{2212}", true, Some("CmdOrCtrl+-"))?;
     let actual = text_size::size_item(app)?;
     let bigger = MenuItem::with_id(app, text_size::BIGGER_ID, "+", true, Some("CmdOrCtrl+="))?;
+    // On the Bench the same key copies the open request into a new tab.
+    let to_bench = MenuItem::with_id(app, "to-bench", "Send to Bench", true, Some("CmdOrCtrl+B"))?;
     let toggle = MenuItem::with_id(app, "toggle-sidebar", "Toggle Sidebar", true, Some(TOGGLE_SIDEBAR_KEY))?;
     let in_browser = MenuItem::with_id(app, "open-in-browser", "Open in Browser", true, Some("CmdOrCtrl+Shift+B"))?;
     let sep = PredefinedMenuItem::separator(app)?;
@@ -603,6 +607,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let mut refs: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>).collect();
     refs.push(&sep);
+    refs.push(&to_bench);
     refs.push(&toggle);
     refs.push(&in_browser);
     refs.push(&sep3);

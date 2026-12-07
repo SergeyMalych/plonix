@@ -1170,7 +1170,7 @@ function rowMenu(e, ex) {
     { label: 'Hide ' + what, run: () => addFilter(term, 'exclude') },
   ];
   const idT = idTargetOf(ex);
-  const actions = [{ label: 'Send to Bench', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
+  const actions = [{ label: 'Send to Bench', key: MOD_KEY + 'B', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
   if (sessionGrant(ex)) actions.push({ label: 'Save login as a user', run: () => saveLoginAsUser(ex) });
   if (decide(ex.host) === 'accepted' && authHeadersOf(ex.req_headers || []).length) {
     actions.push({ label: 'Keep this session as a user…', run: () => keepSessionOf(ex) });
@@ -1202,14 +1202,19 @@ function rowMenu(e, ex) {
     groups.map((g, i) => [
       i ? h('div', { class: 'msep' }) : null,
       g.map((it) =>
-        h('button', {
-          role: 'menuitem',
-          text: it.label,
-          onclick: () => {
-            closePopover();
-            it.run();
+        h(
+          'button',
+          {
+            role: 'menuitem',
+            class: it.key ? 'haskey' : null,
+            text: it.key ? null : it.label,
+            onclick: () => {
+              closePopover();
+              it.run();
+            },
           },
-        }),
+          it.key ? [h('span', { text: it.label }), h('kbd', { class: 'mkey', text: it.key })] : null,
+        ),
       ),
     ]),
   );
@@ -1621,7 +1626,7 @@ async function openInspector(id) {
         ex.source === 'import' ? h('span', { class: 'tag imported', text: 'har', title: 'Imported from a HAR file' }) : null,
         h('span', { class: 'tag ' + scopeTag(decide(ex.host)), text: scopeLabel(decide(ex.host)) }),
       ),
-      h('button', { class: 'btn sm primary', text: 'Send to Bench', title: 'Edit and re-send on the Bench (b, or double-click a row)', onclick: () => sendToBench(id) }),
+      h('button', { class: 'btn sm primary', text: 'Send to Bench', title: `Edit and re-send on the Bench (${MOD_KEY}B, or double-click a row)`, onclick: () => sendToBench(id) }),
       h('button', { class: 'btn sm', text: 'Copy curl', title: 'Copy this request as a curl command', onclick: () => copyCurl(id) }),
       h('button', { class: 'btn sm', text: 'New finding', onclick: () => newFinding([id], `${ex.method} ${ex.path}`) }),
       askButton({ kind: 'request', id }),

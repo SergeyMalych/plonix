@@ -93,6 +93,21 @@ function newBlankTab() {
   renderBench($('#main'));
 }
 
+/** ⌘B on the Bench: the open request, exactly as it stands in the editor, in a
+ * new tab with a fresh history. The original tab stays as it is. */
+function duplicateBenchTab() {
+  const tab = R.tabs[R.active];
+  if (!tab) return newBlankTab();
+  const copy = JSON.parse(JSON.stringify({ ...tab, error: undefined, runState: undefined, undo: undefined, draft: undefined, did: undefined }));
+  Object.assign(copy, { name: tab.name.replace(/ ⎇\d+$/, '') + ' ⎇' + tabNo(), history: [], cur: null, picks: [], sent: 0 });
+  R.tabs.splice(R.active + 1, 0, copy);
+  R.active += 1;
+  saveBench();
+  renderBench($('#main'));
+  updateChrome();
+  toast('Copied into a new tab. The original is unchanged.', 'ok');
+}
+
 /** Splits the editor text into headers and body. */
 function parseRaw(raw) {
   const text = raw.replace(/\r\n/g, '\n');
@@ -148,6 +163,7 @@ function renderBench(main) {
       ),
     ),
     h('button', { class: 'iconbtn', text: '+', title: 'New blank request', onclick: newBlankTab }),
+    tab ? h('button', { class: 'iconbtn', text: '⧉', title: `Duplicate this request in a new tab (${MOD_KEY}B)`, 'aria-label': 'Duplicate this request', onclick: duplicateBenchTab }) : null,
   );
   const view = h(
     'div',

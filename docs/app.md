@@ -22,6 +22,7 @@ On Windows, use Ctrl where the Mac uses ⌘.
 | ⌃⌘S | Show or hide the sidebar |
 | ⌘+ / ⌘− / ⌘0 | Bigger text, smaller text, back to normal |
 | ⇧⌘B | Open this window in your web browser |
+| ⌘B | Send the selected request to the Bench. On the Bench: copy the open request into a new tab |
 | ⌘[ / ⌘] | On the Bench: previous or next attempt in the open tab |
 | ⇧⌘[ / ⇧⌘] | On the Bench: previous or next experiment tab |
 | `b` | Open the selected request on the Bench (or double-click it) |

@@ -755,6 +755,12 @@ document.addEventListener('keydown', (e) => {
     const dir = e.code === 'BracketLeft' ? -1 : 1;
     return e.shiftKey ? openExperiment(R.active + 1 + dir) : stepAttempt(dir);
   }
+  // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
+  // e.code, so it works whatever the keyboard layout.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
+    e.preventDefault();
+    return benchKey();
+  }
   if (S.view === 'bench' && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && R.send) {
     e.preventDefault();
     return R.send();
@@ -786,11 +792,24 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'd' && IC.sel != null) dropHeld(IC.sel);
 });
 
+/** ⌘B, from the keyboard or the app's menu bar (one press can reach both, so a
+ * second call right after the first is ignored). */
+let benchKeyAt = 0;
+function benchKey() {
+  if (!S.token || !$('#main') || $('.modal')) return;
+  if (Date.now() - benchKeyAt < 400) return;
+  benchKeyAt = Date.now();
+  if (S.view === 'bench') return duplicateBenchTab();
+  if (T.sel && (S.view === 'traffic' || $('#inspector'))) return sendToBench(T.sel);
+  toast(`Pick a request first, then press ${MOD_KEY}B to open it on the Bench.`);
+}
+
 // Entry points for the Plonix app's menu bar.
 window.plonix = {
   go: (view) => S.token && $('#main') && go(view),
   openTarget: () => S.token && $('#main') && openTarget(),
   toggleSidebar: () => S.token && $('#main') && toggleSidebar(),
+  toBench: () => benchKey(),
   importHar: () => S.token && $('#main') && importHar(),
   exportHar: () => S.token && $('#main') && exportHar({ q: S.view === 'traffic' ? fullQuery() : '', ids: S.view === 'traffic' ? [...T.picked] : [] }),
 };
