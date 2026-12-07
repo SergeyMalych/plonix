@@ -2883,7 +2883,7 @@ dependencies = [
 
 [[package]]
 name = "plonix"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2900,7 +2900,7 @@ dependencies = [
 
 [[package]]
 name = "plonix-app"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "anyhow",
  "objc2",
@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "plonix-core"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "anyhow",
  "axum",
