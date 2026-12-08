@@ -120,6 +120,95 @@ function newBlankTab() {
   renderBench($('#main'));
 }
 
+/* ---- the request line ----
+   The editor (Raw, and Tidy over it) opens with the request line, such as
+   "GET /orders?id=7 HTTP/1.1". The method box and the URL bar above hold the
+   same request: an edit to either side shows up in the other. A tab keeps
+   only the headers and body in `raw`; the line is made from `method` and
+   `url` each time the editor is filled. */
+
+/** A first line that reads as "METHOD target [HTTP/x]". Header lines never
+ * match: their name runs straight into a colon. */
+const REQUEST_LINE = /^([A-Za-z][A-Za-z-]*)[ \t]+(\S+)(?:[ \t]+(HTTP\/[\d.]+))?[ \t]*$/;
+
+/** The part of a URL a request line names: path and query, "/" when empty. */
+function requestTarget(url) {
+  const m = (url || '').match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i);
+  const rest = (m ? url.slice(m[0].length) : url || '').replace(/#.*$/, '');
+  return !rest ? '/' : rest[0] === '?' ? '/' + rest : rest;
+}
+
+/** The request line for a tab. Run's • marks stay in the URL bar. */
+function requestLine(tab) {
+  return `${(tab.method || 'GET').trim().toUpperCase() || 'GET'} ${requestTarget(withoutMarks(tab.url))} HTTP/1.1`;
+}
+
+/** What the editor shows for a tab: the request line, then headers and body. */
+function editorText(tab) {
+  return requestLine(tab) + '\n' + (tab.raw || '');
+}
+
+/** Splits the request line off the top of `text`. Any first line that is
+ * not blank and not a header counts as the request line, so one being typed
+ * over never leaks into the headers; `method` is null while it does not read
+ * as "METHOD target". */
+function splitRequestLine(text) {
+  const t = (text || '').replace(/\r\n/g, '\n');
+  const nl = t.indexOf('\n');
+  const first = nl < 0 ? t : t.slice(0, nl);
+  if (!first.trim() || /^[!#$%&'*+.^_`|~0-9A-Za-z-]+[ \t]*:/.test(first)) return { line: null, method: null, target: null, rest: t };
+  const m = first.match(REQUEST_LINE);
+  return { line: first, method: m ? m[1].toUpperCase() : null, target: m ? m[2] : null, rest: nl < 0 ? '' : t.slice(nl + 1) };
+}
+
+/** Takes the editor's text into the tab: headers and body into `raw`, and the
+ * request line's method and target into `method` and `url`. True when the
+ * method or URL changed, so the boxes above can follow. */
+function editorToTab(tab, text) {
+  const p = splitRequestLine(text);
+  tab.raw = p.rest;
+  if (!p.method) return false;
+  let changed = false;
+  if (p.method !== (tab.method || '').trim().toUpperCase()) {
+    tab.method = p.method;
+    changed = true;
+  }
+  if (p.target !== requestTarget(withoutMarks(tab.url))) {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(p.target)) tab.url = p.target;
+    else {
+      const origin = ((tab.url || '').match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i) || [''])[0];
+      tab.url = origin + (p.target[0] === '/' ? '' : '/') + p.target;
+    }
+    changed = true;
+  }
+  return changed;
+}
+
+/** Takes the editor into the open tab and brings the method box and URL bar
+ * along when its request line changed. */
+function benchFromEditor(tab, editor) {
+  if (!editorToTab(tab, editor.value)) return;
+  const m = $('#benchmethod');
+  const u = $('#benchurl');
+  if (m && m.value !== tab.method) m.value = tab.method;
+  if (u && u.value !== tab.url) u.value = tab.url;
+  renderScopeHint();
+}
+
+/** Rewrites the editor's request line after the method box or URL bar
+ * changed, keeping the cursor where it was in the lines below. */
+function benchLineToEditor(tab, editor) {
+  const next = editorText(tab);
+  if (editor.value === next) return;
+  const shift = next.indexOf('\n') - (editor.value.indexOf('\n') < 0 ? editor.value.length : editor.value.indexOf('\n'));
+  const s = editor.selectionStart, e = editor.selectionEnd;
+  const line = editor.value.indexOf('\n');
+  editor.value = next;
+  if (line >= 0 && s > line) editor.setSelectionRange(s + shift, e + shift);
+  if (editor._tidy) editor._tidy();
+  if (editor._onedit) editor._onedit();
+}
+
 /** ⌘B on the Bench: the open request, exactly as it stands in the editor, in a
  * new tab with a fresh history. The original tab stays as it is. */
 function duplicateBenchTab() {
@@ -135,9 +224,9 @@ function duplicateBenchTab() {
   toast('Copied into a new tab. The original is unchanged.', 'ok');
 }
 
-/** Splits the editor text into headers and body. */
+/** Splits the editor text into headers and body, past its request line. */
 function parseRaw(raw) {
-  const text = raw.replace(/\r\n/g, '\n');
+  const text = splitRequestLine(raw).rest;
   const cut = text.indexOf('\n\n');
   const head = cut < 0 ? text : text.slice(0, cut);
   const body = cut < 0 ? '' : text.slice(cut + 2);
@@ -222,7 +311,14 @@ function renderBench(main) {
     return;
   }
 
-  const method = h('input', { class: 'method', value: tab.method, spellcheck: 'false', list: 'methods', oninput: () => ((tab.method = method.value.toUpperCase()), saveBench(), proposalEdited(tab, main), refreshAttempts(tab, main)) });
+  const method = h('input', {
+    id: 'benchmethod',
+    class: 'method',
+    value: tab.method,
+    spellcheck: 'false',
+    list: 'methods',
+    oninput: () => ((tab.method = method.value.toUpperCase()), benchLineToEditor(tab, editor), saveBench(), proposalEdited(tab, main), refreshAttempts(tab, main)),
+  });
   const url = h('input', {
     id: 'benchurl',
     value: tab.url,
@@ -230,6 +326,7 @@ function renderBench(main) {
     onfocus: () => (R.cbField = 'url'),
     oninput: () => {
       tab.url = url.value;
+      benchLineToEditor(tab, editor);
       saveBench();
       renderScopeHint();
       refreshRun();
@@ -240,16 +337,16 @@ function renderBench(main) {
   });
   const editor = h('textarea', {
     id: 'bencheditor',
-    value: tab.raw,
+    value: editorText(tab),
     spellcheck: 'false',
     onfocus: () => (R.cbField = 'editor'),
-    oninput: () => ((tab.raw = editor.value), saveBench(), refreshRun(), proposalEdited(tab, main), refreshAttempts(tab, main), editor._onedit && editor._onedit(), editor._onbody && editor._onbody()),
+    oninput: () => (benchFromEditor(tab, editor), saveBench(), refreshRun(), proposalEdited(tab, main), refreshAttempts(tab, main), editor._onedit && editor._onedit(), editor._onbody && editor._onbody()),
     onkeydown: (e) => {
       if (e.key === 'Tab') {
         e.preventDefault();
         const s = editor.selectionStart;
         editor.setRangeText('  ', s, editor.selectionEnd, 'end');
-        tab.raw = editor.value;
+        benchFromEditor(tab, editor);
         refreshRun();
         editor._onedit && editor._onedit();
       }
@@ -260,7 +357,9 @@ function renderBench(main) {
     if (sendBtn.disabled) return;
     tab.method = method.value.trim().toUpperCase() || 'GET';
     tab.url = url.value.trim();
-    tab.raw = editor.value;
+    const first = splitRequestLine(editor.value);
+    if (first.line != null && !first.method) return toast('Not a request line: ' + first.line + ' (use "METHOD /path HTTP/1.1")', 'err');
+    editorToTab(tab, editor.value);
     // The • marks only say where Run varies a value; Send sends the request without them.
     const { headers, body, bad } = parseRaw(withoutMarks(tab.raw));
     if (bad.length) return toast('Not a header line: ' + bad[0] + ' (use "Name: value", then a blank line before the body)', 'err');
@@ -315,7 +414,7 @@ function renderBench(main) {
     const after = el.value.slice(e);
     el.value = before + MARK + sel + MARK + after;
     if (field === 'url') tab.url = url.value;
-    else tab.raw = editor.value;
+    else editorToTab(tab, editor.value);
     saveBench();
     renderBench(main);
   };
@@ -326,7 +425,7 @@ function renderBench(main) {
       : h(
           'span',
           { class: 'r' },
-          'headers, blank line, body · ',
+          'request line, headers, blank line, body · ',
           toolOn('callbacks')
             ? [
                 h('button', {
@@ -731,7 +830,7 @@ function benchChip(it, tab, editor, strip, slot, main) {
 function spliceEditor(editor, tab, span, enc) {
   editor.value = editor.value.slice(0, span.start) + enc + editor.value.slice(span.end);
   span.end = span.start + enc.length;
-  tab.raw = editor.value;
+  benchFromEditor(tab, editor);
   saveBench();
   if (editor._tidy) editor._tidy();
 }
