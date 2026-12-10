@@ -479,6 +479,14 @@ const TOUR_STEPS = [
     text: 'Every GraphQL query and mutation your traffic carried, with who sent each one. Load the schema and Plonix marks where to look first: operations nobody was seen calling, sensitive fields, and arguments that take an id. Build query opens any of them on the Bench, where the query autocompletes from the schema.',
   },
   {
+    view: 'graphql',
+    prep: () => ((GQ.tab = 'access'), (GQ.sel = null), (GQ.filter = '')),
+    target: ['#gqllist .gqlac', '#gqllist', '#main .view'],
+    title: 'Who may run what',
+    test: 'gqlaccess',
+    text: 'The Access tab sends every operation again as each saved user and signed out, and reads each answer: data, or an error. An order someone looked up by its id is also sent as everyone else, and operations nobody called are tried as the user with the fewest rights. Only queries go out unless you tick mutations.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -1297,6 +1305,29 @@ const TOUR_TESTS = {
       GQ.tab = 'ops';
       GQ.sel = null;
       if (S.view === 'graphql') loadGraphql(true);
+    },
+  },
+  gqlaccess: {
+    run: async (t) => {
+      const btn = await t.until(() => $('#gqlacrun'));
+      if (!btn) return 'The Access tab did not open.';
+      const ep = gqlEndpoint();
+      const order = ep && ep.operations.find((o) => o.name === 'Order');
+      if (!order) return 'The demo’s Order query is gone; start the demo over to get it back.';
+      const ac = gqlAc();
+      ac.keys = [order.key];
+      drawGqlList();
+      await t.press($('#gqlacrun'));
+      await t.until(() => ac.report && !ac.running && $('#gqldetail .actable'), 15000);
+      if (!ac.report) return ac.err || 'The check did not finish.';
+      const row = ac.report.rows.find((r) => r.look);
+      t.ring(['#gqldetail tr.acnote', '#gqldetail .actable']);
+      if (!row) return 'Every answer matched who asked. Try it on your own app.';
+      return `${row.notes[0]} Each person sees whichever order they ask for by id. Click a cell to open its answer, or Add to Findings to write it up.`;
+    },
+    undo: async () => {
+      if (GQ.ac) (GQ.ac.keys = []), (GQ.ac.report = undefined);
+      if (S.view === 'graphql' && GQ.tab === 'access') (drawGqlList(), drawGqlDetail());
     },
   },
   tidy: {

@@ -134,13 +134,36 @@ pub struct AccessArgs {
     /// Wait this long between requests
     #[arg(long, value_name = "MS")]
     delay: Option<u64>,
+    /// GraphQL: send each operation seen on this endpoint as everyone
+    /// (the busiest endpoint when no URL is given)
+    #[arg(long, value_name = "URL", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["ids", "host"])]
+    graphql: Option<String>,
+    /// GraphQL: only these operations (names, comma-separated); implies --graphql
+    #[arg(long, value_delimiter = ',', value_name = "NAME", conflicts_with_all = ["ids", "host"])]
+    op: Vec<String>,
+    /// GraphQL: also send mutations, which change data
+    #[arg(long)]
+    mutations: bool,
+    /// GraphQL: leave out sending each person's own request as everyone else
+    #[arg(long)]
+    no_owners: bool,
+    /// GraphQL: leave out the operations nobody was seen calling
+    #[arg(long)]
+    no_unseen: bool,
+    /// GraphQL: try unseen operations as this saved user (the one with the
+    /// fewest rights by default)
+    #[arg(long, value_name = "USER")]
+    unseen_as: Option<String>,
 }
 
 /// Replays requests as every saved user (and signed out) and prints who got
 /// what, the endpoints worth a look first.
 pub fn access_cmd(ctx: &Ctx, a: AccessArgs) -> Result<()> {
+    if a.graphql.is_some() || !a.op.is_empty() {
+        return graphql_access(ctx, a);
+    }
     if a.ids.is_empty() && a.host.is_none() {
-        bail!("give request ids (`plonix access 12 15`) or a branch (`plonix access --host api.example.com --prefix /api`)");
+        bail!("give request ids (`plonix access 12 15`), a branch (`plonix access --host api.example.com --prefix /api`) or a GraphQL endpoint (`plonix access --graphql`)");
     }
     let c = ctx.client()?;
     let user_ids = a.users.iter().map(|u| user_id(&c, u)).collect::<Result<Vec<_>>>()?;
@@ -153,6 +176,56 @@ pub fn access_cmd(ctx: &Ctx, a: AccessArgs) -> Result<()> {
             "user_ids": user_ids,
             "include_anon": !a.no_signed_out,
             "include_unsafe": a.include_unsafe,
+            "delay_ms": a.delay,
+        }),
+    )?;
+    if ctx.json {
+        return ctx.print_json(&v);
+    }
+    print!("{}", access_report(&v));
+    Ok(())
+}
+
+/// The GraphQL access check: each operation seen on an endpoint as every
+/// saved user and signed out.
+fn graphql_access(ctx: &Ctx, a: AccessArgs) -> Result<()> {
+    let c = ctx.client()?;
+    let eps = c.get("/api/graphql")?;
+    let eps = eps["endpoints"].as_array().cloned().unwrap_or_default();
+    let want = a.graphql.as_deref().unwrap_or("").trim();
+    let ep = if want.is_empty() { eps.first() } else { eps.iter().find(|e| e["url"].as_str() == Some(want)) };
+    let Some(ep) = ep else {
+        if eps.is_empty() {
+            bail!("no GraphQL requests in this project's traffic yet");
+        }
+        let known: Vec<&str> = eps.iter().filter_map(|e| e["url"].as_str()).collect();
+        bail!("no GraphQL requests to {} were captured; endpoints seen: {}", safe(want), known.join(", "));
+    };
+    let ops = ep["operations"].as_array().cloned().unwrap_or_default();
+    let mut keys = vec![];
+    for name in &a.op {
+        let found = ops.iter().find(|o| o["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name.trim())) || o["key"].as_str() == Some(name.trim()));
+        match found.and_then(|o| o["key"].as_str()) {
+            Some(k) => keys.push(k.to_string()),
+            None => {
+                let known: Vec<&str> = ops.iter().filter_map(|o| o["name"].as_str()).collect();
+                bail!("no operation named '{}' was seen on {}; seen: {}", safe(name), ep["url"].as_str().unwrap_or(""), known.join(", "));
+            }
+        }
+    }
+    let user_ids = a.users.iter().map(|u| user_id(&c, u)).collect::<Result<Vec<_>>>()?;
+    let unseen_as = a.unseen_as.as_deref().map(|u| user_id(&c, u)).transpose()?;
+    let v = c.post(
+        "/api/graphql/access",
+        json!({
+            "url": ep["url"],
+            "keys": keys,
+            "user_ids": user_ids,
+            "include_anon": !a.no_signed_out,
+            "include_mutations": a.mutations,
+            "owners": !a.no_owners,
+            "unseen": !a.no_unseen && a.op.is_empty(),
+            "unseen_as": unseen_as,
             "delay_ms": a.delay,
         }),
     )?;
@@ -198,12 +271,21 @@ pub fn access_report(v: &Value) -> String {
     out.push('\n');
     let mut looks = 0;
     for r in &rows {
-        let line = clip(&format!("{} {}", r["method"].as_str().unwrap_or(""), safe(r["path"].as_str().unwrap_or(""))), 43);
+        let line = match r["op_kind"].as_str() {
+            Some(kind) => clip(&format!("{} {}", if kind == "mutation" { "M" } else { "Q" }, safe(r["path"].as_str().unwrap_or(""))), 43),
+            None => clip(&format!("{} {}", r["method"].as_str().unwrap_or(""), safe(r["path"].as_str().unwrap_or(""))), 43),
+        };
         out.push_str(&format!("{line:<44}"));
         for i in &ids {
             let cell = r["cells"].as_array().into_iter().flatten().find(|c| c["identity"] == i["id"]);
             let text = match cell {
                 Some(c) if c["error"].is_string() => "error".to_string(),
+                // A GraphQL answer: whether it carried data, else its error.
+                Some(c) if c.get("data").is_some() => match (c["data"] == true, c["message"].as_str()) {
+                    (true, _) => "data".to_string(),
+                    (false, Some(m)) => clip(&safe(m), 13),
+                    (false, None) => "no data".to_string(),
+                },
                 Some(c) => format!("{} {}", c["status"].as_u64().map(|s| s.to_string()).unwrap_or("-".into()), crate::render::human_size(c["len"].as_i64().unwrap_or(0))),
                 None => "-".into(),
             };
@@ -220,7 +302,11 @@ pub fn access_report(v: &Value) -> String {
     }
     let skipped: Vec<&str> = v["skipped"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     if !skipped.is_empty() {
-        out.push_str(&format!("\nLeft out {} that change data (add --include-unsafe to replay them): {}\n", skipped.len(), skipped.join(", ")));
+        if v.get("url").is_some() {
+            out.push_str(&format!("\nLeft out {} (add --mutations to send mutations): {}\n", skipped.len(), safe(&skipped.join("; "))));
+        } else {
+            out.push_str(&format!("\nLeft out {} that change data (add --include-unsafe to replay them): {}\n", skipped.len(), skipped.join(", ")));
+        }
     }
     out.push_str(&format!(
         "\n{} request(s), {} sent{}. {}\n",
@@ -255,5 +341,21 @@ mod tests {
         let out = access_report(&v);
         assert!(out.contains("GET /api/admin/users") && out.contains("! Signed out got"), "{out}");
         assert!(out.contains("1 is worth a look") && out.contains("Left out 1"), "{out}");
+    }
+
+    #[test]
+    fn graphql_report_reads_answers() {
+        let v = json!({
+            "url": "https://api.example/graphql",
+            "identities": [{ "id": "maya", "label": "Maya" }, { "id": "signed-out", "label": "Signed out", "anon": true }],
+            "rows": [
+                { "op_kind": "query", "method": "QUERY", "path": "Order · Dana's request, id 1043", "public": false, "notes": ["Maya got the same data as Dana's own request (id 1043)."],
+                  "cells": [{ "identity": "maya", "status": 200, "len": 120, "data": true }, { "identity": "signed-out", "status": 200, "len": 60, "data": false, "message": "sign in to continue" }] }
+            ],
+            "sent": 2, "truncated": false, "skipped": ["mutation UpdateProfile"]
+        });
+        let out = access_report(&v);
+        assert!(out.contains("Q Order · Dana's request") && out.contains("data") && out.contains("sign in to c"), "{out}");
+        assert!(out.contains("add --mutations"), "{out}");
     }
 }

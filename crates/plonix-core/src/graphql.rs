@@ -963,12 +963,7 @@ pub fn operations(exchanges: &[Exchange], sender: impl Fn(&Exchange) -> Option<S
                 Some(o) => (o.kind.clone(), o.name.clone(), o.root_fields()),
                 None => ("query".to_string(), r.operation_name.clone(), vec![]),
             };
-            let key = match (&name, &r.persisted) {
-                (Some(n), _) => format!("{kind}:{n}"),
-                (None, _) if !fields.is_empty() => format!("{kind}:{{{}}}", fields.join(",")),
-                (None, Some(h)) => format!("persisted:{}", &h[..h.len().min(16)]),
-                _ => continue,
-            };
+            let Some(key) = op_key(&kind, name.as_deref(), &fields, r.persisted.as_deref()) else { continue };
             let errors = resp
                 .as_ref()
                 .map(|v| if r.batch > 1 { v.get(r.index).cloned().unwrap_or(Value::Null) } else { v.clone() })
@@ -1020,6 +1015,36 @@ pub fn operations(exchanges: &[Exchange], sender: impl Fn(&Exchange) -> Option<S
     eps
 }
 
+/// What groups requests into one operation: its name, else its fields, else
+/// its stored-query hash.
+fn op_key(kind: &str, name: Option<&str>, fields: &[String], persisted: Option<&str>) -> Option<String> {
+    match (name, persisted) {
+        (Some(n), _) => Some(format!("{kind}:{n}")),
+        (None, _) if !fields.is_empty() => Some(format!("{kind}:{{{}}}", fields.join(","))),
+        (None, Some(h)) => Some(format!("persisted:{}", &h[..h.len().min(16)])),
+        _ => None,
+    }
+}
+
+impl Request {
+    /// The operation kind and the key that groups it (see [`SeenOperation::key`]).
+    pub fn key(&self) -> Option<(String, String)> {
+        let op = self.operation();
+        let (kind, name, fields) = match &op {
+            Some(o) => (o.kind.clone(), o.name.clone(), o.root_fields()),
+            None => ("query".to_string(), self.operation_name.clone(), vec![]),
+        };
+        op_key(&kind, name.as_deref(), &fields, self.persisted.as_deref()).map(|k| (kind, k))
+    }
+}
+
+/// A short fingerprint of a JSON value, to spot identical answers.
+pub fn fingerprint(v: &Value) -> String {
+    use sha2::Digest;
+    let d = sha2::Sha256::digest(serde_json::to_vec(v).unwrap_or_default());
+    d.iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
 fn rank(kind: &str) -> u8 {
     match kind {
         "mutation" => 0,
@@ -1028,7 +1053,7 @@ fn rank(kind: &str) -> u8 {
     }
 }
 
-fn response_json(ex: &Exchange) -> Option<Value> {
+pub fn response_json(ex: &Exchange) -> Option<Value> {
     if ex.resp_body.is_empty() {
         return None;
     }

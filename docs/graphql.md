@@ -39,10 +39,31 @@ Each operation in the schema is marked when it is worth trying first:
 
 A GraphQL request opens on the Bench in the **GraphQL** view: the query and its variables side by side. The query suggests fields and arguments from the schema as you type, or with ⌃Space (Ctrl+Space on Windows). **Format** lays the query out one field per line. The request underneath stays the request: **Tidy** and **Raw** show every header and byte, and Send sends exactly that.
 
-To compare users, pick one in the **As…** menu and send again, or use the [Access check](users.md).
+To compare users, pick one in the **As…** menu and send again, or use the **Access** tab below.
+
+## Who may run what
+
+The **Access** tab sends the operations from your traffic again as each [saved user](users.md) and once signed out, and lines the answers up in a grid. GraphQL answers 200 to almost everyone and puts a refusal in `errors`, so each cell says what the answer carried: **data**, or the error message.
+
+- **Each operation** is sent once per person. Identical data for two people, or data while signed out, gets a note.
+- **Each person's own request.** An operation that takes an id (a variable typed `ID`, or named like `id` or `orderId`) is sent once per person who sent it in your traffic, with their own id, as everyone else. When Dana's order lookup hands Maya the same data it hands Dana, the row says so. Their own cell has an outline.
+- **Operations nobody was seen calling**, from a loaded or imported schema, are tried once as the user with the fewest rights (not named like an admin, and the one who sent the fewest operations; you can pick another). Arguments the field requires are filled from values seen in your traffic; one with no value is left out and listed.
+
+Rows worth a look come first, with **Add to Findings** to write one up with its requests attached. Click any cell to open that answer. To check one operation, open it and press **Check access**.
+
+Only queries are sent unless you tick **Mutations too**: a mutation changes data, and is sent once per user. Requests Plonix sent earlier (from the Bench, or an earlier check) are never treated as someone's own.
+
+From a terminal:
+
+```sh
+plonix access --graphql                      # every operation on the busiest endpoint
+plonix access --op Order,Me --users maya,dana
+plonix access --graphql https://api.example.com/graphql --mutations
+```
 
 ## Safe by default
 
 - Reading the traffic, building the schema and importing a file send nothing.
 - **Load schema** sends one request, only to an in-scope host, only when you press it.
+- The **Access** check sends only when you press it, only to in-scope hosts, and only queries unless you tick mutations.
 - A followed [program](programs.md)'s rules apply to every send, as anywhere in Plonix.

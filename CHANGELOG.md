@@ -6,6 +6,7 @@ What changed in each Plonix release. The newest release is at the top.
 
 ### Added
 - **GraphQL.** A new screen lists every GraphQL query and mutation your traffic carried, with who sent each one, and the schema behind the endpoint: loaded from the server when you press **Load schema**, imported from a file, or pieced together from your traffic and error hints. Operations nobody was seen calling, arguments that take an id and sensitive-sounding fields are marked, and **Build query** opens any of them on the Bench. A GraphQL request on the Bench opens with its query and variables side by side, and the query autocompletes from the schema. Switched on by default; the Lens offers **Open in GraphQL**, and the walkthrough has a stop for it. See [GraphQL](docs/graphql.md).
+- **GraphQL access check.** The GraphQL screen's **Access** tab sends each operation from your traffic as every saved user and signed out, and reads each answer for data or an error. An operation that takes an id is also sent once per person who sent it, with their own id, as everyone else, so one customer reading another's order stands out; operations nobody was seen calling are tried as the user with the fewest rights. Only queries unless you tick mutations. Rows worth a look offer **Add to Findings**. From a terminal: `plonix access --graphql` and `plonix access --op Order`.
 
 ## [0.5.6] - 2026-12-08
 

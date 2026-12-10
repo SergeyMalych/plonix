@@ -12,7 +12,7 @@
    the Bench. Nothing here sends on its own.
    ====================================================================== */
 
-const GQ = { data: null, url: null, tab: 'ops', sel: null, filter: '', schemas: new Map(), loading: false };
+const GQ = { data: null, url: null, tab: 'ops', sel: null, filter: '', schemas: new Map(), loading: false, ac: null };
 
 /** Field and argument names worth a second look: who someone is, what they may do, money. */
 const GQL_SENSITIVE = /pass(word)?|secret|token|api_?key|private|role|admin|permission|scope|is_?staff|email|phone|ssn|birth|card|iban|account_?number|balance|salary|price|discount|coupon|credit|refund|owner|internal/i;
@@ -135,9 +135,11 @@ function drawGqlList() {
       [
         ['ops', `Operations ${ep.operations.length}`],
         ['schema', `Schema ${nTypes}`],
+        ['access', 'Access'],
       ].map(([k, lbl]) => h('button', { id: 'gqltab-' + k, class: GQ.tab === k ? 'on' : '', text: lbl, onclick: () => ((GQ.tab = k), (GQ.sel = null), drawGqlList(), drawGqlDetail()) })),
     ),
   );
+  if (GQ.tab === 'access') return clear(box, head, gqlAccessSetup(ep));
   const search = h('input', {
     type: 'search',
     class: 'gqlfilter',
@@ -244,6 +246,7 @@ function drawGqlDetail() {
   const ep = gqlEndpoint();
   if (!box || !ep) return;
   const s = GQ.schemas.get(GQ.url);
+  if (GQ.tab === 'access') return gqlAccessDetail(box, ep);
   if (GQ.tab === 'ops') {
     const o = GQ.sel && ep.operations.find((x) => x.key === GQ.sel.op);
     return clear(box, o ? gqlOpDetail(ep, o, s) : h('div', { class: 'empty', text: 'Pick an operation.' }));
@@ -293,6 +296,7 @@ function gqlOpDetail(ep, o, s) {
       h('span', { class: 'count', text: `${o.count} request${o.count === 1 ? '' : 's'}` + (o.batched ? ' · sent in a batch' : '') }),
       h('span', { class: 'hint' }),
       h('button', { class: 'btn sm primary', id: 'gqlbench', text: 'Open in Bench', title: 'The newest request that carried it, ready to edit and send', onclick: () => sendToBench(o.last_id) }),
+      o.kind !== 'subscription' ? h('button', { class: 'btn sm', text: 'Check access', title: 'Send it as each saved user and signed out, and compare the answers', onclick: () => gqlCheckOne(o) }) : null,
       h('button', { class: 'btn sm', text: 'Show request', onclick: () => showExchange(o.last_id) }),
     ),
     h(
@@ -494,6 +498,246 @@ async function gqlBuildToBench(ep, s, kind, f) {
   if (S.view !== 'bench') leaveTo('bench');
   else renderBench($('#main'));
   toast(f.args && f.args.length ? 'Fill in the variables, then Send. Try it as each user from the As… menu.' : 'Ready to send. Try it as each user from the As… menu.', 'ok');
+}
+
+/* ---- the access check: every operation as every user ---- */
+
+// The access options for the open endpoint, and its last report.
+function gqlAc() {
+  if (!GQ.ac || GQ.ac.url !== GQ.url) GQ.ac = { url: GQ.url, lowest: null, picks: null, anon: true, owners: true, unseen: true, unseenAs: null, mutations: false, keys: [], running: false, err: null, report: undefined };
+  return GQ.ac;
+}
+
+/** The saved user least likely to have rights, as the server picks it: not named like an admin, then the one who sent the fewest operations. */
+function gqlLowest() {
+  const ac = gqlAc();
+  return (S.users || []).find((u) => u.id === ac.lowest) || null;
+}
+
+function gqlCheckOne(o) {
+  const ac = gqlAc();
+  ac.keys = [o.key];
+  if (o.kind === 'mutation') ac.mutations = true;
+  GQ.tab = 'access';
+  drawGqlList();
+  gqlRunAccess();
+}
+
+const gqlCount = (ep, kind, one, many) => {
+  const n = ep.operations.filter((o) => o.kind === kind).length;
+  return `${n} ${n === 1 ? one : many}`;
+};
+
+/** The left side of the Access tab: who to send as and what to try. */
+function gqlAccessSetup(ep) {
+  const ac = gqlAc();
+  if (!S.users) {
+    loadUsers().then(() => GQ.tab === 'access' && drawGqlList());
+    return h('div', { class: 'empty', text: 'Loading users…' });
+  }
+  const users = S.users;
+  if (ac.picks === null) ac.picks = new Set(users.map((u) => u.id));
+  if (!ac.unseenAs || !users.some((u) => u.id === ac.unseenAs)) ac.unseenAs = (gqlLowest() || {}).id || '';
+  const s = GQ.schemas.get(GQ.url);
+  const box = h('div', { class: 'gqlac' });
+  const redraw = () => drawGqlList();
+  const tick = (label, note, on, set, title) =>
+    h('label', { class: 'gqlopt', title: title || '' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => (set(e.target.checked), redraw()) }), h('span', null, h('b', { text: label }), note ? h('span', { class: 'muted', text: note }) : null));
+  const scopeLine = ac.keys.length
+    ? h('div', { class: 'gqlacscope' }, h('span', { text: ac.keys.length === 1 ? 'One operation: ' : `${ac.keys.length} operations: ` }), h('b', { class: 'mono', text: ac.keys.map((k) => k.split(':').slice(1).join(':')).join(', ') }), h('button', { class: 'link', text: 'all of them', onclick: () => ((ac.keys = []), redraw()) }))
+    : h('div', { class: 'gqlacscope muted', text: `Every operation seen on this endpoint: ${gqlCount(ep, 'query', 'query', 'queries')} and ${gqlCount(ep, 'mutation', 'mutation', 'mutations')}.` });
+  append(box, [
+    h('div', { class: 'lbl', text: 'Check' }),
+    scopeLine,
+    h('div', { class: 'lbl', text: 'Send as' }),
+    users.length
+      ? h(
+          'div',
+          { class: 'gqlacids' },
+          users.map((u) => h('label', { class: 'acid' }, h('input', { type: 'checkbox', checked: ac.picks.has(u.id), onchange: (e) => (e.target.checked ? ac.picks.add(u.id) : ac.picks.delete(u.id)) }), h('span', { class: 'acname', text: u.name }))),
+          h('label', { class: 'acid anon' }, h('input', { type: 'checkbox', checked: ac.anon, onchange: (e) => (ac.anon = e.target.checked) }), h('span', { class: 'acname', text: 'Signed out' })),
+        )
+      : h('div', { class: 'mnote' }, 'No saved users yet. ', h('button', { class: 'link', text: 'Save the sessions found in traffic', onclick: () => leaveTo('users') }), ' to compare people; the signed-out check works without them.'),
+    h('div', { class: 'lbl', text: 'Also try' }),
+    tick('Each person’s own request, as everyone else', 'An operation that takes an id is sent once per person who sent it, with their id, as every other user.', ac.owners, (v) => (ac.owners = v)),
+    tick(
+      'Operations nobody was seen calling',
+      s && s.source !== 'traffic' ? 'Sent once, as the user below. Arguments are filled from values seen in traffic.' : 'Load the schema first to know them all.',
+      ac.unseen,
+      (v) => (ac.unseen = v),
+    ),
+    ac.unseen && users.length
+      ? h(
+          'label',
+          { class: 'gqlopt sub' },
+          h('span', { class: 'muted', text: 'as' }),
+          h('select', { onchange: (e) => (ac.unseenAs = e.target.value) }, users.map((u) => h('option', { value: u.id, selected: u.id === ac.unseenAs, text: u.name + (u.id === ac.lowest ? ' · fewest rights' : '') }))),
+        )
+      : null,
+    tick('Mutations too', 'Off: only queries are sent, so nothing is created, changed or deleted.', ac.mutations, (v) => (ac.mutations = v), 'Mutations change data. Each one is sent once per user.'),
+    h(
+      'div',
+      { class: 'gqlacrun' },
+      h('button', { class: 'btn primary', id: 'gqlacrun', text: ac.running ? 'Checking…' : 'Check access', disabled: ac.running, onclick: () => gqlRunAccess() }),
+      ac.err ? h('span', { class: 'rerr', text: ac.err }) : null,
+    ),
+  ]);
+  return box;
+}
+
+async function gqlRunAccess() {
+  const ac = gqlAc();
+  const ep = gqlEndpoint();
+  if (!ep) return;
+  if (ac.picks === null) ac.picks = new Set((S.users || []).map((u) => u.id));
+  if (!ac.anon && !ac.picks.size) {
+    ac.err = 'Pick at least one user, or keep Signed out.';
+    return drawGqlList();
+  }
+  Object.assign(ac, { running: true, err: null });
+  drawGqlList();
+  drawGqlDetail();
+  try {
+    ac.report = await api('/api/graphql/access', {
+      method: 'POST',
+      body: { url: ep.url, keys: ac.keys, user_ids: [...ac.picks], include_anon: ac.anon, owners: ac.owners, unseen: ac.unseen, unseen_as: ac.unseenAs || null, include_mutations: ac.mutations },
+    });
+    starMoment('finished');
+  } catch (e) {
+    ac.err = e.message;
+  }
+  ac.running = false;
+  if (GQ.tab !== 'access') return;
+  drawGqlList();
+  drawGqlDetail();
+}
+
+/** The right side of the Access tab: the grid. */
+async function gqlAccessDetail(box, ep) {
+  const ac = gqlAc();
+  if (ac.report === undefined) {
+    ac.report = null;
+    try {
+      const d = await api('/api/graphql/access?url=' + encodeURIComponent(ep.url));
+      ac.report = d.report;
+      ac.lowest = d.fewest_rights || null;
+    } catch {
+      ac.report = null;
+    }
+    if (GQ.tab === 'access') drawGqlList();
+  }
+  if (GQ.tab !== 'access') return;
+  if (ac.running) return clear(box, h('div', { class: 'empty', text: 'Sending each operation as each user…' }));
+  const r = ac.report;
+  if (!r)
+    return clear(
+      box,
+      h(
+        'div',
+        { class: 'gqlpad' },
+        h('h3', { text: 'Who may run what' }),
+        h('p', { class: 'muted', text: 'Each operation from your traffic is sent again as every saved user and once signed out. GraphQL answers 200 to almost everyone, so Plonix reads each answer: did it carry data, or an error?' }),
+        h('p', { class: 'muted', text: 'An operation that takes an id is also sent as each person with someone else’s request, and operations nobody was seen calling are tried as the user with the fewest rights. You decide what each difference means.' }),
+      ),
+    );
+  clear(box, gqlAccessGrid(r));
+}
+
+function gqlAccessGrid(r) {
+  const look = r.rows.filter((x) => x.look).length;
+  const head = h(
+    'div',
+    { class: 'aclead' },
+    `Sent ${r.sent} request${r.sent === 1 ? '' : 's'} for ${r.rows.length} row${r.rows.length === 1 ? '' : 's'}` + (r.truncated ? ' (stopped at the limit)' : '') + '.',
+    look ? h('b', { class: 'acflag', text: ` ${look} to look at.` }) : h('span', { class: 'muted', text: ' Nothing stood out.' }),
+    r.skipped && r.skipped.length ? h('span', { class: 'muted', title: r.skipped.join('\n'), text: ` Left out ${r.skipped.length}.` }) : null,
+  );
+  const rank = (x) => (x.look ? 0 : x.public ? 2 : 1);
+  const rows = [];
+  for (const row of [...r.rows].sort((a, b) => rank(a) - rank(b))) {
+    const byId = Object.fromEntries(row.cells.map((c) => [c.identity, c]));
+    const label = h(
+      'td',
+      { class: 'actarget' },
+      h(
+        'div',
+        { class: 'acreq gqlacreq' },
+        gqlKindTag(row.op_kind),
+        h('span', { class: 'mono acpath', text: row.name, title: row.name }),
+        row.kind === 'owner' ? h('span', { class: 'gqlacwho', text: `${shortName(row.owner)}’s` + (row.detail ? ` · ${row.detail}` : ''), title: `${row.owner}’s own request` + (row.detail ? `, ${row.detail}` : '') }) : null,
+        row.kind === 'unseen' ? h('span', { class: 'gqlacwho unseen', text: 'never seen', title: row.detail || '' }) : null,
+      ),
+    );
+    const tds = [label];
+    for (const id of r.identities) {
+      const c = byId[id.id];
+      if (!c) {
+        tds.push(h('td', { class: 'accell' }, h('span', { class: 'muted', text: '·' })));
+        continue;
+      }
+      const owner = row.kind === 'owner' && shortName(id.label) === shortName(row.owner);
+      const text = c.error ? 'error' : c.data ? 'data' : c.message ? gqlShortError(c.message) : c.status == null ? '—' : c.status >= 200 && c.status < 300 ? 'no data' : String(c.status);
+      tds.push(
+        h(
+          'td',
+          { class: 'accell' },
+          h(
+            'button',
+            {
+              class: 'acbtn gqlcell' + (c.error ? ' err' : c.data ? ' ok' : ' no') + (owner ? ' own' : ''),
+              title: [owner ? 'Their own request' : null, c.error || c.message || (c.data ? 'Answered with data' : 'No data'), `HTTP ${c.status ?? '—'} · ${fmtSize(c.len)}`, 'Click to open'].filter(Boolean).join('\n'),
+              onclick: () => c.exchange_id && showExchange(c.exchange_id),
+            },
+            h('span', { text }),
+          ),
+        ),
+      );
+    }
+    rows.push(h('tr', { class: row.look ? 'acnote' : '' }, tds));
+    if (row.notes.length) {
+      rows.push(
+        h(
+          'tr',
+          { class: 'acnoterow' + (row.public ? ' public' : '') },
+          h(
+            'td',
+            { colspan: String(r.identities.length + 1) },
+            h(
+              'div',
+              { class: 'acnotes' },
+              row.notes.map((n) => h('span', { class: 'acnotechip' }, h('span', { class: 'acnoteico', text: '⚑' }), h('span', { text: n }))),
+              row.look ? h('button', { class: 'link gqlfind', text: 'Add to Findings', title: 'Write this up as a finding, with these requests attached. You set the severity there.', onclick: (e) => gqlFinding(row, r, e.currentTarget) }) : null,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+  const cols = h('colgroup', null, [h('col', { class: 'acreqcol' }), ...r.identities.map(() => h('col', { class: 'acidc' }))]);
+  const headCells = [h('th', { class: 'actarget', text: 'Operation' }), ...r.identities.map((id) => h('th', { class: 'acidcol' + (id.anon ? ' anon' : ''), text: shortName(id.label), title: id.label }))];
+  return h('div', { class: 'gqlpad gqlacgrid' }, head, h('table', { class: 'actable' }, cols, h('thead', null, h('tr', null, headCells)), h('tbody', null, rows)));
+}
+
+const shortName = (n) => (n || '').split(' (')[0];
+const gqlShortError = (m) => (m.length > 22 ? m.slice(0, 21) + '…' : m);
+
+async function gqlFinding(row, r, btn) {
+  const who = (id) => shortName((r.identities.find((i) => i.id === id) || {}).label || id);
+  const lines = row.cells.map((c) => `- ${who(c.identity)}: ${c.error ? 'error: ' + c.error : c.data ? 'data' : c.message || 'no data'} (HTTP ${c.status ?? '—'}, request #${c.exchange_id})`);
+  const title = row.kind === 'owner' ? `GraphQL ${row.name}: answered with ${shortName(row.owner)}’s data for other users` : row.kind === 'unseen' ? `GraphQL ${row.name}: answers a user nobody was seen calling it as` : `GraphQL ${row.name}: ${row.notes[0].replace(/\.$/, '')}`;
+  const body = {
+    title,
+    severity: 'medium',
+    description: [`${row.op_kind} ${row.name} on ${r.url}` + (row.detail ? ` (${row.detail})` : ''), '', ...row.notes, '', 'Answers:', ...lines].join('\n'),
+    exchange_ids: [row.target_id, ...row.cells.map((c) => c.exchange_id)].filter((v, i, a) => v && a.indexOf(v) === i),
+  };
+  try {
+    await api('/api/findings', { method: 'POST', body });
+    if (btn) (btn.textContent = 'Added to Findings'), (btn.disabled = true);
+    toast('Added to Findings. Set its severity there.', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
 }
 
 /* ---- schema: load, import, forget ---- */

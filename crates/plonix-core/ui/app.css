@@ -2220,3 +2220,32 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 .gqlmirror { position: absolute; visibility: hidden; top: 0; left: 0; overflow: hidden; white-space: pre; pointer-events: none; }
 @media (max-width: 900px) { .gqlpanes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); } .gqlpane.vars { border-left: 0; border-top: 1px solid var(--line-2); } }
 .lbl .mono { text-transform: none; letter-spacing: 0; }
+/* GraphQL access check */
+.gqlac { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 12px; font-size: 12px; white-space: normal; }
+.gqlac > .lbl { margin-top: 6px; }
+.gqlacscope { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; line-height: 1.45; }
+.gqlacscope .mono { font-size: 11.5px; word-break: break-all; }
+.gqlacids { display: flex; flex-wrap: wrap; gap: 6px; }
+.gqlacids .acid { padding: 3px 10px 3px 7px; }
+.gqlacids .acid.anon { margin-top: 0; }
+.gqlopt { display: flex; align-items: flex-start; gap: 7px; line-height: 1.4; cursor: pointer; min-width: 0; }
+.gqlopt input { margin: 2px 0 0; flex: 0 0 auto; }
+.gqlopt > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.gqlopt b, .gqlopt .muted { white-space: normal; overflow-wrap: anywhere; }
+.gqlopt b { font-weight: 500; }
+.gqlopt .muted { font-size: 11px; }
+.gqlopt.sub { align-items: center; padding-left: 21px; cursor: default; }
+.gqlopt.sub > span { flex: 0 0 auto; }
+.gqlopt.sub select { flex: 1; min-width: 0; font-size: 12px; }
+.gqlacrun { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.gqlacgrid { overflow: auto; }
+.gqlacgrid .actable col.acreqcol { width: 38%; }
+.gqlacreq { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gqlacreq .acpath { flex: 0 1 auto; font-size: 12px; }
+.gqlacwho { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; line-height: 15px; padding: 0 5px; border-radius: 4px; color: var(--info); background: var(--info-soft); }
+.gqlacwho.unseen { color: var(--violet); background: var(--violet-soft); }
+.acbtn.gqlcell { font-size: 11.5px; min-width: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.acbtn.gqlcell > span { overflow: hidden; text-overflow: ellipsis; }
+.acbtn.gqlcell.no { color: var(--fg-3); }
+.acbtn.gqlcell.own { box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.gqlfind { margin-left: auto; font-family: var(--ui); font-size: 12px; }
