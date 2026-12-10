@@ -306,6 +306,14 @@ const TOUR_STEPS = [
   },
   {
     view: 'traffic',
+    prep: tourHomePage,
+    target: ['.showbrowser', '#inspector'],
+    title: 'Show in browser',
+    test: 'showbrowser',
+    text: 'A response is easier to judge as a page. Show in browser opens it in the capture browser at its own address, with Plonix answering that one visit from the record, so a stored page or a Bench result renders with its styles, scripts and cookies, even a response to a POST. Links and reloads go to the live site. It is on every response in the Lens and the Bench, and in the Traffic right-click menu.',
+  },
+  {
+    view: 'traffic',
     prep: () => tourLens('path:/v1/orders/1042 mime:json'),
     target: ['.lenssugg:not([hidden])', '#inspector'],
     title: 'Mind Reader',
@@ -649,6 +657,13 @@ async function tourLens(q) {
   if (r.items.length) await openInspector(r.items[0].id);
 }
 
+/** Opens the demo shop's home page in the Lens. */
+async function tourHomePage() {
+  const r = await api('/api/traffic?limit=20&q=' + encodeURIComponent('host:www.brightcart.example mime:html status:200'));
+  const home = r.items.find((x) => x.path === '/') || r.items[0];
+  if (home) await openInspector(home.id);
+}
+
 /** The Mind Reader chip under the Lens header whose label matches. */
 const mindChip = (re) => [...document.querySelectorAll('.lenssugg .chip')].find((b) => re.test(b.textContent)) || null;
 
@@ -739,6 +754,17 @@ async function tourSaveDraft(t) {
 }
 
 const TOUR_TESTS = {
+  showbrowser: {
+    run: async (t) => {
+      const btn = await t.until(() => $('#inspector .showbrowser'));
+      if (!btn) return 'Pick a request with a response in Traffic, then try again.';
+      t.ring('#inspector .showbrowser');
+      await t.wait(500);
+      const r = await showInBrowser(T.sel);
+      if (!r.ok) return r.message || 'The browser did not open this time.';
+      return 'The shop’s home page opened in the capture browser, at www.brightcart.example, straight from the record. The demo shop is made up, so its styles and pictures don’t load; on a real site they do, through Traffic.';
+    },
+  },
   mrid: mindTest(/across users/, async (t) => {
     const btn = await t.until(() => $('#main .acpane .btn.primary:not([disabled])'));
     if (!btn) return 'The Access check did not open.';

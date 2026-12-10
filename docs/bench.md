@@ -45,6 +45,9 @@ click it. Shift-click two attempts to compare them. ⇧⌘[ and ⇧⌘] move bet
 the experiment tabs; each tab shows how many sends it has and a dot for the
 last status.
 
+**Show in browser** above a response opens it as a page in the capture
+browser, at its own address (see [Show in browser](traffic.md#show-in-browser)).
+
 ## Comparing sends
 
 Every send in a tab is kept in its **History**. Tick two sends and press

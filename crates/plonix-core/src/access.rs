@@ -567,6 +567,7 @@ mod tests {
             ("POST", "/api/ui/launch"),
             ("POST", "/api/browser/open"),
             ("POST", "/api/browser/install"),
+            ("POST", "/api/browser/show"),
             ("POST", "/api/ca/trust"),
             ("GET", "/api/rules/../send"),
             ("GET", "/api/traffic/"),

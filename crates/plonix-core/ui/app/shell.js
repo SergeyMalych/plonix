@@ -520,10 +520,48 @@ async function launchTarget(target, user) {
   }
 }
 
+/**
+ * Shows a recorded response in the capture browser. The browser opens the
+ * response's own URL and Plonix answers that one visit from the record, so
+ * the page renders on its real site: styles, images and scripts load (through
+ * the proxy, into Traffic) and links work. A reload asks the live server.
+ */
+async function showInBrowser(id, user) {
+  // Bench tabs know their user by id.
+  if (typeof user === 'string') user = (S.users || []).find((u) => u.id === user) || null;
+  const asked = store('plonix.browserNote') !== 'off';
+  if (!(await privateBrowserNote(user))) return { ok: false, message: '' };
+  try {
+    const r = await api('/api/browser/show', { method: 'POST', body: { id, as_user: user ? user.id : null } });
+    const cut = r.truncated ? ' Only the start of this body was kept, so the page may be cut off.' : '';
+    toast(`Showing response #${id} in ${r.browser}, at its own address.${cut} Reloading or clicking on asks the live site.`, 'ok');
+    if (r.needs_trust) trustCertificate(r.browser, r.can_trust);
+    return { ok: true };
+  } catch (e) {
+    if (e.code === 'no_browser' && e.data && e.data.can_install) {
+      getPlonixBrowser('response #' + id, user, () => showInBrowser(id, user));
+      return { ok: false, message: '' };
+    }
+    if (asked || e.code !== 'no_browser') toast(e.message, 'err');
+    return { ok: false, message: e.message };
+  }
+}
+
+/** The "Show in browser" button for a response label. */
+function showInBrowserBtn(ex, user) {
+  if (ex.status == null || !/^https?$/.test(ex.scheme || 'http')) return null;
+  return h('button', {
+    class: 'btn xs showbrowser',
+    text: 'Show in browser',
+    title: 'Open this response in the capture browser as a real page, at its own address. Plonix answers that one visit from the record; links and reloads go to the live site.',
+    onclick: (e) => (e.stopPropagation(), showInBrowser(ex.id, user)),
+  });
+}
+
 const megabytes = (n) => (n / 1048576).toFixed(0);
 
 /** No browser to launch: offers the Plonix browser (Chromium, downloaded once), then opens the target in it. */
-function getPlonixBrowser(target, user) {
+function getPlonixBrowser(target, user, open = () => launchTarget(target, user)) {
   const fill = h('div', { class: 'pbar-fill' });
   const bar = h('div', { class: 'pbar', hidden: true }, fill);
   const line = h('div', { class: 'muted fine' });
@@ -574,7 +612,7 @@ function getPlonixBrowser(target, user) {
       if (p.stage === 'done') {
         show(p);
         line.textContent = 'Ready. Opening ' + target + '…';
-        const r = await launchTarget(target, user);
+        const r = await open();
         if (!m.el.isConnected) return;
         if (r.ok) closeModal();
         else m.err.textContent = r.message;
