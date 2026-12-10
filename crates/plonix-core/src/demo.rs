@@ -26,6 +26,8 @@ use crate::store::Store;
 use crate::users::SavedUser;
 use crate::upstream::{InboundResponse, OutboundRequest};
 
+mod graphql;
+
 pub const NAME: &str = "Demo: Brightcart shop";
 const FOLDER: &str = "plonix-demo";
 
@@ -201,6 +203,9 @@ fn respond(req: &OutboundRequest) -> Option<InboundResponse> {
         if let Some(page) = www(req, path, query) {
             return Some(page);
         }
+    }
+    if let Some((status, body)) = graphql::respond(&req.method, &req.host, path, query, &req.headers, &req.body) {
+        return Some(inbound(req, status, "application/json", body));
     }
     let (status, mime, body) = route(&req.method, &req.host, path, query, &req.headers);
     Some(inbound(req, status, mime, body))
@@ -868,14 +873,23 @@ export async function api(path, opts = {{}}) {{
         authed("GET", "https://api.brightcart.example/v1/admin/orders?limit=10"),
         resp(403, "application/json").api().json(json!({ "error": "forbidden", "message": "admin role required" })),
     )?;
-    s.add(
-        authed("POST", "https://api.brightcart.example/graphql").json(json!({ "query": "query Wishlist { me { wishlist { id name price } } }", "operationName": "Wishlist" })),
-        resp(200, "application/json").api().json(json!({ "data": { "me": { "wishlist": [ { "id": 1003, "name": "Insulated bottle", "price": 2400 } ] } } })),
-    )?;
-    s.add(
-        authed("POST", "https://api.brightcart.example/graphql").json(json!({ "query": "query { me { wishlist { id name prce } } }" })),
-        resp(200, "application/json").api().json(json!({ "errors": [ { "message": "Cannot query field \"prce\" on type \"Product\". Did you mean \"price\"?", "locations": [ { "line": 1, "column": 31 } ] } ] })),
-    )?;
+    // The shop's GraphQL API, answered as the live demo API answers it.
+    let gql_headers: Headers = vec![("Authorization".into(), bearer.clone()), ("Cookie".into(), cookies.clone())];
+    for body in [
+        json!({ "query": "query Me { me { id name email role } }", "operationName": "Me" }),
+        json!({ "query": "query Wishlist { me { wishlist { id name price } } }", "operationName": "Wishlist" }),
+        json!({ "query": "query { me { wishlist { id name prce } } }" }),
+        json!({
+            "query": "query Order($id: ID!) {\n  order(id: $id) {\n    id\n    status\n    total\n    customer { name email }\n    items { product { name } qty price }\n  }\n}",
+            "operationName": "Order",
+            "variables": { "id": "1042" }
+        }),
+        json!({ "query": "query Products($search: String) { products(search: $search) { id name price } }", "operationName": "Products", "variables": { "search": "shell" } }),
+        json!({ "query": "mutation UpdateProfile($name: String) { updateProfile(name: $name) { id name } }", "operationName": "UpdateProfile", "variables": { "name": "Maya L." } }),
+    ] {
+        let answer = graphql::answer_body(&body, &gql_headers);
+        s.add(authed("POST", "https://api.brightcart.example/graphql").json(body), resp(200, "application/json").api().json(answer))?;
+    }
 
     // Cart and checkout.
     s.add(

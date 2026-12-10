@@ -2,6 +2,11 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [Unreleased]
+
+### Added
+- **GraphQL.** A new screen lists every GraphQL query and mutation your traffic carried, with who sent each one, and the schema behind the endpoint: loaded from the server when you press **Load schema**, imported from a file, or pieced together from your traffic and error hints. Operations nobody was seen calling, arguments that take an id and sensitive-sounding fields are marked, and **Build query** opens any of them on the Bench. A GraphQL request on the Bench opens with its query and variables side by side, and the query autocompletes from the schema. Switched on by default; the Lens offers **Open in GraphQL**, and the walkthrough has a stop for it. See [GraphQL](docs/graphql.md).
+
 ## [0.5.6] - 2026-12-08
 
 ### Added

@@ -1,0 +1,48 @@
+# GraphQL
+
+Many applications put most of their data behind one GraphQL endpoint, so a single URL can hold hundreds of operations. The **GraphQL** screen lists every query and mutation your traffic carried and shows the schema behind them. It marks where to look first, and opens any operation on the Bench as a ready request.
+
+GraphQL is a tool from the [Market](market.md) (under **Tools**) that comes switched on. Its screen waits under **More tools** until a project sees GraphQL traffic, then joins the everyday screens. Remove it in the Market to hide it.
+
+## Operations
+
+Browse the application as usual. Every request to a GraphQL endpoint (a path such as `/graphql`, or a body that carries a query) is read, and each operation gets one row:
+
+- **Q**, **M** or **S** for query, mutation or subscription, its name and the fields it asks for.
+- How many requests carried it, and who sent them: a [saved user](users.md), or a session Plonix found in the traffic.
+- A batch (several operations in one request) is split into its operations. A request that sends only a stored query id is listed as a **stored query**.
+
+Pick a row to read the query and its variables. **Open in Bench** opens the newest request that carried it.
+
+In Traffic, the Lens offers **Open in GraphQL** on any GraphQL request.
+
+## The schema
+
+The **Schema** tab shows the types and fields behind the endpoint. It comes from one of three places, and the tag in the toolbar says which:
+
+- **Schema from the server.** **Load schema** sends one read-only schema request (introspection) with the endpoint's captured headers, so it is asked as you. It goes through the same scope-gated path as the Bench, and only when you press the button. Many production servers refuse it; then nothing changes.
+- **Schema from a file.** **Import schema…** reads a `.graphql` file or an introspection answer in JSON. It sends nothing.
+- **Schema from traffic.** Until then, Plonix pieces the schema together from the requests and responses you captured. It also learns fields from error messages that suggest them ("Did you mean …?").
+
+Each operation in the schema is marked when it is worth trying first:
+
+| Mark | What it means | What to try |
+| --- | --- | --- |
+| **never seen** | Nobody was seen calling it. Operations an app never uses are often meant for other roles. | Send it as the user with the fewest rights. |
+| **takes an id** | It picks one object by its id. | Send it with an id that belongs to another user. |
+| **sensitive** | Its name suggests personal data, rights or money. | Check who can read or change it. |
+| **from an error** | An error message revealed it. | It exists even though the schema is not public. |
+
+**Build query** writes a complete operation for the field you picked, with its arguments as variables (filled with values seen in your traffic where there are any), and opens it on the Bench with the endpoint's headers.
+
+## On the Bench
+
+A GraphQL request opens on the Bench in the **GraphQL** view: the query and its variables side by side. The query suggests fields and arguments from the schema as you type, or with ⌃Space (Ctrl+Space on Windows). **Format** lays the query out one field per line. The request underneath stays the request: **Tidy** and **Raw** show every header and byte, and Send sends exactly that.
+
+To compare users, pick one in the **As…** menu and send again, or use the [Access check](users.md).
+
+## Safe by default
+
+- Reading the traffic, building the schema and importing a file send nothing.
+- **Load schema** sends one request, only to an in-scope host, only when you press it.
+- A followed [program](programs.md)'s rules apply to every send, as anywhere in Plonix.

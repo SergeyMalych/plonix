@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "graphql",
+  "version": "1.0.0",
+  "description": "A GraphQL screen: every operation seen in traffic and the schema behind it, plus a Bench editor that autocompletes queries.",
+  "author": "Plonix contributors",
+  "feature": "graphql"
+}

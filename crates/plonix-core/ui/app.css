@@ -2148,3 +2148,75 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 .starcard .staracts a.btn { text-decoration: none; }
 .starcard .starx { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--fg-3); font-size: 11px; }
 .starcard .starx:hover { color: var(--fg); background: var(--surface-2); }
+
+/* ---- GraphQL ---- */
+.gqlpick { max-width: 420px; font-size: 11.5px; }
+.gqlurl { font-size: 11.5px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tag.gqlsrc { text-transform: none; letter-spacing: 0; font-size: 10.5px; padding: 1px 7px; }
+.tag.gqlsrc.server { background: var(--ok-soft); color: var(--ok); }
+.tag.gqlsrc.file { background: var(--info-soft); color: var(--info); }
+.tag.gqlsrc.traffic { background: var(--warn-soft); color: var(--warn); }
+.gqllist .hosthead .seg { flex: 1; display: flex; }
+.gqllist .hosthead .seg button { flex: 1; }
+.gqlfilter { margin: 0 2px 6px; font-size: 12px; }
+.gqlrows { display: flex; flex-direction: column; gap: 2px; }
+.gqlgroup { padding: 8px 8px 2px; }
+.gqlrow .hn .mono { font-size: 12px; }
+.gqlrow .hm .mono { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.gqlrow .hn > .gqk { flex: 0 0 16px; }
+.gqk { flex: 0 0 16px; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; font-size: 9.5px; font-weight: 700; color: var(--surface); background: var(--info); }
+.gqk.mutation { background: var(--crit); }
+.gqk.subscription { background: var(--violet); }
+.gqcount { flex: 0 0 auto !important; font-size: 10.5px; font-weight: 500; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.gqerr { font-size: 10.5px; color: var(--crit); }
+.gqmark { display: inline-block; font-size: 10px; line-height: 15px; padding: 0 5px; border-radius: 4px; white-space: nowrap; border: 1px solid transparent; }
+.gqmark.unseen { color: var(--violet); background: var(--violet-soft); }
+.gqmark.idarg { color: var(--info); background: var(--info-soft); }
+.gqmark.sens { color: var(--orange); background: var(--warn-soft); }
+.gqmark.hint { color: var(--fg-2); border-color: var(--line); }
+.gqlpad { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gqlpad h3 { margin: 0; font-size: 14px; }
+.gqlpad p { margin: 0; font-size: 12px; line-height: 1.5; max-width: 720px; }
+.gqlhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gqlhead h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gqlhead .count { font-size: 11.5px; color: var(--fg-3); }
+.gqlhead .hint { flex: 1; }
+.gqlwho, .gqlids { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+.gqlwho .lbl, .gqlids .lbl { margin-right: 2px; }
+.gqlpre { margin: 0; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 7px; font-size: 11.5px; line-height: 1.55; overflow: auto; max-height: 340px; white-space: pre; }
+.gqlsig { font-size: 12px; color: var(--fg-2); word-break: break-all; }
+.gqlwhy { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.gqlwhy > div { display: flex; gap: 8px; align-items: baseline; }
+.gqlwhy .gqmark { flex: 0 0 auto; }
+.gqltbl { align-self: flex-start; border-collapse: collapse; font-size: 12px; width: auto; min-width: min(460px, 100%); }
+.gqltbl td { padding: 3px 24px 3px 0; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+.gqltbl td.num { text-align: right; font-variant-numeric: tabular-nums; width: 1%; white-space: nowrap; }
+.gqltbl td .gqmark + .gqmark { margin-left: 4px; }
+.gqlvals { display: flex; flex-wrap: wrap; gap: 4px; }
+.gqlstats { display: flex; gap: 8px; flex-wrap: wrap; }
+.gqlstat { display: flex; flex-direction: column; min-width: 92px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.gqlstat b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.gqlstat span { font-size: 11px; color: var(--fg-3); }
+.gqlstat.unseen b { color: var(--violet); }
+.gqlstat.idarg b { color: var(--info); }
+.gqlstat.sens b { color: var(--orange); }
+.gqlempty { max-width: 560px; margin: 40px auto; text-align: left; }
+.gqlempty p { font-size: 12.5px; line-height: 1.55; }
+/* The Bench's GraphQL editor */
+.gqlbench { min-width: 0; }
+.gqlpanes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.gqlpane { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gqlpane.vars { border-left: 1px solid var(--line-2); }
+.gqlplbl { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 11px; font-weight: 600; color: var(--fg-2); border-bottom: 1px solid var(--line-2); background: var(--surface-2); white-space: nowrap; overflow: hidden; }
+.gqlplbl .muted { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.gqlplbl .link { margin-left: auto; font-weight: 500; }
+.gqlq, .gqlv { flex: 1; min-height: 0; resize: none; border: 0; outline: 0; padding: 10px 12px; font-size: 11.5px; line-height: 1.6; background: transparent; color: var(--fg); tab-size: 2; white-space: pre; }
+.gqlv.bad { box-shadow: inset 2px 0 0 var(--crit); }
+.gqlvnote { color: var(--crit); font-weight: 400; }
+.gqlpop { position: absolute; z-index: 20; min-width: 220px; max-width: 380px; max-height: 220px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); padding: 3px; }
+.gqlopt { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 5px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.gqlopt .muted { margin-left: auto; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+.gqlopt.on, .gqlopt:hover { background: var(--sel); }
+.gqlmirror { position: absolute; visibility: hidden; top: 0; left: 0; overflow: hidden; white-space: pre; pointer-events: none; }
+@media (max-width: 900px) { .gqlpanes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); } .gqlpane.vars { border-left: 0; border-top: 1px solid var(--line-2); } }
+.lbl .mono { text-transform: none; letter-spacing: 0; }

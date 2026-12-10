@@ -471,6 +471,14 @@ const TOUR_STEPS = [
     text: 'Pick a host, or rows in Traffic, and the Access check replays each request as every saved user and once signed out, side by side. A customer who gets the admin’s answer stands out at the top. Only requests that read are replayed unless you tick otherwise.',
   },
   {
+    view: 'graphql',
+    prep: () => ((GQ.tab = 'ops'), (GQ.sel = null), (GQ.filter = '')),
+    target: ['#gqllist', '#main .view'],
+    title: 'GraphQL',
+    test: 'graphql',
+    text: 'Every GraphQL query and mutation your traffic carried, with who sent each one. Load the schema and Plonix marks where to look first: operations nobody was seen calling, sensitive fields, and arguments that take an id. Build query opens any of them on the Bench, where the query autocompletes from the schema.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -1266,6 +1274,31 @@ const TOUR_TESTS = {
       return `Order 1043 came back with ${who || 'someone else’s order'}, while signed in as Maya. The API never checks whose order it is.`;
     },
   },
+  graphql: {
+    run: async (t) => {
+      const load = await t.until(() => $('#gqlload'));
+      if (!load) return 'The GraphQL screen did not open.';
+      t.ring('#gqlbar');
+      await t.press(load);
+      await t.until(() => GQ.tab === 'schema' && $('#gqllist .gqmark.unseen'), 10000);
+      const s = GQ.schemas.get(GQ.url);
+      if (!s || s.source !== 'server') return 'The demo server did not hand over its schema.';
+      const row = $('#gqllist .gqmark.unseen').closest('.gqlrow');
+      await t.wait(600);
+      await t.press(row);
+      t.ring(['#gqldetail .gqlpad', '#gqldetail']);
+      const roots = ['query', 'mutation'].map((k) => gqlType(s, gqlRoot(s, k))).filter(Boolean);
+      const unseen = roots.flatMap((rt) => rt.fields.filter((f) => !(s.usage || {})[`${rt.name}.${f.name}`]).map((f) => f.name));
+      return `Loaded ${plural(roots.reduce((n, rt) => n + rt.fields.length, 0), 'operation')} from the server. Your traffic never used ${andList(unseen.slice(0, 3))}${unseen.length > 3 ? ` and ${unseen.length - 3} more` : ''}: the first ones to try as a customer. Press Build query to open one on the Bench.`;
+    },
+    undo: async () => {
+      if (GQ.url) await api('/api/graphql/schema/forget', { method: 'POST', body: { url: GQ.url } }).catch(() => {});
+      GQ.schemas.clear();
+      GQ.tab = 'ops';
+      GQ.sel = null;
+      if (S.view === 'graphql') loadGraphql(true);
+    },
+  },
   tidy: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
@@ -1842,7 +1875,7 @@ async function poll() {
     }
     if (S.view === 'agents' && (Date.now() - (S.agentsAt || 0) > 4000 || st.agent_inbox_unread !== prev.agent_inbox_unread)) loadAgents();
     if (st.intercept && st.intercept.seq !== IC.seq) loadIntercept();
-    if (prev.tools && String(st.tools) !== String(prev.tools)) redrawNav();
+    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && !!st.graphql !== !!prev.graphql)) redrawNav();
     if (S.view === 'scope' && JSON.stringify(st.extensions) !== JSON.stringify(prev.extensions)) renderScopeBody();
     if (st.callbacks !== prev.callbacks || (S.view === 'callbacks' && CB.data && CB.data.phase === 'starting')) callbacksChanged();
   } catch (e) {
