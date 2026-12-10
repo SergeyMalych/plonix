@@ -763,6 +763,11 @@ document.addEventListener('keydown', (e) => {
     const dir = e.code === 'BracketLeft' ? -1 : 1;
     return e.shiftKey ? openExperiment(R.active + 1 + dir) : stepAttempt(dir);
   }
+  // Bench: Mod+Shift+M moves the request's parameters between the URL and the body.
+  if (S.view === 'bench' && mod && e.shiftKey && !e.altKey && e.code === 'KeyM' && R.swap && R.tabs[R.active] && !$('.modal')) {
+    e.preventDefault();
+    return R.swap();
+  }
   // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
   // e.code, so it works whatever the keyboard layout.
   if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyB') {

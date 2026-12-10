@@ -414,6 +414,17 @@ const TOUR_STEPS = [
   {
     view: 'bench',
     prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Unsigned admin token');
+      if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
+    },
+    target: ['.reqbar', '#main .view'],
+    title: 'GET ⇄ POST',
+    test: 'swap',
+    text: `⇄ beside the method moves the request’s parameters between the URL and the body in one click: a GET to …/orders?limit=10 becomes a POST with limit=10 as its form body and the Content-Type to match. ▾ picks a JSON body instead. Press ⇄ again, or ${ON_WINDOWS ? 'Ctrl+Shift+M' : '⇧⌘M'}, and the request is back exactly as it was.`,
+  },
+  {
+    view: 'bench',
+    prep: () => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
       if (i >= 0) R.active = i;
     },
@@ -1204,6 +1215,38 @@ const TOUR_TESTS = {
       if (k < 0) return 'There is no earlier attempt to go back to yet. Send once more, then try again.';
       const e = tab.history[k];
       return `Attempt #${attemptNo(tab, k)} is back: ${e.req.method} ${e.req.url.replace(/^[a-z]+:\/\/[^/]+/i, '')} in the editor and its ${e.status == null ? 'error' : e.status} response beside it. Press › or ${MOD_KEY}] to step forward again.`;
+    },
+  },
+  swap: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Unsigned admin token');
+      if (i < 0) return 'The unsigned admin token experiment is gone; start the demo over to get it back.';
+      const tab = R.tabs[i];
+      R.active = i;
+      tab.panel = 'send';
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#swapbtn'));
+      t.ring(['.reqbar', '.rsplit > .rcol:first-child']);
+      await t.wait(700);
+      if (!usesUrl(tab.method)) await t.press($('#swapbtn'));
+      await t.until(() => $('#swapbtn'));
+      const before = urlParts(tab.url).query;
+      await t.press($('#swapbtn'));
+      await t.until(() => !usesUrl(tab.method) && $('#swapbtn'));
+      t.ring('.rsplit > .rcol:first-child');
+      if (usesUrl(tab.method)) return 'The request did not change. Try ⇄ beside the method yourself.';
+      const sent = rawParts(tab.raw).body;
+      return `Now ${tab.method} with ${sent || 'an empty body'} as a form body and Content-Type: ${FORM_TYPE}. Press ⇄ GET to put ${before ? '?' + before : 'it'} back in the URL.`;
+    },
+    undo: () => {
+      const tab = R.tabs.find((x) => x.name === 'Unsigned admin token');
+      if (tab && tab.swap && tab.swap.back === 'get' && !usesUrl(tab.method)) {
+        const r = swapParams(tab, 'get');
+        if (!r.error) Object.assign(tab, r.req, { swap: r.swap });
+        saveBench();
+        if (S.view === 'bench') renderBench($('#main'));
+      }
     },
   },
   compare: {

@@ -495,7 +495,7 @@ function renderBench(main) {
       'div',
       { class: 'rbody' },
       h('datalist', { id: 'methods' }, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => h('option', { value: m }))),
-      h('div', { class: 'reqbar' }, panelToggle, method, h('div', { class: 'urlwrap' }, url), urlMarkBtn, toolOn('saved-users') ? userSwitcher(tab, main) : null, runMode ? null : sendBtn),
+      h('div', { class: 'reqbar' }, panelToggle, method, tab.bodyB64 ? null : swapControl(tab, main), h('div', { class: 'urlwrap' }, url), urlMarkBtn, toolOn('saved-users') ? userSwitcher(tab, main) : null, runMode ? null : sendBtn),
       h('div', { id: 'scopehint' }),
       runMode ? null : attemptStrip(tab, main),
       runMode ? null : h('div', { id: 'propslot' }),

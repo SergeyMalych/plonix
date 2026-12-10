@@ -33,6 +33,27 @@ here** and **Copy**. Tidy stays editable: type anywhere, and type over a token t
 replace it. **Raw** is the editor as it always was, every byte. Both send the
 same request, with the real values.
 
+## GET ⇄ POST
+
+The **⇄** button beside the method moves the request's parameters between the
+URL and the body in one click, to see whether the server reads them from both
+places:
+
+- On a GET, **⇄ POST** turns `GET /search?q=shoes&limit=20` into a POST with
+  `q=shoes&limit=20` as the body and `Content-Type: application/x-www-form-urlencoded`.
+  The fields move byte for byte, as they were written.
+- On a POST, PUT or PATCH, **⇄ GET** moves a form, JSON or multipart body into
+  the query string and drops the body headers. JSON nests as `user[name]=…` and
+  lists repeat their name; file fields of a multipart body are left out.
+- **▾** picks the format: a form body or a JSON body (`{"q":"shoes","limit":"20"}`).
+  Your pick is remembered, and on a POST it converts the body between form and
+  JSON in place.
+
+Press **⇄** again, or ⇧⌘M, and the request is back exactly as it was, JSON
+numbers and header order included. If you edited it in between, the parameters
+move over as they now are. Each switch you send shows up in Attempts as `POST`
+or `GET`, and the Run panel's • marks move with their values.
+
 ## Attempts
 
 Every send in a tab is an attempt. The **Attempts** row above the request lists
