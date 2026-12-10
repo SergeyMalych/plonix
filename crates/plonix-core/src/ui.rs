@@ -34,6 +34,7 @@ const FILES: &[(&str, &'static str, &str)] = &[
     ("app/scope.js", "text/javascript; charset=utf-8", include_str!("../ui/app/scope.js")),
     ("app/map.js", "text/javascript; charset=utf-8", include_str!("../ui/app/map.js")),
     ("app/users.js", "text/javascript; charset=utf-8", include_str!("../ui/app/users.js")),
+    ("app/graphql.js", "text/javascript; charset=utf-8", include_str!("../ui/app/graphql.js")),
     ("app/findings.js", "text/javascript; charset=utf-8", include_str!("../ui/app/findings.js")),
     ("app/scans.js", "text/javascript; charset=utf-8", include_str!("../ui/app/scans.js")),
     ("app/programs.js", "text/javascript; charset=utf-8", include_str!("../ui/app/programs.js")),

@@ -1048,7 +1048,9 @@ fn market_installs_bundles_and_skills_from_a_signed_index() {
     let line = |out: &str, name: &str| out.lines().find(|l| l.starts_with(name)).unwrap_or_else(|| panic!("{name} missing:\n{out}")).to_string();
     assert!(line(&out, "triage-host").contains("built-in"));
     assert!(line(&out, "api-kit").contains("bundle") && line(&out, "api-kit").contains("available"));
-    assert!(line(&out, "graphql-explorer").contains("coming soon"));
+    // The built-in GraphQL tool replaced the planned GraphQL explorer listing.
+    assert!(!out.lines().any(|l| l.starts_with("graphql-explorer")), "{out}");
+    assert!(out.lines().any(|l| l.starts_with("graphql ")), "{out}");
     let skills_only = p.run(&["market", "--index", index, "--kind", "skill"]).ok().stdout();
     assert!(!skills_only.contains("web-servers") && skills_only.contains("api-inventory"), "{skills_only}");
 

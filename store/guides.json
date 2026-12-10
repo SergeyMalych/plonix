@@ -51,6 +51,16 @@
       ],
       "cli": "/mcp__plonix__draft-finding in Claude Code"
     },
+    "review-graphql": {
+      "where": "Agents, for a GraphQL API",
+      "open": "agents",
+      "steps": [
+        "Capture some GraphQL traffic, and load the schema on the GraphQL screen if the server allows it.",
+        "Open Agents and run Review a GraphQL API, optionally naming the endpoint.",
+        "Try the operations it lists on the Bench as each saved user, or run the Access tab on the GraphQL screen."
+      ],
+      "cli": "/mcp__plonix__review-graphql in Claude Code"
+    },
     "api-inventory": {
       "where": "Agents",
       "open": "agents",

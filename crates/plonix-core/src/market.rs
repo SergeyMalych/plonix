@@ -62,6 +62,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/access-check.json", include_str!("../../../store/tools/access-check.json")),
     ("tools/callbacks.json", include_str!("../../../store/tools/callbacks.json")),
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
+    ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
     ("skills/explain-request.md", include_str!("../../../store/skills/explain-request.md")),
     ("skills/review-sign-in.md", include_str!("../../../store/skills/review-sign-in.md")),
@@ -103,6 +104,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a Callbacks screen. Make a host for each test, put it in a request (a URL parameter, a header, a webhook field), and see every DNS lookup, HTTP request or mail that later reaches it, with the time, the address it came from and the raw request.",
             "Each host carries its own name, so a callback points straight at the test it came from. Insert one from the Bench in a click, find the request that carried it, and turn a callback into a finding.",
             "Nothing runs on its own: listening starts when you press Start and registers only with the callback server. It uses interactsh, the open-source callback tool by ProjectDiscovery (MIT license): Plonix downloads its client in one click (about 10 MB, checked against the release's checksums), or you build it yourself with Go. Use the public servers or your own, with a token.",
+        ],
+    ),
+    (
+        "tools/graphql.json",
+        &[
+            "Adds a GraphQL screen. Every query and mutation your traffic carried, grouped by endpoint, with who sent it, its variables and the requests that used it.",
+            "It shows the schema behind each endpoint: the one the server hands over when you press Load schema, a schema file you import, or, when the server keeps it to itself, the part your traffic reveals. Operations nobody was seen using, fields such as role or email, and arguments that take an id are marked, so you know where to look first.",
+            "On the Bench, a GraphQL request opens with its query and variables side by side, and the query autocompletes from the schema. Nothing is sent on its own: the schema request goes out only when you press Load schema, through the same scope-gated path as the Bench.",
         ],
     ),
     (
@@ -152,11 +161,17 @@ fn inject_builtin_tools(index: &mut Index, trust: &Trust) {
             index.packages.push(p);
         }
     }
+    // Listings a built-in tool now does the work of.
+    index.packages.retain(|p| !SUPERSEDED.contains(&p.name.as_str()));
 }
+
+/// Catalog entries that a built-in tool replaced: the GraphQL tool does what
+/// the planned GraphQL explorer extension was listed for.
+const SUPERSEDED: &[&str] = &["graphql-explorer"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept
@@ -1789,7 +1804,13 @@ mod tests {
     fn refuses_extensions_and_tampered_packages() {
         let (_d, home) = home();
         let market = Market::new(&home);
-        let cat = official();
+        // The official listing hides the planned GraphQL explorer (the
+        // built-in GraphQL tool replaced it); the catalog still carries it.
+        assert!(official().index.get("graphql-explorer").is_none());
+        assert!(official().index.get("graphql").is_some());
+        let raw = registry::parse(SNAPSHOT[0].1.as_bytes()).unwrap();
+        let mut cat = official();
+        cat.index.packages.push(raw.packages.iter().find(|p| p.name == "graphql-explorer").unwrap().clone());
         let ext = cat.index.packages.iter().find(|p| p.name == "graphql-explorer").unwrap();
         assert_eq!(market.status(ext), Status::NeedsRuntime);
         assert!(market.install(&cat, &ext.name).unwrap_err().to_string().contains("not published"));
@@ -1839,7 +1860,7 @@ mod tests {
         let level = |name: &str| market.listing(&cat).into_iter().find(|l| l.package.name == name).unwrap().verification.level;
         assert_eq!(level("triage-host"), TrustLevel::BuiltIn);
         assert_eq!(level("api-inventory"), TrustLevel::Verified);
-        assert_eq!(level("graphql-explorer"), TrustLevel::Verified);
+        assert_eq!(level("graphql"), level("programs"));
 
         // Installed through the signed Market: still verified.
         market.install(&cat, "api-kit").unwrap();

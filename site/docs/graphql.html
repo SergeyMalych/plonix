@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- Generated from docs/graphql.md by scripts/build-docs.mjs. Edit the Markdown, not this file. -->
+<html lang="en" data-style="studio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GraphQL · Plonix docs</title>
+<meta name="description" content="Many applications put most of their data behind one GraphQL endpoint, so a single URL can hold hundreds of operations. The GraphQL screen lists every query and mutation your…">
+<meta property="og:title" content="GraphQL · Plonix docs">
+<meta property="og:description" content="Many applications put most of their data behind one GraphQL endpoint, so a single URL can hold hundreds of operations. The GraphQL screen lists every query and mutation your…">
+<meta property="og:url" content="https://plonix.io/docs/graphql">
+<meta property="og:image" content="https://plonix.io/assets/studio-window-light.webp">
+<link rel="canonical" href="https://plonix.io/docs/graphql">
+<meta name="theme-color" content="#ece5d6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#13120f" media="(prefers-color-scheme: dark)">
+<link rel="icon" id="favicon" href="../assets/studio-mark.svg?v=2" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Jost:wght@400..700&display=swap">
+<link rel="stylesheet" href="docs.css?v=e0f20326d3">
+<script>try{const r=document.documentElement,t=localStorage.getItem('plonix-theme');if(t==='light'||t==='dark')r.dataset.theme=t;if(localStorage.getItem('plonix-style')==='classic')r.removeAttribute('data-style')}catch(e){}</script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Plonix home"><svg class="mark-classic" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4b55d6"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M9.5 7v19"/><circle cx="16.6" cy="13.6" r="6.6"/></g><circle cx="16.6" cy="13.6" r="1.9" fill="#fff"/></svg><svg class="mark-studio" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#e5401f"/><rect x="7" y="6" width="5" height="20" fill="#1e1c19"/><circle cx="18" cy="13" r="7" fill="#f1b11b"/><path d="M18 6a7 7 0 0 1 0 14z" fill="#1d4fc4"/></svg>Plonix</a>
+    <nav class="nav-links" aria-label="Site">
+      <a href="../">Home</a>
+      <a href="./" aria-current="page">Docs</a>
+      <a href="../analytics">Analytics</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+    <button type="button" class="theme-btn" id="theme" aria-label="Switch theme" title="Switch theme"></button>
+    <button type="button" class="style-btn" id="style" aria-pressed="true"><svg viewBox="0 0 22 14" aria-hidden="true"><circle cx="5" cy="7" r="5" fill="#e5401f"/><path d="M8 14a5 5 0 0 1 10 0z" fill="#f1b11b"/><circle cx="17" cy="7" r="5" fill="#1d4fc4"/></svg><span>Try classic</span></button>
+    <a class="btn small" href="https://github.com/SergeyMalych/plonix"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+  </div>
+</header>
+<div class="wrap docs">
+<aside class="side">
+<details class="side-menu" open>
+<summary>Documentation</summary>
+<nav aria-label="Documentation"><ul class="side-list"><li><a href="./">Overview</a></li><li class="side-head">Get started</li><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install and open Plonix</a></li><li><a href="app.html">The Plonix window</a></li><li><a href="projects.html">Projects, sessions and settings</a></li><li><a href="setup.html">Setting up capture on any computer</a></li><li class="side-head">Capture and explore</li><li><a href="traffic.html">Traffic and the Lens</a></li><li><a href="filters.html">Named filters and filter packs</a></li><li><a href="scope.html">Scope</a></li><li><a href="map.html">The Map</a></li><li><a href="rules.html">Rules</a></li><li class="side-head">Experiment and prove</li><li><a href="bench.html">The Bench</a></li><li><a href="users.html">Saved users and the Access check</a></li><li class="here"><a href="graphql.html" aria-current="page">GraphQL</a><ul class="toc"><li><a href="#operations">Operations</a></li><li><a href="#the-schema">The schema</a></li><li><a href="#on-the-bench">On the Bench</a></li><li><a href="#who-may-run-what">Who may run what</a></li><li><a href="#scan-checks">Scan checks</a></li><li><a href="#with-claude">With Claude</a></li><li><a href="#safe-by-default">Safe by default</a></li></ul></li><li><a href="callbacks.html">Callbacks</a></li><li><a href="scanning.html">Scanning</a></li><li><a href="findings.html">Findings</a></li><li><a href="programs.html">Programs</a></li><li class="side-head">AI and the Market</li><li><a href="agents.html">Agents and MCP</a></li><li><a href="market.html">The Market and skills</a></li><li><a href="detection-rules.html">Detection rules</a></li><li><a href="extensions.html">Extensions</a></li><li class="side-head">Your data</li><li><a href="updates.html">Updates</a></li><li><a href="privacy.html">Privacy and usage statistics</a></li><li><a href="crash-reports.html">Crash reports</a></li><li><a href="code-signing.html">Code signing policy</a></li><li class="side-head">Contributing</li><li><a href="feedback.html">Report a bug or suggest a feature</a></li><li><a href="releasing.html">Releasing Plonix</a></li></ul></nav>
+</details>
+</aside>
+<main class="doc">
+<article>
+<h1 id="graphql">GraphQL</h1>
+<p>Many applications put most of their data behind one GraphQL endpoint, so a single URL can hold hundreds of operations. The <strong>GraphQL</strong> screen lists every query and mutation your traffic carried and shows the schema behind them. It marks where to look first, and opens any operation on the Bench as a ready request.</p>
+<p>GraphQL is a tool from the <a href="market.html">Market</a> (under <strong>Tools</strong>) that comes switched on. Its screen waits under <strong>More tools</strong> until a project sees GraphQL traffic, then joins the everyday screens. Remove it in the Market to hide it.</p>
+<h2 id="operations">Operations<a class="anchor" href="#operations" aria-label="Link to this section">#</a></h2>
+<p>Browse the application as usual. Every request to a GraphQL endpoint (a path such as <code>/graphql</code>, or a body that carries a query) is read, and each operation gets one row:</p>
+<ul><li><strong>Q</strong>, <strong>M</strong> or <strong>S</strong> for query, mutation or subscription, its name and the fields it asks for.</li><li>How many requests carried it, and who sent them: a <a href="users.html">saved user</a>, or a session Plonix found in the traffic.</li><li>A batch (several operations in one request) is split into its operations. A request that sends only a stored query id is listed as a <strong>stored query</strong>.</li></ul>
+<p>Pick a row to read the query and its variables. <strong>Open in Bench</strong> opens the newest request that carried it.</p>
+<p>In Traffic, the Lens offers <strong>Open in GraphQL</strong> on any GraphQL request.</p>
+<h2 id="the-schema">The schema<a class="anchor" href="#the-schema" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Schema</strong> tab shows the types and fields behind the endpoint. It comes from one of three places, and the tag in the toolbar says which:</p>
+<ul><li><strong>Schema from the server.</strong> <strong>Load schema</strong> sends one read-only schema request (introspection) with the endpoint's captured headers, so it is asked as you. It goes through the same scope-gated path as the Bench, and only when you press the button. Many production servers refuse it; then nothing changes.</li><li><strong>Schema from a file.</strong> <strong>Import schema…</strong> reads a <code>.graphql</code> file or an introspection answer in JSON. It sends nothing.</li><li><strong>Schema from traffic.</strong> Until then, Plonix pieces the schema together from the requests and responses you captured. It also learns fields from error messages that suggest them (&quot;Did you mean …?&quot;).</li></ul>
+<p>Each operation in the schema is marked when it is worth trying first:</p>
+<div class="table"><table><colgroup><col style="width:12.4%"><col style="width:47%"><col style="width:40.6%"></colgroup><thead><tr><th class="nw">Mark</th><th>What it means</th><th>What to try</th></tr></thead><tbody><tr><td class="nw" data-label="Mark"><strong>never seen</strong></td><td data-label="What it means">Nobody was seen calling it. Operations an app never uses are often meant for other roles.</td><td data-label="What to try">Send it as the user with the fewest rights.</td></tr><tr><td class="nw" data-label="Mark"><strong>takes an id</strong></td><td data-label="What it means">It picks one object by its id.</td><td data-label="What to try">Send it with an id that belongs to another user.</td></tr><tr><td class="nw" data-label="Mark"><strong>sensitive</strong></td><td data-label="What it means">Its name suggests personal data, rights or money.</td><td data-label="What to try">Check who can read or change it.</td></tr><tr><td class="nw" data-label="Mark"><strong>from an error</strong></td><td data-label="What it means">An error message revealed it.</td><td data-label="What to try">It exists even though the schema is not public.</td></tr></tbody></table></div>
+<p><strong>Build query</strong> writes a complete operation for the field you picked, with its arguments as variables (filled with values seen in your traffic where there are any), and opens it on the Bench with the endpoint's headers.</p>
+<h2 id="on-the-bench">On the Bench<a class="anchor" href="#on-the-bench" aria-label="Link to this section">#</a></h2>
+<p>A GraphQL request opens on the Bench in the <strong>GraphQL</strong> view: the query and its variables side by side. The query suggests fields and arguments from the schema as you type, or with ⌃Space (Ctrl+Space on Windows). <strong>Format</strong> lays the query out one field per line. The request underneath stays the request: <strong>Tidy</strong> and <strong>Raw</strong> show every header and byte, and Send sends exactly that.</p>
+<p>To compare users, pick one in the <strong>As…</strong> menu and send again, or use the <strong>Access</strong> tab below.</p>
+<h2 id="who-may-run-what">Who may run what<a class="anchor" href="#who-may-run-what" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Access</strong> tab sends the operations from your traffic again as each <a href="users.html">saved user</a> and once signed out, and lines the answers up in a grid. GraphQL answers 200 to almost everyone and puts a refusal in <code>errors</code>, so each cell says what the answer carried: <strong>data</strong>, or the error message.</p>
+<ul><li><strong>Each operation</strong> is sent once per person. Identical data for two people, or data while signed out, gets a note.</li><li><strong>Each person's own request.</strong> An operation that takes an id (a variable typed <code>ID</code>, or named like <code>id</code> or <code>orderId</code>) is sent once per person who sent it in your traffic, with their own id, as everyone else. When Dana's order lookup hands Maya the same data it hands Dana, the row says so. Their own cell has an outline.</li><li><strong>Operations nobody was seen calling</strong>, from a loaded or imported schema, are tried once as the user with the fewest rights (not named like an admin, and the one who sent the fewest operations; you can pick another). Arguments the field requires are filled from values seen in your traffic; one with no value is left out and listed.</li></ul>
+<p>Rows worth a look come first, with <strong>Add to Findings</strong> to write one up with its requests attached. Click any cell to open that answer. To check one operation, open it and press <strong>Check access</strong>.</p>
+<p>Only queries are sent unless you tick <strong>Mutations too</strong>: a mutation changes data, and is sent once per user. Requests Plonix sent earlier (from the Bench, or an earlier check) are never treated as someone's own.</p>
+<p>From a terminal:</p>
+<pre><code class="language-sh">plonix access --graphql                      # every operation on the busiest endpoint
+plonix access --op Order,Me --users maya,dana
+plonix access --graphql https://api.example.com/graphql --mutations</code></pre>
+<h2 id="scan-checks">Scan checks<a class="anchor" href="#scan-checks" aria-label="Link to this section">#</a></h2>
+<p>When a GraphQL endpoint shows up in your traffic, <a href="scanning.html">Scans</a> offers read-only GraphQL checks for its host. Each sends one request to <code>/graphql</code> that cannot change data, and raises a finding only when the answer shows it:</p>
+<div class="table"><table><colgroup><col style="width:31.8%"><col style="width:68.2%"></colgroup><thead><tr><th>Check</th><th>What it shows</th></tr></thead><tbody><tr><td data-label="Check">Schema is enumerable</td><td data-label="What it shows">The endpoint answers a schema query</td></tr><tr><td data-label="Check">Suggests field names in errors</td><td data-label="What it shows">&quot;Did you mean&quot; hints name real fields, even with the schema query off</td></tr><tr><td data-label="Check">Accepts batches of operations</td><td data-label="What it shows">One request can carry many operations, which can slip past rate limits counted per request</td></tr><tr><td data-label="Check">Answers queries sent over GET</td><td data-label="What it shows">Check that mutations are refused the same way</td></tr><tr><td data-label="Check">Accepts form-encoded requests</td><td data-label="What it shows">A plain HTML form from another site could send it, with the visitor's cookies</td></tr><tr><td data-label="Check">Runs deeply nested queries</td><td data-label="What it shows">No depth limit at nine levels</td></tr><tr><td data-label="Check">Errors carry debug details</td><td data-label="What it shows">Stack traces, exception details or tracing data in error answers</td></tr><tr><td data-label="Check">Console page is open</td><td data-label="What it shows">An interactive GraphQL console is served</td></tr></tbody></table></div>
+<h2 id="with-claude">With Claude<a class="anchor" href="#with-claude" aria-label="Link to this section">#</a></h2>
+<p>Agents can read the operations, the schema and your last GraphQL access check through the <code>list_graphql_operations</code>, <code>get_graphql_schema</code> and <code>get_graphql_access_check</code> tools (<a href="agents.html#tools">agents.md</a>). The <strong>Review a GraphQL API</strong> skill (<code>/mcp__plonix__review-graphql</code> in Claude Code) maps the API and lists the operations worth trying by hand as each of your users. It suggests; you send.</p>
+<p>From a terminal:</p>
+<pre><code class="language-sh">plonix graphql                         # the operations on each endpoint, with who sent them
+plonix graphql schema --load           # ask the server for its schema, then list the root fields
+plonix graphql schema --import api.graphql</code></pre>
+<h2 id="safe-by-default">Safe by default<a class="anchor" href="#safe-by-default" aria-label="Link to this section">#</a></h2>
+<ul><li>Reading the traffic, building the schema and importing a file send nothing.</li><li><strong>Load schema</strong> sends one request, only to an in-scope host, only when you press it.</li><li>The <strong>Access</strong> check sends only when you press it, only to in-scope hosts, and only queries unless you tick mutations.</li><li>A followed <a href="programs.html">program</a>'s rules apply to every send, as anywhere in Plonix.</li></ul>
+</article>
+<p class="edit">This page is <a href="https://github.com/SergeyMalych/plonix/blob/main/docs/graphql.md">docs/graphql.md</a> in the Plonix repository. Spotted something wrong? <a href="https://github.com/SergeyMalych/plonix/edit/main/docs/graphql.md">Suggest a change</a>.</p>
+</main>
+</div>
+<footer>
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Plonix home"><svg class="mark-classic" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4b55d6"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M9.5 7v19"/><circle cx="16.6" cy="13.6" r="6.6"/></g><circle cx="16.6" cy="13.6" r="1.9" fill="#fff"/></svg><svg class="mark-studio" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#e5401f"/><rect x="7" y="6" width="5" height="20" fill="#1e1c19"/><circle cx="18" cy="13" r="7" fill="#f1b11b"/><path d="M18 6a7 7 0 0 1 0 14z" fill="#1d4fc4"/></svg>Plonix</a>
+    <span>Open-source, AI-first web security workbench. Apache-2.0.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/SergeyMalych/plonix">GitHub</a>
+      <a href="./">Docs</a>
+      <a href="https://github.com/SergeyMalych/plonix/releases">Releases</a>
+      <a href="https://github.com/SergeyMalych/plonix/issues">Issues</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</footer>
+<script>
+(() => {
+  const root = document.documentElement, btn = document.getElementById('theme');
+  const sys = matchMedia('(prefers-color-scheme: dark)');
+  const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>';
+  const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  const current = () => root.dataset.theme || (sys.matches ? 'dark' : 'light');
+  const paint = () => { const d = current() === 'dark'; btn.innerHTML = d ? SUN : MOON; btn.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode'); };
+  paint();
+  sys.addEventListener('change', paint);
+  btn.addEventListener('click', () => {
+    const next = current() === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next; paint();
+    try { localStorage.setItem('plonix-theme', next); } catch (e) {}
+  });
+
+  // On a phone the list of docs starts folded, so the page comes first.
+  const menu = document.querySelector('.side-menu');
+  if (menu && matchMedia('(max-width: 900px)').matches) menu.open = false;
+
+  // Studio is the default; Classic is the plainer look. Screenshots and the icon follow.
+  const sbtn = document.getElementById('style');
+  const shots = [...document.querySelectorAll('.doc img')].filter((i) => i.getAttribute('src').startsWith('../assets/studio-'));
+  shots.forEach((i) => { i.dataset.studio = i.getAttribute('src'); });
+  const setStyle = (on) => {
+    if (on) root.dataset.style = 'studio'; else delete root.dataset.style;
+    sbtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    sbtn.querySelector('span').textContent = on ? 'Try classic' : 'I like style';
+    sbtn.title = on ? 'Switch to the Classic look' : 'Back to the Studio look';
+    shots.forEach((i) => { const src = on ? i.dataset.studio : i.dataset.studio.replace('/assets/studio-', '/assets/'); if (i.getAttribute('src') !== src) i.src = src; });
+    document.getElementById('favicon').href = on ? '../assets/studio-mark.svg?v=2' : '../assets/plonix-mark.svg?v=2';
+  };
+  setStyle(root.dataset.style === 'studio');
+  sbtn.addEventListener('click', () => {
+    const on = root.dataset.style !== 'studio';
+    setStyle(on);
+    try { localStorage.setItem('plonix-style', on ? 'studio' : 'classic'); } catch (e) {}
+  });
+})();
+</script>
+<script src="/assets/count.js?v=1" defer></script>
+</body>
+</html>

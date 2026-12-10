@@ -645,7 +645,7 @@ impl Engine {
     }
 
     /// Refuses automated testing when the program in effect bans it.
-    fn check_automation(&self, what: &str) -> Result<(), SendError> {
+    pub(crate) fn check_automation(&self, what: &str) -> Result<(), SendError> {
         match self.program() {
             Some(g) => g.check_automation(what).map_err(SendError::NotAllowed),
             None => Ok(()),

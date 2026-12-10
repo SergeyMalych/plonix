@@ -257,7 +257,9 @@ you press Run, and the hand-off is offered only for hosts in scope.
   own and is bounded by a request budget.
 - Benign built-in content: relevance detectors (`baseline`) and
   non-destructive checks (`probes`: exposed `.git/config` and `.env`,
-  `server-status`, and a harmless reflected-parameter marker).
+  `server-status`, and a harmless reflected-parameter marker), and read-only
+  GraphQL checks (`graphql`, run only where a GraphQL endpoint was seen; see
+  [graphql.md](graphql.md#scan-checks)).
 - API: `GET /api/scan/catalog`, `GET /api/scan/suggest/{host}` (both
   read-only, so the advising agent layer may call them), and `POST /api/scan`
   (user-only; agents cannot start scans).

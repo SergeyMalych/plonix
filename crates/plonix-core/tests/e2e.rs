@@ -2068,3 +2068,55 @@ async fn match_and_replace_rules_change_traffic_in_flight() {
     }
     assert_eq!(r.engine.store.replace_rules().unwrap().len(), 5);
 }
+
+#[tokio::test]
+async fn graphql_access_grid_finds_the_demo_order_flaw() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let r = start(&home, None).await;
+    plonix_core::demo::seed(&r.engine.store, plonix_core::model::now_ms()).unwrap();
+    r.engine.set_responder(plonix_core::demo::responder());
+    r.engine.decide("api.brightcart.example", Decision::Accepted, false, "").unwrap();
+    let base = format!("http://{}", r.api_addr);
+    let auth = format!("Bearer {}", r.token);
+
+    tokio::task::spawn_blocking(move || {
+        let post = |path: &str, body: serde_json::Value| match ureq::post(&format!("{base}{path}")).set("Authorization", &auth).send_json(body) {
+            Ok(r) => r.into_json::<serde_json::Value>().unwrap(),
+            Err(ureq::Error::Status(c, r)) => panic!("{c}: {}", r.into_string().unwrap()),
+            Err(e) => panic!("{e}"),
+        };
+        let url = "https://api.brightcart.example/graphql";
+        // Without the schema: the operations seen, each person's own Order request.
+        let rep = post("/api/graphql/access", serde_json::json!({ "url": url }));
+        let rows = rep["rows"].as_array().unwrap();
+        let order: Vec<&serde_json::Value> = rows.iter().filter(|r| r["name"] == "Order").collect();
+        assert_eq!(order.len(), 2, "one row for Maya's request and one for Dana's: {rows:#?}");
+        let danas = order.iter().find(|r| r["owner"].as_str().unwrap_or("").starts_with("Dana")).expect("Dana's row");
+        assert!(danas["look"] == true, "{danas:#}");
+        assert!(danas["notes"][0].as_str().unwrap().contains("Maya got the same data as Dana's own request"), "{danas:#}");
+        // Signed out is refused, so that is not a note.
+        assert!(!danas["notes"].to_string().contains("Signed out"));
+        // The mutation is left out unless asked for.
+        assert!(rep["skipped"].to_string().contains("mutation UpdateProfile"), "{rep:#}");
+        assert!(rows.iter().all(|r| r["op_kind"] != "mutation"));
+
+        // Plonix's own replays are nobody's own request: a second check plans the same rows.
+        let again = post("/api/graphql/access", serde_json::json!({ "url": url }));
+        let owners: Vec<String> = again["rows"].as_array().unwrap().iter().filter(|r| r["name"] == "Order").map(|r| r["path"].as_str().unwrap().to_string()).collect();
+        assert_eq!(owners.len(), 2, "{owners:?}");
+        assert!(owners.iter().any(|p| p.contains("Dana's request, id 1043")) && owners.iter().any(|p| p.contains("Maya's request, id 1042")), "{owners:?}");
+
+        // With the server's schema: the queries nobody used, tried as the least privileged user.
+        assert_eq!(post("/api/graphql/schema/load", serde_json::json!({ "url": url }))["ok"], true);
+        let rep = post("/api/graphql/access", serde_json::json!({ "url": url }));
+        let unseen: Vec<&serde_json::Value> = rep["rows"].as_array().unwrap().iter().filter(|r| r["kind"] == "unseen").collect();
+        assert!(!rep["rows"].to_string().contains("IntrospectionQuery"), "the schema request is not one of the app's operations");
+        let admin = unseen.iter().find(|r| r["name"] == "adminOrders").expect("adminOrders tried");
+        assert_eq!(admin["cells"].as_array().unwrap().len(), 1);
+        assert_eq!(admin["cells"][0]["message"], "admin role required");
+        assert!(admin["look"] == false);
+    })
+    .await
+    .unwrap();
+}

@@ -232,11 +232,11 @@ You accept or reject each suggestion (`*.example.com` covers all subdomains). Ac
 - They run in a sandbox with no network, files, processes or clock, and a CPU, memory and time budget. One that crashes or runs away is stopped and switched off with a message; Plonix carries on.
 - Install from a file, a folder or the signed Market, after seeing what each one may do. Switch them on and off, run one over traffic you already captured, remove it. See [docs/extensions.md](docs/extensions.md) and the example in [examples/extensions/security-headers](examples/extensions/security-headers).
 - Beyond analyzers there are three more kinds: **scan** (runs a command-line tool you install, on your computer only, over captured traffic), **enumerate** (a tool you install finds subdomains, added to Scope as suggestions to review; scope never changes on its own) and **probe** (Plonix itself sends a bounded set of candidate inputs through the same scope-gated path as a replay; nothing to install).
-- In the Market today: **secret-sweep** (API keys, tokens and passwords for hundreds of services, using `trufflehog` you install yourself), **js-endpoints** (API paths and URLs referenced in captured JavaScript), **subdomain-discovery** (subdomains of an accepted domain from public sources, using `subfinder` you install), **parameter-probe** (undocumented query parameters on one in-scope endpoint), **graphql-explorer** and **security-headers**.
+- In the Market today: **secret-sweep** (API keys, tokens and passwords for hundreds of services, using `trufflehog` you install yourself), **js-endpoints** (API paths and URLs referenced in captured JavaScript), **subdomain-discovery** (subdomains of an accepted domain from public sources, using `subfinder` you install), **parameter-probe** (undocumented query parameters on one in-scope endpoint) and **security-headers**.
 
 ### The Market and starter profiles
 - **One signed catalog** (`store/index.json`) of skills, rule packs, filter packs, payload lists, bug bounty platforms, tools, bundles and extensions. Everything is verified against the signature before it installs. A signed **community Market** sits next to it, and you can add your own from a GitHub repository, a folder, a file or a link; badges say which is **Official**, **Community** or **Your own**.
-- **Tools** switch on a capability built into Plonix. Saved users, the Access check and Callbacks come switched on and can be removed; Programs ships off until you want it. A tool's screen appears as soon as it is installed and goes away when it is removed.
+- **Tools** switch on a capability built into Plonix. Saved users, the Access check, Callbacks and [GraphQL](docs/graphql.md) come switched on and can be removed; Programs ships off until you want it. A tool's screen appears as soon as it is installed and goes away when it is removed.
 - **How to use it:** every package page says what it does and where to use it, with its actions one click away (such as **Find subdomains**). An extension that asks for something needing your yes can be allowed later with **Allow** on its page or `plonix extensions allow <name>`.
 - **Starter profiles:** pick bug hunter, red teamer or security researcher on the Start screen, at the top of the Market, in Settings or per project. The Market then shows **Recommended for you**, each item with one line on why, and `plonix market install --starter` installs the set. Pick none and everything stays neutral. See [docs/market.md](docs/market.md).
 
@@ -611,7 +611,8 @@ site/             the plonix.io website; site/docs is generated from docs/ by sc
 - [x] Bench runs: lists of values through marked positions, with built-in and Market payload lists (`plonix bench run`)
 - [x] Editable Lens on the Bench, Copy as curl, look-alike grouping in Traffic, unvisited endpoints from API descriptions, and fresh-login offers on the Bench
 - [x] Ask Claude in the app, with live progress and formatted answers; Claude-drafted findings you review before saving
-- [x] Market extensions: secret-sweep, js-endpoints, subdomain-discovery, parameter-probe, graphql-explorer, security-headers
+- [x] Market extensions: secret-sweep, js-endpoints, subdomain-discovery, parameter-probe, security-headers
+- [x] GraphQL: operations from traffic, schema from the server, a file or the traffic, Bench editor with autocomplete
 - [x] Saved users and the Access check
 - [x] Callbacks: per-test hosts and the DNS, HTTP and mail callbacks they get
 - [x] Scan plan: analyze a host into reviewable test proposals (`plonix scan plan`)
