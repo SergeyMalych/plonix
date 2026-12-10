@@ -61,6 +61,33 @@ plonix access --op Order,Me --users maya,dana
 plonix access --graphql https://api.example.com/graphql --mutations
 ```
 
+## Scan checks
+
+When a GraphQL endpoint shows up in your traffic, [Scans](scanning.md) offers read-only GraphQL checks for its host. Each sends one request to `/graphql` that cannot change data, and raises a finding only when the answer shows it:
+
+| Check | What it shows |
+|---|---|
+| Schema is enumerable | The endpoint answers a schema query |
+| Suggests field names in errors | "Did you mean" hints name real fields, even with the schema query off |
+| Accepts batches of operations | One request can carry many operations, which can slip past rate limits counted per request |
+| Answers queries sent over GET | Check that mutations are refused the same way |
+| Accepts form-encoded requests | A plain HTML form from another site could send it, with the visitor's cookies |
+| Runs deeply nested queries | No depth limit at nine levels |
+| Errors carry debug details | Stack traces, exception details or tracing data in error answers |
+| Console page is open | An interactive GraphQL console is served |
+
+## With Claude
+
+Agents can read the operations, the schema and your last GraphQL access check through the `list_graphql_operations`, `get_graphql_schema` and `get_graphql_access_check` tools ([agents.md](agents.md#tools)). The **Review a GraphQL API** skill (`/mcp__plonix__review-graphql` in Claude Code) maps the API and lists the operations worth trying by hand as each of your users. It suggests; you send.
+
+From a terminal:
+
+```sh
+plonix graphql                         # the operations on each endpoint, with who sent them
+plonix graphql schema --load           # ask the server for its schema, then list the root fields
+plonix graphql schema --import api.graphql
+```
+
 ## Safe by default
 
 - Reading the traffic, building the schema and importing a file send nothing.

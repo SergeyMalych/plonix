@@ -93,7 +93,21 @@ fn sender(users: &[crate::users::SavedUser], found: &[crate::gather::FoundSessio
     }
 }
 
-async fn endpoints(State(s): State<AppState>) -> Response {
+/// The host of an endpoint URL.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+    if authority.starts_with('[') { authority.split(']').next().map(|h| h.trim_start_matches('[')).unwrap_or("") } else { authority.split(':').next().unwrap_or("") }
+}
+
+/// An agent kept to in-scope traffic sees nothing about an endpoint outside it.
+fn hidden_from(s: &AppState, caller: &MaybeCaller, url: &str) -> bool {
+    agent_in_scope_only(s, caller) && !s.engine.rules().in_scope(host_of(url))
+}
+
+async fn endpoints(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    let in_scope_only = agent_in_scope_only(&s, &caller);
     let st = s.clone();
     let work = move || -> anyhow::Result<Value> {
         let exchanges = st.engine.store.graphql_candidates(MAX_SCANNED)?;
@@ -101,6 +115,7 @@ async fn endpoints(State(s): State<AppState>) -> Response {
         let eps = graphql::operations(&exchanges, sender(&users, &found));
         let list: Vec<Value> = eps
             .into_iter()
+            .filter(|ep| !in_scope_only || st.engine.rules().in_scope(&ep.host))
             .map(|ep| {
                 let k = kept(&st, &ep.url);
                 let mut v = serde_json::to_value(&ep).unwrap_or_default();
@@ -128,7 +143,10 @@ struct UrlQuery {
 
 /// The schema for an endpoint: the one loaded or imported, else what the
 /// traffic shows. With how often traffic used each field.
-async fn schema(State(s): State<AppState>, Query(q): Query<UrlQuery>) -> Response {
+async fn schema(State(s): State<AppState>, caller: MaybeCaller, Query(q): Query<UrlQuery>) -> Response {
+    if hidden_from(&s, &caller, &q.url) {
+        return outside_agent_data();
+    }
     let st = s.clone();
     let work = move || -> anyhow::Result<Value> {
         let exchanges = st.engine.store.graphql_candidates(MAX_SCANNED)?;
@@ -581,16 +599,29 @@ async fn access(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderM
 
 /// The last access check on an endpoint, kept so the screen shows it again.
 async fn last_access(State(s): State<AppState>, caller: MaybeCaller, Query(q): Query<UrlQuery>) -> Response {
+    if hidden_from(&s, &caller, &q.url) {
+        return outside_agent_data();
+    }
     let (st, url) = (s.clone(), q.url.clone());
     let lowest = tokio::task::spawn_blocking(move || fewest_rights(&st, &url)).await.ok().and_then(Result::ok).flatten();
     match s.engine.store.view_state(&access_key(&q.url)) {
         Ok(Some(v)) if v.get("rows").is_some() => {
-            if agent_in_scope_only(&s, &caller) && v.get("rows").and_then(|r| r.get(0)).and_then(|r| r.get("host")).and_then(Value::as_str).is_some_and(|h| !s.engine.rules().in_scope(h)) {
+            if hidden_from(&s, &caller, &q.url) {
                 return outside_agent_data();
             }
             Json(json!({ "report": v, "fewest_rights": lowest })).into_response()
         }
         Ok(_) => Json(json!({ "report": null, "fewest_rights": lowest })).into_response(),
         Err(e) => internal(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn host_of_an_endpoint() {
+        assert_eq!(super::host_of("https://api.example.com/graphql"), "api.example.com");
+        assert_eq!(super::host_of("http://user@h.test:8080/gql?x=1"), "h.test");
+        assert_eq!(super::host_of("https://[::1]:4000/graphql"), "::1");
     }
 }

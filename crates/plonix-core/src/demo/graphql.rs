@@ -217,10 +217,14 @@ fn answer(r: &Request, headers: &Headers) -> Value {
     let mut data = Map::new();
     let mut errors = vec![];
     for sel in &op.selections {
-        if sel.name.is_empty() || sel.name == "__typename" {
+        if sel.name.is_empty() {
             continue;
         }
         let key = sel.alias.clone().unwrap_or_else(|| sel.name.clone());
+        if sel.name == "__typename" {
+            data.insert(key, json!(root));
+            continue;
+        }
         let Some(f) = schema().get(root).and_then(|t| t.fields.iter().find(|f| f.name == sel.name)) else {
             errors.push(json!({ "message": unknown_field(root, &sel.name) }));
             continue;

@@ -223,7 +223,9 @@ point) so the scan can only reach accepted hosts, evaluates responses, and
 records findings against the existing Findings store. It never fires on its
 own and is bounded by a request budget.</p></li><li><p>Benign built-in content: relevance detectors (<code>baseline</code>) and
 non-destructive checks (<code>probes</code>: exposed <code>.git/config</code> and <code>.env</code>,
-<code>server-status</code>, and a harmless reflected-parameter marker).</p></li><li><p>API: <code>GET /api/scan/catalog</code>, <code>GET /api/scan/suggest/{host}</code> (both
+<code>server-status</code>, and a harmless reflected-parameter marker), and read-only
+GraphQL checks (<code>graphql</code>, run only where a GraphQL endpoint was seen; see
+<a href="graphql.html#scan-checks">graphql.md</a>).</p></li><li><p>API: <code>GET /api/scan/catalog</code>, <code>GET /api/scan/suggest/{host}</code> (both
 read-only, so the advising agent layer may call them), and <code>POST /api/scan</code>
 (user-only; agents cannot start scans).</p></li><li><p>CLI: <code>plonix scan suggest|catalog|run</code>.</p></li><li><p>Crawl (no browser): <code>Engine::crawl</code> seeds from the host's captured traffic
 and a start path, fetches in-scope pages through <code>engine::send</code>, extracts
