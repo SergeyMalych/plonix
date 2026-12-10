@@ -94,6 +94,8 @@ pub struct Engine {
     /// Hosts handed out for out-of-band tests and the callbacks they got
     /// (see [`crate::callbacks`]). Idle until the user starts it.
     pub callbacks: crate::callbacks::Callbacks,
+    /// Recorded responses waiting to be shown in the capture browser (see [`crate::show`]).
+    pub shows: crate::show::Shows,
 }
 
 /// Where a project keeps the program it follows.
@@ -314,6 +316,7 @@ impl Engine {
             client_certs_on: AtomicBool::new(true),
             program: RwLock::new(guard),
             callbacks,
+            shows: Default::default(),
         });
         engine.reload_client_certs()?;
         Ok(engine)

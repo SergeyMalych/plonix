@@ -1252,6 +1252,7 @@ function rowMenu(e, ex) {
   ];
   const idT = idTargetOf(ex);
   const actions = [{ label: 'Send to Bench', key: MOD_KEY + 'B', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
+  if (ex.status != null) actions.push({ label: 'Show response in browser', run: () => showInBrowser(ex.id) });
   if (sessionGrant(ex)) actions.push({ label: 'Save login as a user', run: () => saveLoginAsUser(ex) });
   if (decide(ex.host) === 'accepted' && authHeadersOf(ex.req_headers || []).length) {
     actions.push({ label: 'Keep this session as a user…', run: () => keepSessionOf(ex) });
@@ -1637,7 +1638,7 @@ async function openInspector(id) {
     const keepSel = respCol.querySelector('.selslot');
     clear(
       respCol,
-      h('div', { class: 'lbl' }, 'Response', enc ? h('span', { class: 'decodetag', text: 'decoded · ' + enc }) : null, cutTag(ex.resp_truncated, ex.resp_size, ex.resp_body), respPrettyable(ex) ? prettySeg(redrawBoth) : null),
+      h('div', { class: 'lbl' }, 'Response', enc ? h('span', { class: 'decodetag', text: 'decoded · ' + enc }) : null, cutTag(ex.resp_truncated, ex.resp_size, ex.resp_body), respPrettyable(ex) ? prettySeg(redrawBoth) : null, showInBrowserBtn(ex)),
       keep || h('div', { class: 'spotslot' }),
       keepSel || h('div', { class: 'selslot' }),
       rawPre(responseText(ex, PRETTY.on)),

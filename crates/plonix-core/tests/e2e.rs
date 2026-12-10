@@ -2068,3 +2068,30 @@ async fn match_and_replace_rules_change_traffic_in_flight() {
     }
     assert_eq!(r.engine.store.replace_rules().unwrap().len(), 5);
 }
+
+#[tokio::test]
+async fn show_in_browser_answers_one_visit_from_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let up = serve_http().await;
+    let r = start(&home, None).await;
+
+    let url = format!("http://localhost:{}/gz", up.port());
+    let (status, _) = via_proxy(r.proxy_addr, &url, &[("accept-encoding", "gzip")]).await;
+    assert_eq!(status, 200);
+    wait_for_count(&r.engine, 1).await;
+    let rules = r.engine.rules();
+    let (hits, _) = r.engine.store.search(&Query::parse("path:/gz").unwrap(), &rules, 10, 0).unwrap();
+    let mut ex = r.engine.store.get_exchange(hits[0].id).unwrap().unwrap();
+    // Pretend the record says something the live server would not.
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut gz, b"<h1>from the record</h1>").unwrap();
+    ex.resp_body = gz.finish().unwrap();
+    assert_eq!(r.engine.shows.arm(&ex).as_deref(), Some(url.as_str()));
+
+    let (status, body) = via_proxy(r.proxy_addr, &url, &[]).await;
+    assert_eq!((status, body.as_str()), (200, "<h1>from the record</h1>"));
+    // Used once: the next visit asks the server again.
+    let (_, body) = via_proxy(r.proxy_addr, &url, &[]).await;
+    assert_ne!(body, "<h1>from the record</h1>");
+}
