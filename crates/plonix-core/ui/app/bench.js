@@ -1988,6 +1988,7 @@ async function drawRunSelection(tab) {
         ex.client_cert ? ' ' : null,
         clientCertTag(ex),
       ),
+      showInBrowserBtn(ex, toolOn('saved-users') ? tabUser(tab) : null),
     ),
     rawPre(responseText(ex, PRETTY.on)),
   );
@@ -2024,7 +2025,7 @@ function renderScopeHint() {
 }
 
 async function drawBenchResponse(tab, col) {
-  const label = (extra) => h('div', { class: 'lbl' }, 'Response', extra);
+  const label = (...extra) => h('div', { class: 'lbl' }, 'Response', ...extra);
   if (tab.error) {
     const blocked = tab.error.code === 'out_of_scope';
     return clear(
@@ -2057,6 +2058,7 @@ async function drawBenchResponse(tab, col) {
         ex.client_cert ? ' ' : null,
         clientCertTag(ex),
       ),
+      showInBrowserBtn(ex, toolOn('saved-users') ? tabUser(tab) : null),
     ),
     h('div', { class: 'authslot' }),
     h('div', { class: 'spotslot' }),

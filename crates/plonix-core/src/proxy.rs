@@ -111,6 +111,11 @@ async fn handle(req: Request<Incoming>, ctx: Ctx) -> Result<ProxyResponse, Infal
     if host == MAGIC_HOST || (is_self(&host, port, ctx.local) && ctx.tunnel.is_none()) {
         return Ok(local_page(req.uri().path(), &ctx));
     }
+    // "Show in browser": this one navigation gets the recorded response.
+    let pq = req.uri().path_and_query().map(|pq| pq.as_str()).unwrap_or("/");
+    if let Some(shown) = ctx.engine.shows.take(req.method().as_str(), &scheme, &host, port, pq) {
+        return Ok(show_page(shown));
+    }
 
     let started = Instant::now();
     let ts = now_ms();
@@ -936,6 +941,17 @@ fn local_page(path: &str, ctx: &Ctx) -> ProxyResponse {
 /// Text for an HTML page: the project name is the user's own text.
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+/// A recorded response, answered from the record (see [`crate::show`]).
+fn show_page(shown: crate::show::Shown) -> ProxyResponse {
+    let mut builder = Response::builder().status(shown.status);
+    for (k, v) in &shown.headers {
+        builder = builder.header(k.as_str(), v.as_str());
+    }
+    builder
+        .body(full_body(Bytes::from(shown.body)))
+        .unwrap_or_else(|e| error_page(StatusCode::BAD_GATEWAY, &format!("Plonix could not show this response: {e}")))
 }
 
 fn error_page(status: StatusCode, msg: &str) -> ProxyResponse {
