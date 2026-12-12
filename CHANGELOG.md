@@ -2,6 +2,13 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [0.5.7] - 2026-12-12
+
+### Added
+- **Show in browser.** Any response in the Lens, on the Bench (payload-run results too) or in the Traffic right-click menu can open as a real page in the capture browser, at its own address. The proxy answers that one visit from the record, so the page keeps its origin and its styles, images, scripts, cookies and links work; reloading or clicking goes to the live site. POST responses show the same way, and Bench tabs sent as a saved user open in that user's window. Untrusted HTML only ever renders in the separate capture browser, never in the Plonix window, and agents cannot call it.
+- **GET ⇄ POST on the Bench.** The new ⇄ button beside the method moves the query string into a form or JSON body, or a form, JSON or multipart body back into the URL (▾ picks form or JSON). Press it again, or ⇧⌘M (Ctrl+Shift+M), to get the request back exactly as it was. Content-Length, Run's • marks, Tidy, the request line and Attempts follow along.
+- **Two new walkthrough stops**, Show in browser and GET ⇄ POST, each with Test now on the demo project.
+
 ## [0.5.6] - 2026-12-08
 
 ### Added
