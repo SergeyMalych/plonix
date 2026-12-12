@@ -25,6 +25,7 @@ On Windows, use Ctrl where the Mac uses ⌘.
 | ⌘B | Send the selected request to the Bench. On the Bench: copy the open request into a new tab |
 | ⌘[ / ⌘] | On the Bench: previous or next attempt in the open tab |
 | ⇧⌘[ / ⇧⌘] | On the Bench: previous or next experiment tab |
+| ⇧⌘M | On the Bench: move the parameters between the URL and the body (GET ⇄ POST) |
 | `b` | Open the selected request on the Bench (or double-click it) |
 | `i` | Intercept on or off |
 | `f` / `d` | Forward or drop the held item (⌘↵ forwards too) |

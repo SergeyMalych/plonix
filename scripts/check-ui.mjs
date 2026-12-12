@@ -67,6 +67,64 @@ const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
   assert.equal(rows[1].fold, 'browser');
 }
 
+// Bench ⇄ moves parameters between the URL and the body, and straight back exactly.
+{
+  const W = load('app/bench.js', 'app/swap.js')(['swapParams', 'bodyKind', 'MARK']);
+  const swap = (tab, to) => {
+    const r = W.swapParams(tab, to);
+    if (r.error) return r;
+    return { ...tab, ...r.req, swap: r.swap, note: r.note };
+  };
+  const get = { method: 'GET', url: 'https://shop.example/search?q=trail%20shoes&limit=20#top', raw: 'Host: shop.example\nContent-Length: 0\n\n' };
+
+  // GET to a form body: the fields move byte for byte, Content-Type follows, Content-Length is kept true.
+  const form = swap(get, 'form');
+  assert.equal(form.method, 'POST');
+  assert.equal(form.url, 'https://shop.example/search#top');
+  assert.equal(form.raw, 'Host: shop.example\nContent-Length: 24\nContent-Type: application/x-www-form-urlencoded\n\nq=trail%20shoes&limit=20');
+  assert.match(form.note, /2 parameters/);
+  // Straight back restores it exactly.
+  const back = swap(form, 'get');
+  same([back.method, back.url, back.raw], [get.method, get.url, get.raw]);
+  assert.equal(back.swap, null);
+
+  // GET to JSON: decoded values, repeated names as a list.
+  const json = swap({ method: 'get', url: 'https://a.example/x?a=1&b=x+y&b=z', raw: 'Accept: */*\n\n' }, 'json');
+  assert.equal(json.raw, 'Accept: */*\nContent-Type: application/json\n\n{"a":"1","b":["x y","z"]}');
+
+  // A JSON body that was edited goes to the URL flattened: nested keys a[b], lists repeated.
+  const edited = { method: 'POST', url: 'https://a.example/x', raw: 'Content-Type: application/json; charset=utf-8\n\n{"id":1042,"tags":["a","b c"],"who":{"name":"Maya"},"on":true,"n":null}' };
+  const toUrl = swap(edited, 'get');
+  assert.equal(toUrl.method, 'GET');
+  assert.equal(toUrl.url, 'https://a.example/x?id=1042&tags=a&tags=b%20c&who%5Bname%5D=Maya&on=true&n=');
+  assert.equal(toUrl.raw, '\n');
+  // ...and back again restores the original JSON, numbers and all.
+  assert.equal(swap(toUrl, 'json').raw, edited.raw);
+
+  // POST keeps its body method; an existing query joins the body.
+  const put = swap({ method: 'PUT', url: 'https://a.example/x?b=2', raw: 'Content-Type: application/x-www-form-urlencoded\n\na=1' }, 'form');
+  same([put.method, put.url, put.raw], ['PUT', 'https://a.example/x', 'Content-Type: application/x-www-form-urlencoded\n\na=1&b=2']);
+  // Form body to JSON in place.
+  assert.equal(swap({ method: 'POST', url: 'https://a.example/x', raw: 'Content-Type: application/x-www-form-urlencoded\n\na=1&b=%C3%A9' }, 'json').raw, 'Content-Type: application/json\n\n{"a":"1","b":"é"}');
+
+  // Multipart text fields move; files are left out and said so.
+  const mp = swap({ method: 'POST', url: 'https://a.example/up', raw: 'Content-Type: multipart/form-data; boundary=XX\n\n--XX\nContent-Disposition: form-data; name="title"\n\nHello\n--XX\nContent-Disposition: form-data; name="f"; filename="a.png"\n\nPNG\n--XX--\n' }, 'get');
+  assert.equal(mp.url, 'https://a.example/up?title=Hello');
+  assert.match(mp.note, /1 file/);
+
+  // Run's position marks survive the move both ways.
+  const run = swap({ method: 'GET', url: `https://a.example/o?id=${W.MARK}7${W.MARK}`, raw: '' }, 'json');
+  assert.equal(run.raw, `Content-Type: application/json\n\n{"id":"${W.MARK}7${W.MARK}"}`);
+  run.swap = null;
+  assert.equal(swap(run, 'get').url, `https://a.example/o?id=${W.MARK}7${W.MARK}`);
+
+  // Bodies that are not parameters stay put.
+  assert.match(W.swapParams({ method: 'POST', url: 'https://a.example/', raw: 'Content-Type: application/xml\n\n<a/>' }, 'get').error, /not form fields or JSON/);
+  assert.equal(W.bodyKind('', 'a=1&b=2'), 'form');
+  assert.equal(W.bodyKind('', '{"a":1}'), 'json');
+  assert.equal(W.bodyKind('application/json', '{"a":'), 'badjson');
+}
+
 console.log('UI checks passed');
 // The scripts may leave timers running in their context.
 process.exit(0);
