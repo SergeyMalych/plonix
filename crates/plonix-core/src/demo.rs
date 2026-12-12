@@ -26,6 +26,8 @@ use crate::store::Store;
 use crate::users::SavedUser;
 use crate::upstream::{InboundResponse, OutboundRequest};
 
+mod graphql;
+
 pub const NAME: &str = "Demo: Brightcart shop";
 const FOLDER: &str = "plonix-demo";
 
@@ -201,6 +203,9 @@ fn respond(req: &OutboundRequest) -> Option<InboundResponse> {
         if let Some(page) = www(req, path, query) {
             return Some(page);
         }
+    }
+    if let Some((status, body)) = graphql::respond(&req.method, &req.host, path, query, &req.headers, &req.body) {
+        return Some(inbound(req, status, "application/json", body));
     }
     let (status, mime, body) = route(&req.method, &req.host, path, query, &req.headers);
     Some(inbound(req, status, mime, body))
@@ -868,13 +873,34 @@ export async function api(path, opts = {{}}) {{
         authed("GET", "https://api.brightcart.example/v1/admin/orders?limit=10"),
         resp(403, "application/json").api().json(json!({ "error": "forbidden", "message": "admin role required" })),
     )?;
+    // The shop's GraphQL API, answered as the live demo API answers it.
+    let gql_headers: Headers = vec![("Authorization".into(), bearer.clone()), ("Cookie".into(), cookies.clone())];
+    for body in [
+        json!({ "query": "query Me { me { id name email role } }", "operationName": "Me" }),
+        json!({ "query": "query Wishlist { me { wishlist { id name price } } }", "operationName": "Wishlist" }),
+        json!({ "query": "query { me { wishlist { id name prce } } }" }),
+        json!({
+            "query": "query Order($id: ID!) {\n  order(id: $id) {\n    id\n    status\n    total\n    customer { name email }\n    items { product { name } qty price }\n  }\n}",
+            "operationName": "Order",
+            "variables": { "id": "1042" }
+        }),
+        json!({ "query": "query Products($search: String) { products(search: $search) { id name price } }", "operationName": "Products", "variables": { "search": "shell" } }),
+        json!({ "query": "mutation UpdateProfile($name: String) { updateProfile(name: $name) { id name } }", "operationName": "UpdateProfile", "variables": { "name": "Maya L." } }),
+    ] {
+        let answer = graphql::answer_body(&body, &gql_headers);
+        s.add(authed("POST", "https://api.brightcart.example/graphql").json(body), resp(200, "application/json").api().json(answer))?;
+    }
+    // Dana, the second shopper, opened her own order from another browser.
+    let dana_cookie = format!("bc_session={SESSION_B}; cart_state={cart_state}");
+    let body = json!({
+        "query": "query Order($id: ID!) {\n  order(id: $id) {\n    id\n    status\n    total\n    customer { name email }\n    items { product { name } qty price }\n  }\n}",
+        "operationName": "Order",
+        "variables": { "id": "1043" }
+    });
+    let answer = graphql::answer_body(&body, &vec![("Cookie".into(), dana_cookie.clone())]);
     s.add(
-        authed("POST", "https://api.brightcart.example/graphql").json(json!({ "query": "query Wishlist { me { wishlist { id name price } } }", "operationName": "Wishlist" })),
-        resp(200, "application/json").api().json(json!({ "data": { "me": { "wishlist": [ { "id": 1003, "name": "Insulated bottle", "price": 2400 } ] } } })),
-    )?;
-    s.add(
-        authed("POST", "https://api.brightcart.example/graphql").json(json!({ "query": "query { me { wishlist { id name prce } } }" })),
-        resp(200, "application/json").api().json(json!({ "errors": [ { "message": "Cannot query field \"prce\" on type \"Product\". Did you mean \"price\"?", "locations": [ { "line": 1, "column": 31 } ] } ] })),
+        req("POST", "https://api.brightcart.example/graphql").h("Accept", "application/json").h("Origin", page("")).h("Cookie", dana_cookie).json(body),
+        resp(200, "application/json").api().json(answer),
     )?;
 
     // Cart and checkout.
@@ -1233,7 +1259,7 @@ mod tests {
         let now = crate::users::now_secs();
         assert!(users[1].cookies.iter().any(|c| !c.live(now)));
         assert!(users[1].request_headers("api.brightcart.example", "/v1/me", now)[0].1.contains(SESSION_B));
-        // Users finds Maya's API and seller tokens, and Sam's session.
+        // Users finds Maya's API and seller tokens, Dana's session and Sam's.
         let found = crate::gather::sessions(&store.exchanges_after(0, 500).unwrap(), &rules, &users, now);
         let maya = found.iter().find(|f| f.user.as_deref() == Some("maya")).unwrap_or_else(|| panic!("Maya's session is found: {found:#?}"));
         let new: Vec<(&str, &str)> = maya.credentials.iter().filter(|c| c.new).map(|c| (c.host.as_str(), c.path.as_str())).collect();
@@ -1242,12 +1268,14 @@ mod tests {
         assert!(maya.elsewhere.contains(&"uploads.brightcart-files.example".to_string()));
         let sam = found.iter().find(|f| f.user.is_none()).expect("Sam's session is found");
         assert_eq!(crate::gather::user_name(sam, &users), "Sam Ortiz (support)");
-        assert_eq!(found.len(), 2, "{found:#?}");
-        // Each user's standing: Maya works as a customer, Dana's session has
-        // a day left, and Ari's admin token has expired.
+        // Dana's own GraphQL order lookup carries her session too.
+        assert!(found.iter().any(|f| f.user.as_deref() == Some("dana")), "{found:#?}");
+        assert_eq!(found.len(), 3, "{found:#?}");
+        // Each user's standing: Maya and Dana work as customers (Dana's own
+        // order lookup went through), and Ari's admin token has expired.
         let standing = crate::userstate::standings(&store.exchanges_after(0, 500).unwrap(), &rules, &users, now);
         use crate::userstate::State;
-        assert_eq!(standing.iter().map(|s| s.state).collect::<Vec<_>>(), [State::Working, State::Valid, State::Expired], "{standing:#?}");
+        assert_eq!(standing.iter().map(|s| s.state).collect::<Vec<_>>(), [State::Working, State::Working, State::Expired], "{standing:#?}");
         assert!(standing[0].grants.iter().any(|g| g.value == "customer"));
         assert!(standing[2].grants.iter().any(|g| g.value == "admin") && standing[2].grants.iter().any(|g| g.value == "orders:refund"));
         assert_eq!(standing[2].probe.as_ref().map(|p| p.path.as_str()), Some("/v1/me"), "Ari can be checked against who-am-I");

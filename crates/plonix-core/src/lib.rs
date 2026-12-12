@@ -30,6 +30,8 @@ pub mod detect;
 pub mod dialogs;
 pub mod engine;
 pub mod gather;
+pub mod graphql;
+pub mod graphql_access;
 pub mod exclude;
 pub mod insight;
 pub mod interactsh;

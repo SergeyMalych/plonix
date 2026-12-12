@@ -495,19 +495,27 @@ function tidyPop(chip, tab, editor, main, open, wrap) {
   };
 }
 
-/** Tidy | Raw for the request editor. Picking Tidy again folds back what was opened. */
+/** Tidy | Raw for the request editor, with GraphQL in front for a GraphQL
+ * request. Picking Tidy again folds back what was opened. */
 function tidySeg(tab, main) {
+  const gqlable = toolOn('graphql') && !!gqlBody(tab);
+  const gql = gqlable && store(GQL_BENCH_KEY) !== 'off';
   const on = tidyOn();
   const pick = (v) => {
-    store(TIDY_KEY, v);
-    if (v === 'tidy') tab.tidyOpen = [];
+    if (v === 'graphql') store(GQL_BENCH_KEY, null);
+    else {
+      if (gqlable) store(GQL_BENCH_KEY, 'off');
+      store(TIDY_KEY, v);
+      if (v === 'tidy') tab.tidyOpen = [];
+    }
     saveBench();
     renderBench(main);
   };
   return h(
     'span',
     { class: 'seg tidyseg', title: 'Tidy reads the request for you: tokens show whose they are and the noise folds away. Raw is every byte. Both send the same request.' },
-    h('button', { id: 'tidybtn', class: on ? 'on' : '', text: 'Tidy', onclick: () => pick('tidy') }),
-    h('button', { id: 'rawbtn', class: on ? '' : 'on', text: 'Raw', onclick: () => pick('raw') }),
+    gqlable ? h('button', { id: 'gqlbtn', class: gql ? 'on' : '', text: 'GraphQL', title: 'The query and its variables side by side, with autocomplete from the schema', onclick: () => pick('graphql') }) : null,
+    h('button', { id: 'tidybtn', class: on && !gql ? 'on' : '', text: 'Tidy', onclick: () => pick('tidy') }),
+    h('button', { id: 'rawbtn', class: on || gql ? '' : 'on', text: 'Raw', onclick: () => pick('raw') }),
   );
 }

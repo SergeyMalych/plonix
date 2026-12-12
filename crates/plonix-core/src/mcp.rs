@@ -38,6 +38,8 @@ When the user asks about a request they are editing on the Bench (the question g
 request with `propose_bench_edit`: it only shows the user a diff they can apply or discard, and they send it themselves. \
 To suggest a new request to try (say, a captured request with another id), use `propose_request`; it waits above the Bench and the user sends it. \
 `list_users` names the users the person saved to test as (never their credentials) and `get_access_check` reads their last Access check. \
+For GraphQL, `list_graphql_operations` lists the operations seen and who sent them, `get_graphql_schema` reads the schema behind an endpoint \
+and `get_graphql_access_check` reads the person's last GraphQL access check. \
 The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off.
 
 The user can install skills: playbooks for a job in Plonix (get to know a host, explain a request, \
@@ -316,6 +318,65 @@ the notes Plonix made, such as a customer getting the same answer as an admin. R
             let v = c.get("/api/access-check/last")?;
             if v["report"].is_null() {
                 return Ok("No Access check has been run yet. The person runs one from the Users screen (Access tab).".into());
+            }
+            Ok(pretty(&v["report"]))
+        },
+    },
+    Tool {
+        name: "list_graphql_operations",
+        route: "/api/graphql",
+        title: "GraphQL operations",
+        description: "Every GraphQL endpoint in the traffic and the operations seen on each: kind (query or mutation), name, root fields, \
+how often, who sent it (saved users or sessions found in traffic), the newest request id, and its query text and variables.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/graphql")?;
+            if v["endpoints"].as_array().is_none_or(Vec::is_empty) {
+                return Ok("No GraphQL requests in the traffic yet.".into());
+            }
+            Ok(pretty(&v["endpoints"]))
+        },
+    },
+    Tool {
+        name: "get_graphql_schema",
+        route: "/api/graphql/schema",
+        title: "GraphQL schema",
+        description: "The schema behind a GraphQL endpoint: loaded from the server or a file by the person, otherwise pieced together from \
+traffic and error hints (`source` says which). Types with their fields, argument types, and `usage`: how often traffic used each Type.field. \
+Root fields with no usage were never seen called.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "url": { "type": "string", "description": "The endpoint URL, as list_graphql_operations gives it" } },
+                "required": ["url"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let url = a["url"].as_str().map(str::trim).filter(|u| !u.is_empty()).ok_or_else(|| anyhow!("`url` is required"))?;
+            Ok(pretty(&c.get(&format!("/api/graphql/schema?url={}", encode(url)))?))
+        },
+    },
+    Tool {
+        name: "get_graphql_access_check",
+        route: "/api/graphql/access",
+        title: "Last GraphQL access check",
+        description: "The last GraphQL access check the person ran on an endpoint: each operation sent as every saved user and signed out, \
+whether each answer carried data or an error, and Plonix's notes, such as one user getting the same data as another user's own request. \
+Rows with `look: true` are worth a look; `public` rows answered everyone the same.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "url": { "type": "string", "description": "The endpoint URL, as list_graphql_operations gives it" } },
+                "required": ["url"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let url = a["url"].as_str().map(str::trim).filter(|u| !u.is_empty()).ok_or_else(|| anyhow!("`url` is required"))?;
+            let v = c.get(&format!("/api/graphql/access?url={}", encode(url)))?;
+            if v["report"].is_null() {
+                return Ok("No GraphQL access check has been run on that endpoint. The person runs one from the GraphQL screen (Access tab).".into());
             }
             Ok(pretty(&v["report"]))
         },

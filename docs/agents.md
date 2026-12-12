@@ -23,7 +23,7 @@ Plonix · connect Claude Code
   ✓ Claude Code  added MCP server "plonix" for all your projects: /Users/you/.cargo/bin/plonix mcp
 
 What the agent can do (read-only; a Bench edit is only suggested, for you to apply):
-  status · search_traffic · get_request · get_insights · get_messages · list_hosts · list_endpoints · detected_tech · get_scope · list_findings · list_users · get_access_check · list_skills · get_skill · findings_report · propose_bench_edit · propose_request
+  status · search_traffic · get_request · get_insights · get_messages · list_hosts · list_endpoints · detected_tech · get_scope · list_findings · list_users · get_access_check · list_graphql_operations · get_graphql_schema · get_graphql_access_check · list_skills · get_skill · findings_report · propose_bench_edit · propose_request
 Not allowed:
   ✗ Send or replay requests
   ✗ Accept, reject or remove scope rules
@@ -82,6 +82,9 @@ Set `PLONIX_HOME` in the server's environment if your data is not in `~/.plonix`
 | `findings_report` | The findings as a Markdown report with their evidence requests and responses (bodies clipped); false positives left out unless asked for. Evidence on hosts outside scope is left out when agents see in-scope traffic only |
 | `list_users` | The users you saved to test as: name, note, and which headers and cookies each carries, by name only. Credential values are never shared |
 | `get_access_check` | The last Access check you ran: each request replayed as every saved user and signed out, with status, size and Plonix's notes. Rows on hosts outside scope are left out when agents see in-scope traffic only |
+| `list_graphql_operations` | Each GraphQL endpoint in the traffic and its operations: kind, name, how often, who sent it, the newest request id, its query and variables |
+| `get_graphql_schema` | The schema behind a GraphQL endpoint (loaded, imported, or pieced together from traffic) and how often traffic used each field |
+| `get_graphql_access_check` | The last GraphQL access check on an endpoint: each operation as every saved user and signed out, whether each answer carried data, and Plonix's notes. Endpoints outside scope are left out when agents see in-scope traffic only |
 | `propose_bench_edit` | Leaves a suggested edit to a Bench draft for you to review: the draft id, a summary and the complete edited request. Sends nothing and changes nothing |
 | `propose_request` | Leaves a new request for you to try, such as a captured request with another id: a summary, and a captured request id to start from or the full request. It waits above the Bench with **Open on the Bench** and **Discard**. Sends nothing |
 
@@ -163,4 +166,4 @@ Changing scope, recording findings and controlling the engine stay with you in e
 
 ## Skills
 
-Skills are playbooks for one job in Plonix (get to know a host, explain a request, draft a finding). `plonix mcp` offers them as MCP prompts, so Claude Code lists them as `/mcp__plonix__<name>` commands, and as the `list_skills` and `get_skill` tools. A skill can only use what these settings allow: when a capability it reads is switched off, agents are not offered it. More skills come from the Market. See [market.md](market.md#skills).
+Skills are playbooks for one job in Plonix (get to know a host, explain a request, review a GraphQL API, draft a finding). `plonix mcp` offers them as MCP prompts, so Claude Code lists them as `/mcp__plonix__<name>` commands, and as the `list_skills` and `get_skill` tools. A skill can only use what these settings allow: when a capability it reads is switched off, agents are not offered it. More skills come from the Market. See [market.md](market.md#skills).

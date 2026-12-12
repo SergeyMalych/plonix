@@ -133,7 +133,7 @@ async fn set_saved_users(State(s): State<AppState>, caller: MaybeCaller, Json(bo
 
 /// The sessions captured traffic carries, with the saved user each belongs
 /// to. User-only: they are credentials.
-fn found_sessions(s: &AppState) -> anyhow::Result<(Vec<crate::gather::FoundSession>, Vec<crate::users::SavedUser>)> {
+pub(super) fn found_sessions(s: &AppState) -> anyhow::Result<(Vec<crate::gather::FoundSession>, Vec<crate::users::SavedUser>)> {
     // Reading the capture is the slow part, and the Lens asks on every request
     // it opens: the answer is kept until traffic, users or scope change, or
     // for half a minute (tokens expire with time).

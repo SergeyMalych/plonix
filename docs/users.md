@@ -66,6 +66,7 @@ plonix replay 42 --as "Bob"                    # replay a request as a saved use
 plonix access 42 57                            # Access check on these requests, every user and signed out
 plonix access --host shop.example.com --prefix /api --users alice,bob
 plonix access --host shop.example.com --include-unsafe   # also replay requests that change data
+plonix access --op Order                       # a GraphQL operation as everyone (see graphql.md)
 ```
 
 `plonix access` prints one row per request and one column per user, with Plonix's notes underneath; rows worth a look are marked `!`. Add `--json` for the full report. AI agents can read the saved users (names only) and your last Access check through the `list_users` and `get_access_check` tools ([agents.md](agents.md#tools)).

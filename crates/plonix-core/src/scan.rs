@@ -58,6 +58,7 @@ const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPT
 pub const BUILTIN: &[(&str, &str)] = &[
     ("baseline", include_str!("../../../store/scanpacks/baseline.json")),
     ("probes", include_str!("../../../store/scanpacks/probes.json")),
+    ("graphql", include_str!("../../../store/scanpacks/graphql.json")),
 ];
 
 /// How serious a finding from a tactic is.
@@ -205,6 +206,10 @@ pub struct CheckDef {
     /// Sent as `application/json` with the method the check declares.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// The body's type when it is not JSON, e.g. a form post. Built-in
+    /// packs only: older apps refuse a pack that names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
     pub expect: ExpectDef,
 }
 
@@ -1073,7 +1078,7 @@ impl Tactic {
             // A fixed-path probe may carry a body (e.g. a GraphQL introspection
             // query); when it does, it is sent as JSON.
             let (headers, body) = match &self.def.check.body {
-                Some(b) => (vec![("content-type".to_string(), "application/json".to_string())], Some(b.clone())),
+                Some(b) => (vec![("content-type".to_string(), self.def.check.content_type.clone().unwrap_or_else(|| "application/json".to_string()))], Some(b.clone())),
                 None => (vec![], None),
             };
             return vec![PlannedRequest { method, url: format!("{base}{path}"), headers, payload: None, body }];
@@ -1238,7 +1243,7 @@ mod tests {
                 severity: Severity::Medium,
                 intrusiveness: intr,
                 variant: String::new(),
-                check: CheckDef { method: "GET".into(), path: None, inject: InjectDef::default(), payloads: vec![], body: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
+                check: CheckDef { method: "GET".into(), path: None, inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
                 remediation: String::new(),
                 owasp: vec![],
                 wstg: vec![],
@@ -1353,7 +1358,7 @@ mod tests {
                 path: None,
                 inject: InjectDef { location: InjectLocation::Query, name: None },
                 payloads: vec![],
-                body: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
+                body: None, content_type: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
             },
             remediation: String::new(),
             owasp: vec![],
@@ -1376,7 +1381,7 @@ mod tests {
             severity: Severity::Low,
             intrusiveness: Intrusiveness::Safe,
             variant: String::new(),
-            check: CheckDef { method: "GET".into(), path: None, inject: InjectDef::default(), payloads: vec![], body: None, expect: ExpectDef::default() },
+            check: CheckDef { method: "GET".into(), path: None, inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef::default() },
             remediation: String::new(),
             owasp: vec![],
             wstg: vec![],
@@ -1438,7 +1443,7 @@ mod tests {
     #[test]
     fn fixed_path_plans_one_request_per_host() {
         let t = tactic_with_check(
-            CheckDef { method: "GET".into(), path: Some("/.well-known/security.txt".into()), inject: InjectDef::default(), payloads: vec![], body: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
+            CheckDef { method: "GET".into(), path: Some("/.well-known/security.txt".into()), inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
             Intrusiveness::Safe,
         );
         let reqs = t.plan("https", "example.com", None);
@@ -1455,7 +1460,7 @@ mod tests {
                 path: None,
                 inject: InjectDef { location: InjectLocation::Query, name: Some("q".into()) },
                 payloads: vec!["a b".into(), "x&y".into()],
-                body: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
+                body: None, content_type: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
             },
             Intrusiveness::Active,
         );
@@ -1469,7 +1474,7 @@ mod tests {
     #[test]
     fn injecting_tactic_plans_nothing_without_a_target() {
         let t = tactic_with_check(
-            CheckDef { method: "GET".into(), path: None, inject: InjectDef { location: InjectLocation::PathSuffix, name: None }, payloads: vec!["~".into()], body: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
+            CheckDef { method: "GET".into(), path: None, inject: InjectDef { location: InjectLocation::PathSuffix, name: None }, payloads: vec!["~".into()], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
             Intrusiveness::Active,
         );
         assert!(t.plan("https", "h", None).is_empty());
@@ -1490,7 +1495,7 @@ mod tests {
                 path: Some("/x".into()),
                 inject: InjectDef { location: InjectLocation::Query, name: Some("q".into()) },
                 payloads: vec!["p".into()],
-                body: None, expect: ExpectDef { status: vec![200], ..Default::default() },
+                body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() },
             },
             remediation: String::new(),
             owasp: vec![],
@@ -1507,7 +1512,7 @@ mod tests {
                 path: None,
                 inject: InjectDef { location: InjectLocation::Query, name: Some("q".into()) },
                 payloads: vec!["<xyz>".into()],
-                body: None, expect: ExpectDef { status: vec![200], body: Some("error".into()), reflects_payload: true },
+                body: None, content_type: None, expect: ExpectDef { status: vec![200], body: Some("error".into()), reflects_payload: true },
             },
             Intrusiveness::Active,
         );
@@ -1526,7 +1531,7 @@ mod tests {
     #[test]
     fn evaluate_status_only_fires_on_match() {
         let t = tactic_with_check(
-            CheckDef { method: "GET".into(), path: Some("/.well-known/security.txt".into()), inject: InjectDef::default(), payloads: vec![], body: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
+            CheckDef { method: "GET".into(), path: Some("/.well-known/security.txt".into()), inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
             Intrusiveness::Safe,
         );
         let req = PlannedRequest { method: "GET".into(), url: "https://h/.well-known/security.txt".into(), headers: vec![], payload: None, body: None };
@@ -1564,7 +1569,7 @@ mod tests {
     }
 
     fn fixed_path_check(path: &str) -> CheckDef {
-        CheckDef { method: "GET".into(), path: Some(path.into()), inject: InjectDef::default(), payloads: vec![], body: None, expect: ExpectDef { status: vec![200], ..Default::default() } }
+        CheckDef { method: "GET".into(), path: Some(path.into()), inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } }
     }
 
     fn query_check(name: Option<&str>) -> CheckDef {
@@ -1573,7 +1578,7 @@ mod tests {
             path: None,
             inject: InjectDef { location: InjectLocation::Query, name: name.map(|s| s.to_string()) },
             payloads: vec!["m".into()],
-            body: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
+            body: None, content_type: None, expect: ExpectDef { reflects_payload: true, ..Default::default() },
         }
     }
 
@@ -1709,6 +1714,36 @@ mod tests {
         };
         let plan = cat.plan("h", &tech(&["nginx"]), &[], &[]);
         assert_eq!(plan.groups[0].category, "other");
+    }
+
+    #[test]
+    fn graphql_checks_read_only_and_fire_on_their_sign() {
+        let cat = builtin_catalog();
+        let ids = ["graphql-field-suggestions", "graphql-batching", "graphql-get-queries", "graphql-form-post", "graphql-depth-limit", "graphql-debug-errors", "graphql-console"];
+        for id in ids {
+            let t = cat.tactics.iter().find(|t| t.def.id == id).unwrap_or_else(|| panic!("missing tactic {id}"));
+            assert_eq!(t.def.intrusiveness, Intrusiveness::Safe, "{id}");
+            assert_eq!(t.def.requires, vec!["graphql-endpoint".to_string()], "{id}");
+            // Detection only: nothing that could change data is ever sent.
+            assert!(!t.def.check.body.as_deref().unwrap_or("").to_ascii_lowercase().contains("mutation"), "{id}");
+        }
+        let fire = |id: &str, status: u16, body: &str| -> bool {
+            let t = cat.tactics.iter().find(|t| t.def.id == id).unwrap();
+            let req = t.plan("https", "h", None).remove(0);
+            t.evaluate(&req, Some(status), &[], body.as_bytes()).is_some()
+        };
+        let form = cat.tactics.iter().find(|t| t.def.id == "graphql-form-post").unwrap().plan("https", "h", None).remove(0);
+        assert_eq!(form.headers, vec![("content-type".to_string(), "application/x-www-form-urlencoded".to_string())]);
+        assert!(fire("graphql-field-suggestions", 400, r#"{"errors":[{"message":"Cannot query field \"ordr\" on type \"Query\". Did you mean \"order\"?"}]}"#));
+        assert!(!fire("graphql-field-suggestions", 400, r#"{"errors":[{"message":"Cannot query field \"ordr\" on type \"Query\"."}]}"#));
+        assert!(fire("graphql-batching", 200, r#"[{"data":{"__typename":"Query"}},{"data":{"__typename":"Query"}}]"#));
+        assert!(!fire("graphql-batching", 200, r#"{"errors":[{"message":"Batching is not allowed"}]}"#));
+        assert!(fire("graphql-get-queries", 200, r#"{"data":{"__typename":"Query"}}"#));
+        assert!(!fire("graphql-get-queries", 200, "<html>shop</html>"));
+        assert!(fire("graphql-debug-errors", 400, r#"{"errors":[{"message":"Syntax Error","extensions":{"exception":{"stacktrace":["at parse (/srv/node_modules/x.js:1:1)"]}}}]}"#));
+        assert!(!fire("graphql-debug-errors", 400, r#"{"errors":[{"message":"Syntax Error: Expected Name, found <EOF>."}]}"#));
+        assert!(fire("graphql-console", 200, "<html><title>GraphiQL</title></html>"));
+        assert!(fire("graphql-depth-limit", 200, r#"{"data":{"__schema":{"types":[]}}}"#));
     }
 
     #[test]

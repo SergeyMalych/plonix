@@ -52,6 +52,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("review-sign-in", include_str!("../../../store/skills/review-sign-in.md")),
     ("check-scope", include_str!("../../../store/skills/check-scope.md")),
     ("draft-finding", include_str!("../../../store/skills/draft-finding.md")),
+    ("review-graphql", include_str!("../../../store/skills/review-graphql.md")),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

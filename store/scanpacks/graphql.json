@@ -1,0 +1,209 @@
+{
+  "plonix_scanpack": 1,
+  "name": "graphql",
+  "version": "0.1.0",
+  "description": "GraphQL checks: single read-only requests that show how an endpoint is configured (batching, suggestions, depth, debug output). Run only where a GraphQL endpoint was seen.",
+  "author": "Plonix",
+  "license": "Apache-2.0",
+  "tactics": [
+    {
+      "id": "graphql-field-suggestions",
+      "title": "GraphQL suggests field names in errors",
+      "description": "A query with a few misspelled field names comes back with \"Did you mean\" hints that name real fields. With hints on, the schema can be pieced together even when introspection is off. The probe sends one read-only query that the server rejects; nothing runs.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "low",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": "{\"query\": \"query PlonixSuggest { usr ordr produc acount nod }\"}",
+        "expect": {
+          "status": [
+            200,
+            400
+          ],
+          "body": "(?i)did you mean"
+        }
+      },
+      "remediation": "Turn off field suggestions in production, or show them only to signed-in developers.",
+      "owasp": [
+        "API8"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    },
+    {
+      "id": "graphql-batching",
+      "title": "GraphQL accepts batches of operations",
+      "description": "The endpoint runs a JSON array of operations in one request and answers each. Batching lets one request carry many guesses, which can slip past rate limits counted per request, such as on sign-in or one-time codes. The probe sends two read-only __typename queries in one batch.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "low",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": "[{\"query\": \"query PlonixBatchA { __typename }\"}, {\"query\": \"query PlonixBatchB { __typename }\"}]",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body": "^\\s*\\[\\s*\\{\\s*\"(data|errors)\""
+        }
+      },
+      "remediation": "Turn batching off, or cap the operations per request and count each one against rate limits.",
+      "owasp": [
+        "API4"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    },
+    {
+      "id": "graphql-get-queries",
+      "title": "GraphQL answers queries sent over GET",
+      "description": "The endpoint runs a query passed in the URL. Queries over GET are common, but check that mutations are refused the same way: a mutation a browser can send as a plain link or image can be triggered from another site. The probe sends one read-only __typename query.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "info",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "GET",
+        "path": "/graphql?query=query%20PlonixGet%20%7B%20__typename%20%7D",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body": "\"__typename\""
+        }
+      },
+      "remediation": "Run mutations only from POST requests with a JSON body.",
+      "owasp": [
+        "API8"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    },
+    {
+      "id": "graphql-form-post",
+      "title": "GraphQL accepts form-encoded requests",
+      "description": "The endpoint runs a query sent as an ordinary HTML form post. Browsers send such posts from any site without asking first, with the visitor's cookies, so a mutation accepted this way can be triggered cross-site. The probe sends one read-only __typename query.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "low",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "POST",
+        "path": "/graphql",
+        "content_type": "application/x-www-form-urlencoded",
+        "body": "query=query%20PlonixForm%20%7B%20__typename%20%7D",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body": "\"__typename\""
+        }
+      },
+      "remediation": "Accept only application/json bodies, and require a header a plain form cannot set.",
+      "owasp": [
+        "API8"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    },
+    {
+      "id": "graphql-depth-limit",
+      "title": "GraphQL runs deeply nested queries",
+      "description": "A read-only schema query nested nine levels deep was answered. Without a depth or cost limit, a few nested lists can make one request expensive for the server. This probe only shows the limit is not at nine; it does not try to load the server.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "info",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": "{\"query\": \"query PlonixDepth { __schema { types { fields { type { fields { type { fields { type { name } } } } } } } } }\"}",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body": "\"__schema\"\\s*:\\s*\\{"
+        }
+      },
+      "remediation": "Set a maximum query depth and a cost limit per request.",
+      "owasp": [
+        "API4"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    },
+    {
+      "id": "graphql-debug-errors",
+      "title": "GraphQL errors carry debug details",
+      "description": "A query with a syntax error came back with a stack trace, exception details or tracing data. These name files, libraries and timings that help map the server. The probe sends one malformed query that does not run.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "low",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": "{\"query\": \"query PlonixDebug { __typename(\"}",
+        "expect": {
+          "status": [
+            200,
+            400,
+            500
+          ],
+          "body": "(?i)\"stacktrace\"|\"exception\"\\s*:\\s*\\{|\"tracing\"\\s*:\\s*\\{|at [A-Za-z0-9_.]+ \\(/"
+        }
+      },
+      "remediation": "Turn off debug mode in production so errors carry only a message.",
+      "owasp": [
+        "API8",
+        "A05"
+      ],
+      "wstg": [
+        "WSTG-ERRH-01"
+      ]
+    },
+    {
+      "id": "graphql-console",
+      "title": "GraphQL console page is open",
+      "description": "Opening the endpoint in a browser serves an interactive GraphQL console. On its own that is not a flaw, but in production it makes exploring the API easy for anyone and often comes with introspection switched on.",
+      "requires": [
+        "graphql-endpoint"
+      ],
+      "severity": "info",
+      "intrusiveness": "safe",
+      "check": {
+        "method": "GET",
+        "path": "/graphql",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body": "(?i)graphiql|graphql-playground|embeddable-sandbox|altair-graphql"
+        }
+      },
+      "remediation": "Serve the console only in development, or only to signed-in staff.",
+      "owasp": [
+        "API8"
+      ],
+      "wstg": [
+        "WSTG-APIT-01"
+      ]
+    }
+  ]
+}

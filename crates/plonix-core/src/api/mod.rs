@@ -44,6 +44,7 @@ mod bench;
 mod browser;
 mod callbacks;
 mod findings;
+mod graphql;
 mod market;
 mod programs;
 mod proxy;
@@ -132,6 +133,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(browser::routes())
         .merge(callbacks::routes())
         .merge(findings::routes())
+        .merge(graphql::routes())
         .merge(market::routes())
         .merge(programs::routes())
         .merge(proxy::routes())
@@ -359,6 +361,9 @@ async fn status(State(s): State<AppState>, caller: MaybeCaller) -> Response {
         // so the window shows the Access check tab and the Bench user
         // switcher only once they are installed.
         "tools": tools_on(&s),
+        // Whether any request went to a GraphQL endpoint, so the GraphQL
+        // screen joins the everyday ones once there is something to show.
+        "graphql": graphql::seen_graphql(&s),
         // The newest callback's number, so the sidebar can count new ones.
         "callbacks": s.engine.callbacks.latest(),
         // Extensions switched on, by what running one does, so screens offer

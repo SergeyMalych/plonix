@@ -12,7 +12,7 @@ export const KINDS = ['view', 'download_macos', 'download_windows'];
 
 export const DOCS = [
   'agents', 'app', 'bench', 'callbacks', 'code-signing', 'crash-reports', 'detection-rules', 'extensions', 'feedback', 'filters', 'findings',
-  'getting-started', 'install', 'map', 'market', 'privacy', 'programs', 'projects', 'releasing', 'rules', 'scanning', 'scope',
+  'getting-started', 'graphql', 'install', 'map', 'market', 'privacy', 'programs', 'projects', 'releasing', 'rules', 'scanning', 'scope',
   'setup', 'traffic', 'updates', 'users',
 ];
 
