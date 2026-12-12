@@ -11,6 +11,7 @@ mod connect;
 mod engine_ctl;
 mod extensions;
 mod findings;
+mod graphql;
 mod har;
 mod intercept;
 mod market;
@@ -153,6 +154,11 @@ enum Cmd {
     },
     /// Access check: replay requests as every saved user and signed out, and compare
     Access(users::AccessArgs),
+    /// GraphQL: the operations seen in traffic, and the schema behind an endpoint
+    Graphql {
+        #[command(subcommand)]
+        cmd: Option<graphql::GraphqlCmd>,
+    },
     /// Hold requests (and responses) in the proxy to forward, edit or drop them
     Intercept {
         #[command(subcommand)]
@@ -581,6 +587,7 @@ fn dispatch(ctx: Ctx, command: Cmd) -> Result<ExitCode> {
         Cmd::Bench { cmd } => bench::bench_cmd(&ctx, cmd)?,
         Cmd::Users { cmd } => users::users_cmd(&ctx, cmd)?,
         Cmd::Access(a) => users::access_cmd(&ctx, a)?,
+        Cmd::Graphql { cmd } => graphql::graphql_cmd(&ctx, cmd)?,
         Cmd::Callbacks { cmd } => callbacks::callbacks_cmd(&ctx, cmd.unwrap_or(callbacks::CallbacksCmd::Status))?,
         Cmd::Intercept { cmd } => intercept::intercept_cmd(&ctx, cmd.unwrap_or(intercept::InterceptCmd::Status))?,
         Cmd::Replace { cmd } => replace::replace_cmd(&ctx, cmd.unwrap_or(replace::ReplaceCmd::List))?,

@@ -425,7 +425,7 @@ function renderBench(main) {
       : h(
           'span',
           { class: 'r' },
-          'request line, headers, blank line, body · ',
+          gqlBenchOn(tab) ? 'query and variables · ' : 'request line, headers, blank line, body · ',
           toolOn('callbacks')
             ? [
                 h('button', {
@@ -455,12 +455,14 @@ function renderBench(main) {
   const lensStrip = runMode ? null : h('div', { class: 'benchlens' });
   // Tidy reads the request for you (tokens as "JWT of Maya", noise folded);
   // the editor underneath stays the request, shown as it is in Raw.
-  const tidy = runMode || !tidyOn() ? null : tidyView(tab, editor, main);
-  const editWrap = runMode ? editor : h('div', { class: 'editorwrap' + (tidy ? ' tidyon' : '') }, editor, tidy);
+  // A GraphQL request opens with its query and variables side by side instead.
+  const gql = runMode || !gqlBenchOn(tab) ? null : gqlView(tab, editor, main);
+  const tidy = runMode || gql || !tidyOn() ? null : tidyView(tab, editor, main);
+  const editWrap = runMode ? editor : h('div', { class: 'editorwrap' + (tidy || gql ? ' tidyon' : '') }, editor, tidy || gql);
   const reqCol = h(
     'div',
     { class: 'rcol' },
-    h('div', { class: 'lbl' }, 'Request', runMode ? null : tidySeg(tab, main), binaryNote, runMode || tab.bodyB64 ? null : bodyLayoutSeg(tab, editor)),
+    h('div', { class: 'lbl' }, 'Request', runMode ? null : tidySeg(tab, main), binaryNote, runMode || tab.bodyB64 || gql ? null : bodyLayoutSeg(tab, editor)),
     editWrap,
     lensStrip ? lensGrip(lensStrip) : null,
     lensStrip,

@@ -578,6 +578,13 @@ async function drawLensSuggestions(slot, ex, list) {
     }
     // GraphQL — enumerate the schema in Scans, or open it on the Bench.
     if (isGraphql(ex)) {
+      chips.push(
+        h(
+          'button',
+          { class: 'chip k-bench', title: 'See every operation sent to this endpoint, who sent each one, and the schema behind it, with the ones worth trying first marked.', onclick: () => openInGraphql(ex) },
+          h('span', { text: 'Open in GraphQL' }),
+        ),
+      );
       if (inScope) {
         chips.push(
           h(

@@ -14,6 +14,7 @@ const VIEWS = {
   callbacks: { label: 'Callbacks', ico: '↩', render: renderCallbacks, tool: 'callbacks' },
   findings: { label: 'Findings', ico: '⚑', render: renderFindings },
   agents: { label: 'Agents', ico: '✦', render: renderAgents },
+  graphql: { label: 'GraphQL', ico: '◇', render: renderGraphql, tool: 'graphql' },
   market: { label: 'Market', ico: '⬢', render: renderMarket },
   scans: { label: 'Scans', ico: '⌖', render: renderScans },
   programs: { label: 'Programs', ico: '◈', render: renderPrograms, tool: 'programs' },
@@ -28,12 +29,13 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs'];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql'];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
   'saved-users': { label: 'Saved users', what: 'keeps each user’s cookies and tokens, so the Bench, Scans and your browser can send as them' },
   'access-check': { label: 'Access check', what: 'replays a request as each saved user and once signed out, and lines up who got what' },
+  graphql: { label: 'GraphQL', what: 'lists every GraphQL operation in your traffic with the schema behind it, and autocompletes queries on the Bench' },
 };
 
 /** Makes sure the built-in tool a suggestion needs is on. If it is off, asks once and
@@ -81,6 +83,8 @@ const shownView = (key) => !!VIEWS[key] && !VIEWS[key].footer && (!VIEWS[key].to
 /** Screens that sit under "More tools" until opened, so a new project starts
  * with the everyday ones. The screen on show is never hidden. */
 const MORE_VIEWS = ['callbacks', 'scans', 'market', 'programs', 'rules'];
+/** GraphQL joins the everyday screens once the project has GraphQL traffic. */
+const isMoreView = (key) => MORE_VIEWS.includes(key) || (key === 'graphql' && !(S.status && S.status.graphql));
 /** All screens in the sidebar: chosen once, and always in the demo, whose tour visits each. */
 const navAll = () => S.navMore || !!(S.status && S.status.demo);
 
@@ -91,25 +95,25 @@ function navList() {
     const n = SHORTCUTS.indexOf(key);
     return h(
       'button',
-      { 'data-v': key, class: MORE_VIEWS.includes(key) ? 'xtra' : null, title: n < 0 ? v.label : `${v.label}  (${IN_APP ? MOD_KEY : ''}${n + 1})`, onclick: () => go(key) },
+      { 'data-v': key, class: isMoreView(key) ? 'xtra' : null, title: n < 0 ? v.label : `${v.label}  (${IN_APP ? MOD_KEY : ''}${n + 1})`, onclick: () => go(key) },
       h('span', { class: 'ico', text: v.ico }),
       h('span', { class: 'nl', text: v.label }),
       h('span', { class: 'ct', id: 'ct-' + key }),
     );
   };
   const shown = Object.entries(VIEWS).filter(([key]) => shownView(key));
-  shown.filter(([key]) => !MORE_VIEWS.includes(key)).forEach(([key, v]) => nav.append(button(key, v)));
+  shown.filter(([key]) => !isMoreView(key)).forEach(([key, v]) => nav.append(button(key, v)));
   if (!(S.status && S.status.demo)) {
     nav.append(
       h(
         'button',
-        { class: 'navmore', title: navAll() ? 'Show only the everyday screens' : 'Callbacks, Scans, Market, Programs and Rules', onclick: toggleMoreNav },
+        { class: 'navmore', title: navAll() ? 'Show only the everyday screens' : andList(shown.filter(([key]) => isMoreView(key)).map(([, v]) => v.label)), onclick: toggleMoreNav },
         h('span', { class: 'ico', text: navAll() ? '−' : '+' }),
         h('span', { class: 'nl', text: navAll() ? 'Fewer tools' : 'More tools' }),
       ),
     );
   }
-  shown.filter(([key]) => MORE_VIEWS.includes(key)).forEach(([key, v]) => nav.append(button(key, v)));
+  shown.filter(([key]) => isMoreView(key)).forEach(([key, v]) => nav.append(button(key, v)));
   return nav;
 }
 
