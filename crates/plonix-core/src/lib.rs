@@ -67,6 +67,7 @@ pub mod sandbox;
 pub mod scan;
 pub mod scope;
 pub mod shelf;
+pub mod show;
 pub mod skill;
 pub mod star;
 pub mod session;

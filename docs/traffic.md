@@ -48,6 +48,10 @@ Click one to highlight it in place and see the decoded value, then copy it or fi
 
 **Suggested** in the Lens (the Mind Reader) offers the one next step that fits what is on screen: a response that sets a session offers **Save login as a user**, an id in the path offers **Check this id across users**, a signed-in request offers **Replay signed out**, a reflected value, a redirect, or an error response that quotes a value you sent opens on the [Bench](bench.md) ready to vary, and an endpoint with inputs offers [Scans](scanning.md) focused on it. When something stands out, the Lens offers to record a [finding](findings.md), and **Ideas for this endpoint** asks Claude what to try. **Copy as curl** works from the Lens, the right-click menu and the Bench. Nothing is sent until you click.
 
+## Show in browser
+
+**Show in browser** on any response (in the Lens, on the Bench, or **Show response in browser** in the right-click menu) opens it as a real page in the capture browser, at its own address. Plonix answers that one visit from the record instead of asking the server, so the page renders on its own site: its styles, images and scripts load through the proxy (and show up in Traffic), and its cookies and links work. A response to a POST shows the same way. Reloading or clicking a link asks the live site. A response sent as a saved user from the Bench opens in that user's own window. If only the start of a long body was kept, the page may be cut off.
+
 ## Intercept
 
 **Intercept** in the Traffic toolbar (or `i`, or `plonix intercept on`) holds requests in the proxy so you can look at each one before it goes on. Held items wait in a panel above the list: edit the request as text and **Forward** it (⌘↵ or `f`), **Drop** it (`d`; the browser gets an error page) or **Forward all**. A count on the button and on Traffic in the sidebar says how many are waiting.
