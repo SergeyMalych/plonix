@@ -104,6 +104,9 @@
 [data-style="studio"] .toolbar h2 { font-weight: 700; font-size: 15px; }
 [data-style="studio"] :is(.btn, .search, .chip, .fchip, .addfilter, .iconbtn, .seg, .seg button, .seg-ctl, .segbtn, .spot, .namedlist .named, .tag, .sev) { border-radius: 999px; }
 [data-style="studio"] :is(.card, .hist, .rcol, .sugg, .finding, .scopequeue, .spanel, .settings-host, .mpkg, .runcard, .popover, .ctxmenu, .qsugg, .spotdetail, .qbar, .modal, .mcard) { border-radius: 14px; }
+[data-style="studio"] .reqbar .swapseg { border-radius: 999px; }
+[data-style="studio"] .swapseg #swapbtn { padding-left: 11px; }
+[data-style="studio"] .swapseg .swapmore { padding-right: 9px; }
 [data-style="studio"] .btn.primary { background: var(--st-red); border-color: var(--st-red); color: #fff; }
 [data-style="studio"] .chip.on { background: var(--st-blue); border-color: var(--st-blue); color: #fff; }
 [data-style="studio"] .chip.on .n { color: #ffffffcc; }
