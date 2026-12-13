@@ -611,6 +611,13 @@ const CONFIG = {{
   imageBucket: "bc-product-images-prod",
   internalSearch: "http://10.20.4.17:9200/products",
 }};
+const ROUTES = {{
+  orders: "/v1/orders",
+  exportOrders: "/v1/orders/export?format=csv",
+  giftCards: "/v1/gift-cards/balance",
+  featureFlags: "/v1/admin/feature-flags",
+  reindex: "/v1/internal/search/reindex",
+}};
 export async function api(path, opts = {{}}) {{
   const r = await fetch(CONFIG.apiBase + path, {{ credentials: "include", ...opts }});
   if (!r.ok) throw new Error("API " + r.status);
@@ -620,7 +627,7 @@ export async function api(path, opts = {{}}) {{
         ["AKIA", "IOSFODNN7", "EXAMPLE"].concat()
     );
     let referer = page("/");
-    s.add(
+    let app_js = s.add(
         req("GET", "https://cdn.bcstatic.example/assets/app.3f9c1e.js").h("Referer", referer.clone()),
         resp(200, "application/javascript").h("Server", "cdn").h("Cache-Control", "public, max-age=31536000, immutable").h("Age", "8140").body(js).ms(22),
     )?;
@@ -1015,6 +1022,25 @@ export async function api(path, opts = {{}}) {{
     let rule = |pattern: &str, note: &str| Rule { pattern: pattern.into(), include_subdomains: false, decision: Decision::Accepted, created_at: now - 54 * 60 * 1000, note: note.into() };
     store.put_rules(&[rule(WWW, "the shop"), rule(API, "its API"), rule("brightcart.example", "")])?;
     engine::reanalyze(store, &store.rules()?)?;
+
+    // What js-endpoints finds in the app's script, so the Map lists the
+    // endpoints the code calls that nobody has visited yet.
+    if let Some(script) = store.get_exchange(app_js)? {
+        let found = [
+            "/v1/admin/feature-flags",
+            "/v1/gift-cards/balance",
+            "/v1/internal/search/reindex",
+            "/v1/orders",
+            "/v1/orders/export?format=csv",
+            "http://10.20.4.17:9200/products",
+            "https://api.brightcart.example/graphql",
+            "https://api.brightcart.example/v1",
+            "https://staging-api.brightcart.example/v1",
+        ];
+        let scope = store.rules()?;
+        let homes = engine::endpoint_homes(&script, found.into_iter(), |h| scope.in_scope(h));
+        store.put_script_endpoints(app_js, "js-endpoints", &homes)?;
+    }
 
     // Findings written up during the session.
     let finding = |title: &str, severity: &str, status: &str, description: &str, ids: Vec<i64>| -> Result<()> {

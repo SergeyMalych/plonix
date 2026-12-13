@@ -36,7 +36,7 @@ mod automation;
 mod extensions;
 mod send;
 
-pub use extensions::{ExtensionRun, ParamProbeReport, extension_author};
+pub use extensions::{ExtensionRun, OutsideScripts, ParamProbeReport, ScriptEndpoint, ScriptEndpoints, ScriptRef, endpoint_homes, extension_author};
 use extensions::ExtensionState;
 
 pub struct Engine {

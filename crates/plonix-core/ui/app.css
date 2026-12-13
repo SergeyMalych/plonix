@@ -1762,6 +1762,17 @@ tr.acnote > td { border-bottom: none; }
 .authhint b { color: var(--fg); }
 .authhint .acts { display: inline-flex; gap: 6px; margin-left: auto; }
 .specsec .lbl .r { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.scripteps { table-layout: fixed; }
+.scripteps td { vertical-align: middle; }
+.scripteps tr.seen .pathcell, .scripteps tr.seen .scriptcell .link { opacity: .6; }
+.scripteps .scriptcell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scripteps .scriptcell .link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
+.scriptout { margin: 0 12px 8px; }
+.scriptsec .lbl .r { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
+.scriptsec .lbl .r .link:not(.mono) { font-family: inherit; }
+.scriptmore { padding: 4px 12px 8px; }
+.scriptmore:has(> [hidden]) { display: none; }
+.scriptempty { display: flex; align-items: center; gap: 10px; padding: 4px 12px 10px; font-size: 12px; }
 .tag.alike { background: var(--accent-soft); color: var(--accent); font-family: var(--mono); letter-spacing: 0; text-transform: none; cursor: pointer; border: 0; }
 .tag.alike:hover, .tag.alike.on { background: var(--accent); color: var(--surface); }
 .ttable tr.member td:first-child { box-shadow: inset 2px 0 0 var(--accent); }

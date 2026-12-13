@@ -58,6 +58,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 8, what: "scope evidence that came from a tool, not an exchange", run: v8_evidence_without_exchange },
     Migration { version: 9, what: "plain header rules, where each rule applies and its condition", run: v9_rule_kinds },
     Migration { version: 10, what: "the IP address of the server each exchange went to", run: v10_server_ip },
+    Migration { version: 11, what: "endpoints extensions found in captured scripts", run: v11_script_endpoints },
 ];
 
 /// The schema version this build reads and writes.
@@ -172,6 +173,23 @@ fn v10_server_ip(tx: &rusqlite::Transaction) -> Result<()> {
     if !has_column(tx, "exchanges", "server_ip")? {
         tx.execute_batch("ALTER TABLE exchanges ADD COLUMN server_ip TEXT")?;
     }
+    Ok(())
+}
+
+/// Endpoints an extension found in a captured script (see
+/// `Engine::store_script_endpoints`), by the host they belong to, so the Map
+/// can list them next to the ones traffic has visited.
+fn v11_script_endpoints(tx: &rusqlite::Transaction) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS script_endpoints (
+            host TEXT NOT NULL,
+            endpoint TEXT NOT NULL,
+            exchange_id INTEGER NOT NULL,
+            extension TEXT NOT NULL,
+            PRIMARY KEY (host, endpoint, exchange_id)
+        );
+        CREATE INDEX IF NOT EXISTS script_endpoints_by_exchange ON script_endpoints (exchange_id);",
+    )?;
     Ok(())
 }
 
@@ -1055,6 +1073,7 @@ impl Store {
         tx.execute("DELETE FROM evidence WHERE exchange_id IN (SELECT id FROM doomed)", [])?;
         tx.execute("DELETE FROM ws_messages WHERE exchange_id IN (SELECT id FROM doomed)", [])?;
         tx.execute("DELETE FROM extension_hits WHERE exchange_id IN (SELECT id FROM doomed)", [])?;
+        tx.execute("DELETE FROM script_endpoints WHERE exchange_id IN (SELECT id FROM doomed)", [])?;
         tx.execute("DELETE FROM doomed", [])?;
         tx.commit()?;
         Ok(n as i64)
@@ -1088,6 +1107,66 @@ impl Store {
         let mut stmt = conn.prepare("SELECT extension, version, hits FROM extension_hits WHERE exchange_id = ?1 ORDER BY extension")?;
         let rows = stmt.query_map([exchange_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
+    /// Records endpoints an extension found in one captured script, as
+    /// (host they belong to, endpoint). Ones already recorded are kept.
+    pub fn put_script_endpoints(&self, exchange_id: i64, extension: &str, found: &[(String, String)]) -> Result<usize> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let mut added = 0;
+        for (host, endpoint) in found {
+            added += tx.execute(
+                "INSERT OR IGNORE INTO script_endpoints (host, endpoint, exchange_id, extension) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![host.to_ascii_lowercase(), endpoint, exchange_id, extension],
+            )?;
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// Endpoints found in captured scripts that belong to this host, as
+    /// (endpoint, script exchange id, script URL, extension), newest script
+    /// first. Scripts that were deleted are left out.
+    pub fn script_endpoints(&self, host: &str) -> Result<Vec<(String, i64, String, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT s.endpoint, s.exchange_id, e.scheme, e.host, e.port, e.path, s.extension
+             FROM script_endpoints s JOIN exchanges e ON e.id = s.exchange_id
+             WHERE s.host = ?1 ORDER BY s.exchange_id DESC, s.endpoint LIMIT 5000",
+        )?;
+        let rows = stmt.query_map([host.to_ascii_lowercase()], |r| {
+            let (scheme, h, port, path): (String, String, i64, String) = (r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?);
+            let default = (scheme == "https" && port == 443) || (scheme == "http" && port == 80);
+            let url = if default { format!("{scheme}://{h}{path}") } else { format!("{scheme}://{h}:{port}{path}") };
+            Ok((r.get(0)?, r.get(1)?, url, r.get(6)?))
+        })?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
+    /// Scripts from other hosts that pages on `host` loaded (their Referer
+    /// names it) and that no extension found endpoints in, as (exchange id,
+    /// script host), newest first.
+    pub fn scripts_loaded_by(&self, host: &str) -> Result<Vec<(i64, String)>> {
+        let host = host.to_ascii_lowercase();
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, host, req_headers FROM exchanges
+             WHERE host != ?1 AND (mime LIKE '%javascript%' OR path LIKE '%.js' OR path LIKE '%.mjs') AND req_headers LIKE ?2
+               AND id NOT IN (SELECT exchange_id FROM script_endpoints)
+             ORDER BY id DESC LIMIT 2000",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![host, format!("%{host}%")], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+        let mut out = vec![];
+        for row in rows {
+            let (id, script_host, headers) = row?;
+            let headers: Headers = serde_json::from_str(&headers).unwrap_or_default();
+            let page = crate::model::header(&headers, "referer").map(crate::scope::normalize_host);
+            if page.as_deref() == Some(host.as_str()) {
+                out.push((id, script_host));
+            }
+        }
+        Ok(out)
     }
 
     /// Which of these exchanges this version of an extension already scanned.

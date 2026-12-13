@@ -92,14 +92,14 @@
       ]
     },
     "js-endpoints": {
-      "where": "The Lens, on JavaScript files",
-      "open": "traffic",
+      "where": "The Map, under each host, and the Lens on JavaScript files",
+      "open": "map",
       "shot": "js-endpoints",
       "steps": [
         "Install js-endpoints. Nothing else is needed.",
         "Browse the app so its JavaScript files are captured. Their hosts must be in scope, or it skips them.",
         "Click Read captured traffic on this page once. New files are read as they arrive.",
-        "Open a JavaScript file in Traffic: the Lens lists the API paths and URLs the script mentions. Send one to the Bench to try it."
+        "Open the Map and pick a host: Found in scripts lists the paths its pages' scripts call, marked Not visited until your traffic reaches them. Open one on the Bench to try it."
       ]
     },
     "subdomain-discovery": {

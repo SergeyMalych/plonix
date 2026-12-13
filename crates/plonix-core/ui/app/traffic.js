@@ -1646,7 +1646,7 @@ async function openInspector(id) {
     );
     wireLensSelection(respCol, ex, 'response');
     if (keep) rehighlight(respCol);
-    else if (ex.insights) drawInsights(respCol, ex.insights.filter((i) => i.side === 'response'));
+    else if (ex.insights) drawInsights(respCol, ex.insights.filter((i) => i.side === 'response'), ex);
   };
   // Changed by rules on the way out: the Lens can show it as sent, as it was, or both.
   const ruled = !ex.edited && ex.original_request && ex.replaced && ex.replaced.length;
@@ -1738,8 +1738,8 @@ async function openInspector(id) {
     if (T.sel !== id) return;
     drawLensSuggestions(suggSlot, ex, list || []);
     if (!list) return;
-    drawInsights(reqCol, list.filter((i) => i.side === 'request'));
-    drawInsights(respCol, list.filter((i) => i.side === 'response'));
+    drawInsights(reqCol, list.filter((i) => i.side === 'request'), ex);
+    drawInsights(respCol, list.filter((i) => i.side === 'response'), ex);
   });
 }
 
@@ -1885,7 +1885,7 @@ async function loadInsights(ex) {
 const CAT_TITLE = { secret: 'Exposed secret', decode: 'Decodable value', pii: 'Personal data', info: 'Infrastructure detail', extension: 'From an installed extension, not from Plonix' };
 
 /** A row of chips under the Request or Response label, one per thing spotted. */
-function drawInsights(col, list) {
+function drawInsights(col, list, ex) {
   const slot = col.querySelector('.spotslot');
   if (!slot) return;
   if (!list.length) return clear(slot);
@@ -1908,7 +1908,7 @@ function drawInsights(col, list) {
           }
           open = ins;
           chip.classList.add('on');
-          showInsight(detail, ins);
+          showInsight(detail, ins, ex);
           markIn(pre(), ins.value);
         },
       },
@@ -1933,9 +1933,23 @@ function shortLocation(loc) {
   return loc.replace(/^(header|cookie|query parameter|form field) /, '').replace(/^(request|response) body ?/, '') || 'body';
 }
 
-function showInsight(box, ins) {
+/** The host whose Map lists what a script references: the page that loaded it (its Referer), else the script's own host. */
+function scriptPageHost(ex) {
+  const ref = ((ex.req_headers || []).find(([k]) => k.toLowerCase() === 'referer') || [])[1];
+  try {
+    return ref ? new URL(ref).hostname : ex.host;
+  } catch (_) {
+    return ex.host;
+  }
+}
+
+function showInsight(box, ins, ex) {
   box.hidden = false;
   const actions = [];
+  if (ex && ins.category === 'extension' && ins.label === 'endpoints in script') {
+    const host = scriptPageHost(ex);
+    actions.push(h('button', { class: 'btn sm primary', text: 'Show in Map', title: `The endpoints this script references are listed in the Map under ${host}`, onclick: () => showScriptEndpointsInMap(host) }));
+  }
   if (ins.decoded != null) actions.push(h('button', { class: 'btn sm', text: 'Copy decoded', onclick: () => copyText(ins.decoded) }));
   actions.push(h('button', { class: 'btn sm', text: 'Copy value', onclick: () => copyText(ins.value) }));
   const needle = ins.value.replace(/"/g, '').slice(0, 120);

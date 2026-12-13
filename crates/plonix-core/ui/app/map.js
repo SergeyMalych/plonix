@@ -163,11 +163,13 @@ async function drawHostDetail() {
   let eps;
   let tech;
   let spec;
+  let scripts;
   try {
-    [eps, tech, spec] = await Promise.all([
+    [eps, tech, spec, scripts] = await Promise.all([
       api('/api/hosts/' + encodeURIComponent(host) + '/endpoints'),
       api('/api/tech/' + encodeURIComponent(host)),
       api('/api/hosts/' + encodeURIComponent(host) + '/spec').catch(() => null),
+      api('/api/hosts/' + encodeURIComponent(host) + '/script-endpoints').catch(() => null),
     ]);
   } catch (e) {
     return clear(box, h('div', { class: 'rerr', text: e.message }));
@@ -210,8 +212,14 @@ async function drawHostDetail() {
         )
       : h('div', { class: 'muted', style: { padding: '8px 12px' }, text: 'No technologies detected yet.' }),
     spec ? specSection(spec) : null,
+    scripts ? scriptSection(scripts) : null,
     endpointsSection(eps),
   );
+  if (M.scriptsOpen === host) {
+    M.scriptsOpen = null;
+    const sec = box.querySelector('.scriptsec');
+    if (sec) sec.scrollIntoView({ block: 'start' });
+  }
 }
 
 const MCOLS = [
@@ -433,6 +441,135 @@ function specSection(spec) {
     ),
     body,
   );
+}
+
+/** How many script endpoints show before "Show all". */
+const SCRIPT_ROWS = 40;
+
+/**
+ * Endpoints the host's pages reference in their scripts (found by an
+ * extension such as js-endpoints), not visited ones first, each with the
+ * script it came from and one click from the Bench.
+ */
+function scriptSection(found) {
+  const list = found.endpoints;
+  if (!list.length && !found.readers.length) return null;
+  const todo = list.filter((e) => !e.visited).length;
+  const hidden = store('plonix.map.scripts') === 'hide';
+  let all = false;
+  const rows = h('tbody');
+  const more = h('button', { class: 'link' });
+  const fill = () => {
+    const shown = all ? list : list.slice(0, SCRIPT_ROWS);
+    clear(
+      rows,
+      shown.map((e) => {
+        const first = e.scripts[0];
+        const name = first.url.replace(/[?#].*$/, '').split('/').pop() || first.url;
+        const others = e.scripts.length > 1 ? ` +${e.scripts.length - 1}` : '';
+        return h(
+          'tr',
+          { class: e.visited ? 'seen' : null },
+          pathCell(e.path + (e.query ? '?' + e.query : '')),
+          h(
+            'td',
+            { class: 'scriptcell', title: e.scripts.map((x) => `#${x.exchange_id} ${x.url}`).join('\n') },
+            h('button', { class: 'link mono', text: name + others, onclick: () => showExchange(first.exchange_id) }),
+          ),
+          h('td', null, e.visited ? h('span', { class: 'tag out', text: 'Visited', title: 'Captured traffic already reached this path' }) : h('span', { class: 'tag pend', text: 'Not visited', title: 'Nothing captured has reached this path yet' })),
+          h('td', { class: 'num' }, h('button', { class: 'btn sm', text: 'Open on Bench', title: 'Start a GET request for this path on the Bench. Nothing is sent until you press Send.', onclick: () => scriptToBench(found.host, e) })),
+        );
+      }),
+    );
+    more.hidden = all || list.length <= SCRIPT_ROWS;
+    more.textContent = `Show all ${list.length}`;
+  };
+  more.onclick = () => {
+    all = true;
+    fill();
+  };
+  fill();
+  const reader = found.readers[0];
+  const read = reader
+    ? h('button', {
+        class: 'btn sm',
+        text: 'Read captured scripts',
+        title: `Hand everything captured so far to ${reader}. New scripts reach it as you browse.`,
+        onclick: async () => {
+          read.disabled = true;
+          read.textContent = 'Reading…';
+          try {
+            const r = await api('/api/extensions/' + encodeURIComponent(reader) + '/run', { method: 'POST', body: {} });
+            if (r.stopped || r.problem) toast(r.stopped || r.problem, 'err');
+            else toast(r.endpoints ? `Found ${plural(r.endpoints, 'new endpoint')} in captured scripts.` : 'No new endpoints in captured scripts.', 'ok');
+          } catch (e) {
+            toast(e.message, 'err');
+          }
+          drawHostDetail();
+        },
+      })
+    : null;
+  const outside = (found.outside || []).length
+    ? h(
+        'div',
+        { class: 'authhint scriptout' },
+        h(
+          'span',
+          null,
+          'Not read: scripts this host’s pages load from ',
+          found.outside.map((o, i) => [i ? ', ' : '', h('b', { text: o.host }), o.scripts > 1 ? ` (${o.scripts})` : '']),
+          ', which are not in scope. Accept the app’s own script host in Scope to include it.',
+        ),
+        h('span', { class: 'acts' }, h('button', { class: 'btn sm', text: 'Open Scope', onclick: () => go('scope') })),
+      )
+    : null;
+  const body = h(
+    'div',
+    { hidden },
+    outside,
+    list.length
+      ? [
+          h(
+            'table',
+            { class: 'grid scripteps' },
+            h('colgroup', null, h('col'), h('col', { style: { width: '22%' } }), h('col', { style: { width: '100px' } }), h('col', { style: { width: '118px' } })),
+            h('thead', null, h('tr', null, h('th', { text: 'Path' }), h('th', { text: 'Found in' }), h('th', { text: 'Status' }), h('th'))),
+            rows,
+          ),
+          h('div', { class: 'scriptmore' }, more),
+        ]
+      : h('div', { class: 'scriptempty' }, h('span', { class: 'muted', text: `No endpoints found in this host's scripts yet. ${reader} reads new scripts as you browse; scripts captured before it was on need one read.` }), read),
+  );
+  const toggle = h('button', {
+    class: 'link',
+    text: hidden ? 'Show' : 'Hide',
+    onclick: () => {
+      body.hidden = !body.hidden;
+      toggle.textContent = body.hidden ? 'Show' : 'Hide';
+      store('plonix.map.scripts', body.hidden ? 'hide' : null);
+    },
+  });
+  const from = [...new Set(list.map((e) => e.extension))];
+  return h(
+    'div',
+    { class: 'specsec scriptsec' },
+    h(
+      'div',
+      { class: 'lbl', style: { padding: '12px 12px 6px' } },
+      list.length ? `Found in scripts (${todo} not visited of ${list.length})` : 'Found in scripts',
+      h('span', { class: 'r' }, 'from ' + (from.length ? from : found.readers).join(', '), list.length && reader ? [' · ', h('button', { class: 'link', text: 'Read captured scripts', title: read.title, onclick: () => read.click() })] : null, ' · ', toggle),
+    ),
+    body,
+  );
+}
+
+/** Starts a GET request on the Bench for an endpoint found in a script, with the path and query as the script wrote them. */
+function scriptToBench(host, e) {
+  const url = `https://${host}${e.example}${e.query ? '?' + e.query : ''}`;
+  R.tabs.push({ name: `GET ${e.path}`.slice(0, 60), method: 'GET', url, raw: 'Accept: */*\nUser-Agent: Plonix\n\n', bodyB64: null, history: [], cur: null, picks: [] });
+  R.active = R.tabs.length - 1;
+  saveBench();
+  leaveTo('bench');
 }
 
 function specToBench(spec, e) {

@@ -365,6 +365,7 @@ function renderBench(main) {
     tabs,
   );
   clear(main, view);
+  keepStripScroll(tabs, 'tabs', '.rtab.on');
   drawNewRequests();
   updateChrome();
   if (!tab) {
@@ -2157,7 +2158,7 @@ async function drawBenchResponse(tab, col) {
   );
   checkLoggedOut(tab, ex, col.querySelector('.authslot'));
   const list = await loadInsights(ex);
-  if (list && col.isConnected) drawInsights(col, list.filter((i) => i.side === 'response'));
+  if (list && col.isConnected) drawInsights(col, list.filter((i) => i.side === 'response'), ex);
 }
 
 /* ----- Session expired: offer the newest captured login ----- */
@@ -2536,9 +2537,34 @@ function attemptStrip(tab, main) {
     h('div', { class: 'atchips' }, chips, draftChip),
   );
   strip._tab = tab;
-  // Keep the attempt in view when the row scrolls.
-  requestAnimationFrame(() => strip.querySelector('.atchip.on, .atchip.resp')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  // Keep the row where it was scrolled, showing the open attempt.
+  requestAnimationFrame(() => keepStripScroll(strip.querySelector('.atchips'), tab, '.atchip.on, .atchip.resp'));
   return strip;
+}
+
+/*
+ * The Bench redraws its tab strip and attempts row on every pick. Each row
+ * remembers how far it was scrolled (by key: 'tabs', or the experiment tab
+ * for its attempts), comes back there, and only scrolls further when the
+ * picked item would be out of sight, so picking never jumps the row.
+ */
+const stripX = new Map();
+function keepStripScroll(row, key, sel) {
+  if (!row || !row.isConnected) return;
+  if (stripX.has(key)) row.scrollLeft = stripX.get(key);
+  revealInRow(row, row.querySelector(sel));
+  stripX.set(key, row.scrollLeft);
+  row.addEventListener('scroll', () => stripX.set(key, row.scrollLeft), { passive: true });
+  if (stripX.size > 200) stripX.delete(stripX.keys().next().value);
+}
+/** Scrolls a row sideways just enough to show item, never the page. */
+function revealInRow(row, item) {
+  if (!item) return;
+  const r = row.getBoundingClientRect();
+  const b = item.getBoundingClientRect();
+  const pad = 24;
+  if (b.left < r.left) row.scrollLeft -= r.left - b.left + pad;
+  else if (b.right > r.right) row.scrollLeft += b.right - r.right + pad;
 }
 
 function compareLatest(tab, main) {

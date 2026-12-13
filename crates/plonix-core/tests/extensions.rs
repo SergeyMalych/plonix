@@ -171,3 +171,93 @@ fn parameter_probe_refuses_out_of_scope_and_needs_permission() {
     let err = rt.block_on(eng2.run_param_probe("parameter-probe", "https://shop.test/api")).unwrap_err();
     assert!(matches!(err, SendError::BadRequest(m) if m.contains("not allowed to send its requests")), "expected a permission error");
 }
+
+const JS_ENDPOINTS: &[u8] = include_bytes!("../../../store/extensions/js-endpoints.plonixext");
+
+// js-endpoints reads a compressed bundle served from a CDN, past its first
+// 64 KB, and the endpoints it finds land in the Map under the host of the
+// page that loaded it (or of the API base the script names).
+#[test]
+fn endpoints_found_in_scripts_reach_the_map() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let lib = ExtensionLibrary::at(dir.path());
+    lib.install(JS_ENDPOINTS, "test", None, &Consent::default()).unwrap();
+    let engine = engine(dir.path());
+    // Reading 64 KB of script takes more than the quick budget the other tests use.
+    engine.set_extension_limits(Limits { timeout: Duration::from_secs(60), ..Limits::default() });
+    engine.decide("cdn.shop.test", Decision::Accepted, false, "").unwrap();
+    engine.decide("api.shop.test", Decision::Accepted, false, "").unwrap();
+    // Already visited, so it is marked as such.
+    let mut visited = page("shop.test");
+    visited.path = "/account/orders".into();
+    engine.record(visited).unwrap();
+
+    let filler = "x".repeat(100 * 1024);
+    let src = format!(
+        "const base = \"https://api.shop.test/v2\";\nlet pad = \"{filler}\";\nfetch(\"/account/orders\"); fetch(\"/internal/flags?all=1\"); fetch(\"/v2/admin/users/42\");"
+    );
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(src.as_bytes()).unwrap();
+    let script = Exchange {
+        scheme: "https".into(),
+        host: "cdn.shop.test".into(),
+        port: 443,
+        method: "GET".into(),
+        path: "/assets/app.js".into(),
+        req_headers: vec![("Referer".into(), "https://shop.test/".into())],
+        status: Some(200),
+        resp_headers: vec![("Content-Type".into(), "application/javascript".into()), ("Content-Encoding".into(), "gzip".into())],
+        resp_body: gz.finish().unwrap(),
+        ..Default::default()
+    };
+    engine.record(script).unwrap();
+
+    let run = engine.run_extension_on_traffic("js-endpoints").unwrap();
+    assert_eq!(run.stopped, None);
+    let shop = engine.script_endpoints("shop.test").unwrap();
+    let paths: Vec<(&str, bool)> = shop.endpoints.iter().map(|e| (e.path.as_str(), e.visited)).collect();
+    assert!(paths.contains(&("/internal/flags", false)), "{paths:?}");
+    assert!(paths.contains(&("/account/orders", true)), "{paths:?}");
+    assert_eq!(shop.endpoints[0].visited, false, "not visited ones come first");
+    let flags = shop.endpoints.iter().find(|e| e.path == "/internal/flags").unwrap();
+    assert_eq!((flags.query.as_str(), flags.scripts[0].url.as_str()), ("all=1", "https://cdn.shop.test/assets/app.js"));
+    assert_eq!(shop.readers, vec!["js-endpoints".to_string()]);
+
+    // A path under the API base the script names belongs to that API.
+    let api = engine.script_endpoints("api.shop.test").unwrap();
+    let paths: Vec<&str> = api.endpoints.iter().map(|e| e.path.as_str()).collect();
+    assert!(paths.contains(&"/v2/admin/users/{id}"), "{paths:?}");
+    assert!(!shop.endpoints.iter().any(|e| e.path.starts_with("/v2")));
+
+    // Reading again adds nothing new.
+    assert_eq!(engine.run_extension_on_traffic("js-endpoints").unwrap().endpoints, 0);
+}
+
+// Scripts an in-scope page loads from a host outside scope are not read,
+// and the Map says which host to accept.
+#[test]
+fn scripts_from_hosts_outside_scope_are_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = ExtensionLibrary::at(dir.path());
+    lib.install(JS_ENDPOINTS, "test", None, &Consent::default()).unwrap();
+    let engine = engine(dir.path());
+    let script = Exchange {
+        scheme: "https".into(),
+        host: "static.cdn.test".into(),
+        port: 443,
+        method: "GET".into(),
+        path: "/app.js".into(),
+        req_headers: vec![("Referer".into(), "https://shop.test/cart".into())],
+        status: Some(200),
+        resp_headers: vec![("Content-Type".into(), "text/javascript".into())],
+        resp_body: b"fetch('/api/cart/items')".to_vec(),
+        ..Default::default()
+    };
+    engine.record(script).unwrap();
+    engine.run_extension_on_traffic("js-endpoints").unwrap();
+    let shop = engine.script_endpoints("shop.test").unwrap();
+    assert!(shop.endpoints.is_empty());
+    assert_eq!(shop.outside.len(), 1);
+    assert_eq!((shop.outside[0].host.as_str(), shop.outside[0].scripts), ("static.cdn.test", 1));
+}
