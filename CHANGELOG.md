@@ -2,6 +2,22 @@
 
 What changed in each Plonix release. The newest release is at the top.
 
+## [0.5.8] - 2026-12-13
+
+### Added
+- **Yolo mode.** One switch in Settings › AI agents lets Claude act for you instead of asking at every step. It is off by default and asks before it turns on. While it is on, Claude Code stops asking before each Plonix tool, Claude can send requests itself (only to hosts in scope, never as a saved user), and suggested requests open on the Bench by themselves without being sent. A yellow **Yolo mode** pill in the title bar shows it is on and turns it off in one click. From a terminal: `plonix yolo on` and `plonix yolo off`. See [AI agents](docs/agents.md).
+- **Found in scripts on the Map.** Endpoints found in captured JavaScript now show under the host they belong to, with the script they came from, whether you have visited them yet, and **Open on Bench**. Ones you have not visited come first. **Read captured scripts** fills it in for traffic captured before, and the Lens note about endpoints in a script has **Show in Map**.
+- **★ Star Plonix on GitHub** in the Feedback menu.
+
+### Changed
+- **The Bench request is colored like the response**: the request line in the accent color and header names in the header color, in Raw, Tidy and Run. Editing works as before.
+- **The star card shows sooner and to fewer people.** It can show from the second day of use, right after something is done, only when nothing else is on screen, and never to someone who has already starred. It has an **Already starred** link too.
+
+### Fixed
+- **Large JavaScript files no longer slow the app.** The Lens and Bench open big responses several times faster, the proxy no longer waits while a big response is being indexed, and the Map no longer re-reads big scripts each time you open a host.
+- **Endpoints in scripts** are found in compressed and long scripts too. Before, most real scripts were read as noise, and only their start was read.
+- **The Bench tab strip and Attempts row** keep their scroll position when you pick a tab instead of jumping back to the left.
+
 ## [0.5.7] - 2026-12-12
 
 ### Added
