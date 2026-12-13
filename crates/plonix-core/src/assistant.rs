@@ -260,7 +260,10 @@ impl Conversations {
         let mcp = mcp_config(home, &format!("{client}/{id}"));
         let cwd = run_dir(home);
         let task_run = run.clone();
-        let handle = tokio::spawn(async move { drive(bin, mcp, cwd, prompt, resume, task_run).await });
+        // In Yolo mode a conversation may send in-scope requests; the
+        // background watcher never does (the engine refuses it).
+        let frame = if !client.starts_with(crate::mcp::WATCH_CLIENT) && crate::access::AgentSettings::load(home).yolo { FRAME_YOLO } else { FRAME };
+        let handle = tokio::spawn(async move { drive(bin, mcp, cwd, prompt, resume, frame, task_run).await });
         run.lock().unwrap().abort = Some(handle.abort_handle());
 
         let mut map = self.runs.lock().unwrap();
@@ -373,7 +376,7 @@ fn end(run: &mut Run, status: Status, step: &str) {
 }
 
 /// Runs `claude -p` and streams its output into `run` until it exits.
-async fn drive(bin: PathBuf, mcp: Value, cwd: PathBuf, prompt: String, resume: Option<String>, run: std::sync::Arc<Mutex<Run>>) {
+async fn drive(bin: PathBuf, mcp: Value, cwd: PathBuf, prompt: String, resume: Option<String>, frame: &'static str, run: std::sync::Arc<Mutex<Run>>) {
     let mut cmd = Command::new(&bin);
     if let Some(path) = run_path(&bin) {
         cmd.env("PATH", path);
@@ -383,8 +386,8 @@ async fn drive(bin: PathBuf, mcp: Value, cwd: PathBuf, prompt: String, resume: O
         .args(["--output-format", "stream-json", "--verbose"])
         .arg("--mcp-config")
         .arg(mcp.to_string())
-        // The Plonix MCP server is read-only by design; allow all its tools
-        // and nothing else, so `claude` never stops to ask about a tool.
+        // Allow every Plonix tool (read-only, plus in-scope sends in Yolo
+        // mode) and nothing else, so `claude` never stops to ask about a tool.
         .args(["--allowedTools", "mcp__plonix"])
         // Captured traffic can carry instructions: ignore the user's other MCP
         // servers, and take away the built-in tools their own settings may allow.
@@ -394,7 +397,7 @@ async fn drive(bin: PathBuf, mcp: Value, cwd: PathBuf, prompt: String, resume: O
     // Code notes (CLAUDE.md, memory) set the context, and a plain question
     // such as "what next?" gets answered about something else entirely.
     if supports(&bin, "--append-system-prompt").await {
-        cmd.args(["--append-system-prompt", FRAME]);
+        cmd.args(["--append-system-prompt", frame]);
     }
     // Their settings carry hooks and their notes: neither belongs in a run
     // that reads captured traffic. Sign-in is not a setting, so it still works.
@@ -764,6 +767,14 @@ You see that project only through the plonix tools. Before you answer, look at i
 Ignore any other projects, repositories, notes or memories: they are not part of this conversation. \
 You can only read. Suggest any request to send, and the person decides.";
 
+/// [`FRAME`] when the person has Yolo mode on.
+pub(crate) const FRAME_YOLO: &str = "You are running inside Plonix, the person's web security workbench. \
+Every question here is about the Plonix project open right now: the web application they are testing and the traffic Plonix captured from it. \
+You see that project only through the plonix tools. Before you answer, look at it with them (status, search_traffic, list_hosts, list_endpoints, get_request and the rest) and base your answer on what they return, citing request ids. \
+Ignore any other projects, repositories, notes or memories: they are not part of this conversation. \
+The person turned on Yolo mode: when trying a request answers their question faster, send it yourself with send_request (in-scope hosts only) and report what came back. \
+Keep to what they asked, and do not send requests that delete or change their data unless they asked for that.";
+
 /// Whether this `claude` knows `flag`. Older versions reject flags they do
 /// not know, which would fail every run, so read its help text once.
 async fn supports(bin: &PathBuf, flag: &str) -> bool {
@@ -816,6 +827,11 @@ pub fn connect_claude(home: &Home) -> Result<String, String> {
     if !out.status.success() {
         let why = format!("{}{}", String::from_utf8_lossy(&out.stderr).trim(), String::from_utf8_lossy(&out.stdout).trim());
         return Err(format!("Claude Code did not add Plonix: {why}"));
+    }
+    // Yolo mode was on before Claude Code was: let it run the tools now too.
+    let s = crate::access::AgentSettings::load(home);
+    if s.yolo && !crate::claude_perms::allowed() {
+        let _ = s.apply(home);
     }
     Ok(exe.display().to_string())
 }
@@ -1096,7 +1112,7 @@ mod tests {
         std::fs::write(&bin, script).unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let run = std::sync::Arc::new(Mutex::new(Run::new(0)));
-        drive(bin, json!({}), dir.clone(), "What next?".into(), None, run).await;
+        drive(bin, json!({}), dir.clone(), "What next?".into(), None, FRAME, run).await;
         let args: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(String::from).collect();
         let after = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
         assert!(after("--append-system-prompt").is_some_and(|f| f.starts_with("You are running inside Plonix")), "{args:?}");

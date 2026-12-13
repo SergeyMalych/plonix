@@ -93,7 +93,7 @@ pub struct SkillInfo {
 }
 
 fn group_name(s: &str) -> Option<Group> {
-    serde_json::from_value(serde_json::Value::String(s.to_string())).ok().filter(|g| *g != Group::Basics)
+    serde_json::from_value(serde_json::Value::String(s.to_string())).ok().filter(|g| !matches!(g, Group::Basics | Group::Send))
 }
 
 /// Parses and validates a skill from untrusted bytes.

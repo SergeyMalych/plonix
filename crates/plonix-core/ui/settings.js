@@ -129,9 +129,37 @@
         body.append(h('div', { class: 'frow', 'data-key': f.key }, h('span', { class: 'flabel', text: f.label }), h('div', { class: 'finput' }, f.render()), f.help ? h('div', { class: 'fhelp', text: f.help }) : null));
         continue;
       }
-      const c = control(f, section.values[f.key], changed, section.id);
+      const c = control(f, section.values[f.key], f.confirm ? () => confirmed(f, c) : changed, section.id);
       controls[f.key] = c;
       body.append(c.el);
+    }
+    /* A toggle with a confirm text asks before it turns on, right in its
+       row, and a confirmed change (or turning it off) saves at once. */
+    function confirmed(f, c) {
+      const row = c.el;
+      const old = row.querySelector('.fconfirm');
+      if (old) old.remove();
+      if (!c.get()) {
+        row.classList.remove('asking');
+        return save();
+      }
+      c.set(false);
+      row.classList.add('asking');
+      const done = (yes) => {
+        box.remove();
+        row.classList.remove('asking');
+        if (!yes) return row.querySelector('input').focus();
+        c.set(true);
+        save();
+      };
+      const box = h(
+        'div',
+        { class: 'fconfirm', role: 'alertdialog', 'aria-label': f.label },
+        h('p', { text: f.confirm }),
+        h('div', { class: 'fconfirmbtns' }, h('button', { type: 'button', class: 'btn sm', text: 'Cancel', onclick: () => done(false) }), h('button', { type: 'button', class: 'btn sm primary', text: 'Turn on', onclick: () => done(true) })),
+      );
+      row.append(box);
+      box.querySelector('.primary').focus();
     }
     revertBtn.addEventListener('click', () => {
       for (const [k, c] of Object.entries(controls)) {
@@ -231,6 +259,14 @@
     ai: ['agents', 'claude'],
     llm: ['agents', 'claude'],
     mcp: ['agents'],
+    yolo: ['yolo mode'],
+    auto: ['yolo mode'],
+    'auto-approve': ['yolo mode'],
+    autopilot: ['yolo mode'],
+    approve: ['yolo mode'],
+    permission: ['yolo mode'],
+    prompts: ['yolo mode'],
+    autonomous: ['yolo mode'],
     tokens: ['token'],
     budget: ['token'],
     analytics: ['usage'],
@@ -424,6 +460,8 @@
     if (opts.focus !== false) setTimeout(() => find.focus({ preventScroll: true }), 0);
     return {
       show,
+      /** Opens a section and points at one of its settings. */
+      open,
       /** Types a query into the search, as if the user had. */
       search(q) {
         find.value = q;

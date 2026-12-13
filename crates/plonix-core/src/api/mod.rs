@@ -84,7 +84,7 @@ impl AppState {
 pub struct Tokens {
     /// The user's own clients: full access.
     pub user: String,
-    /// AI agents: limited to [`AgentMode::current`].
+    /// AI agents: limited to the [`AgentMode`] the user's settings give.
     pub agent: String,
 }
 
@@ -181,9 +181,10 @@ async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response 
         return err(StatusCode::UNAUTHORIZED, "unauthorized", "missing or wrong API token (see $PLONIX_HOME/api-token)");
     };
     if caller == Caller::Agent {
-        let mode = AgentMode::current();
+        let settings = s.agent_settings.get();
+        let mode = AgentMode::of(&settings);
         let (method, path) = (req.method().as_str().to_string(), req.uri().path().to_string());
-        let checked = access::check(mode, &s.agent_settings.get(), &method, &path);
+        let checked = access::check(mode, &settings, &method, &path);
         let query = req.uri().query().unwrap_or("").to_string();
         s.agents.record(&initiator(req.headers()), &method, &path, &query, checked.is_err());
         if let Err(refusal) = checked {
@@ -336,6 +337,7 @@ async fn status(State(s): State<AppState>, caller: MaybeCaller) -> Response {
     let rules = s.engine.rules();
     let pending = s.engine.store.suggestions(&rules).map(|v| v.len()).unwrap_or(0);
     let project = s.engine.project_ref.get();
+    let yolo = { let a = s.agent_settings.get(); a.enabled && a.yolo };
     let mut v = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "project": s.engine.project,
@@ -351,6 +353,7 @@ async fn status(State(s): State<AppState>, caller: MaybeCaller) -> Response {
         "pending_suggestions": pending,
         // Unread notes and leads in the Agents inbox, for the sidebar badge.
         "agent_inbox_unread": s.watch.unread(),
+        "agents_yolo": yolo,
         "ca_fingerprint": s.engine.ca.fingerprint(),
         // New-issue links with the version and system filled in, for Feedback.
         "feedback": {

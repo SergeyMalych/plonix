@@ -1120,19 +1120,7 @@ function proposalCard(tab, main, p, d, count) {
     } catch (_) {}
     drawProposal(tab, main);
   };
-  const apply = async () => {
-    const q = d.proposed;
-    tab.undo = { method: tab.method, url: tab.url, raw: tab.raw };
-    tab.method = q.method;
-    tab.url = q.url;
-    tab.raw = q.headers.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n\n' + q.body;
-    saveBench();
-    try {
-      await api(`/api/bench/proposals/${p.id}`, { method: 'DELETE' });
-    } catch (_) {}
-    renderBench(main);
-    toast('Applied to the draft. Nothing was sent: press Send when you are ready.', 'ok');
-  };
+  const apply = () => applyProposal(tab, main, p, d);
   const meta = [p.from && p.from !== 'you' ? 'from ' + p.from : null, fmtTime(p.created), count > 1 ? `${count - 1} more waiting` : null].filter(Boolean).join(' · ');
   return h(
     'div',
@@ -1148,6 +1136,22 @@ function proposalCard(tab, main, p, d, count) {
       h('button', { class: 'btn sm primary', text: 'Apply to draft', disabled: d.same, onclick: apply }),
     ),
   );
+}
+
+/** Puts a suggested edit into the draft, keeping what it was for Undo. In
+ * Yolo mode this happens as soon as the suggestion arrives. */
+async function applyProposal(tab, main, p, d, auto) {
+  const q = d.proposed;
+  tab.undo = { method: tab.method, url: tab.url, raw: tab.raw };
+  tab.method = q.method;
+  tab.url = q.url;
+  tab.raw = q.headers.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n\n' + q.body;
+  saveBench();
+  try {
+    await api(`/api/bench/proposals/${p.id}`, { method: 'DELETE' });
+  } catch (_) {}
+  renderBench(main);
+  toast(auto ? `Yolo mode: ${proposer(p.from)}'s edit is in the draft. Undo puts yours back.` : 'Applied to the draft. Nothing was sent: press Send when you are ready.', 'ok');
 }
 
 function undoBar(tab, main) {
@@ -1191,6 +1195,7 @@ async function drawProposal(tab, main) {
     return clear(slot, undoBar(tab, main));
   }
   if (R.tabs[R.active] !== tab || !document.body.contains(slot)) return;
+  if (yoloOn() && !v.diff.same) return applyProposal(tab, main, v.proposal, v.diff, true);
   clear(slot, proposalCard(tab, main, v.proposal, v.diff, list.length));
 }
 
@@ -1213,7 +1218,7 @@ async function drawNewRequests() {
   } catch (_) {}
   if (!document.body.contains(slot)) return;
   R.newSeen = list.map((p) => p.id).join(',');
-  const open = async (p) => {
+  const open = async (p, auto) => {
     const q = p.request;
     R.tabs.push({
       name: ('✦ ' + q.method + ' ' + urlPath(q.url)).slice(0, 60),
@@ -1229,9 +1234,18 @@ async function drawNewRequests() {
     try {
       await api(`/api/bench/proposals/${p.id}`, { method: 'DELETE' });
     } catch (_) {}
+    if (auto) return;
     renderBench($('#main'));
     toast('Opened on the Bench. Nothing was sent: read it, then press Send if you want to.', 'ok');
   };
+  // Yolo mode: what Claude suggests opens on the Bench by itself.
+  if (yoloOn() && list.length) {
+    for (const p of list.slice().reverse()) await open(p, true);
+    R.newSeen = '';
+    renderBench($('#main'));
+    toast(`Yolo mode: opened ${list.length === 1 ? 'the request' : list.length + ' requests'} ${proposer(list[0].from)} suggested, in new tabs. Nothing was sent.`, 'ok');
+    return;
+  }
   const discard = async (p) => {
     try {
       await api(`/api/bench/proposals/${p.id}`, { method: 'DELETE' });

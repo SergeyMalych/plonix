@@ -946,7 +946,9 @@ function drawAgentSetup() {
         { class: 'ah' },
         h('span', { class: 'adot' + (live.length ? ' on' : '') }),
         h('b', { text: live.length ? (live.length === 1 ? '1 agent connected' : live.length + ' agents connected') : 'No agent connected' }),
-        h('span', { class: 'mode', text: 'Read-only' }),
+        a.yolo
+          ? h('button', { class: 'mode yolo', text: 'Yolo mode', title: 'Agents act without asking, in scope only. Click to change it.', onclick: openYoloSetting })
+          : h('span', { class: 'mode', text: 'Read-only' }),
       ),
       clients.length
         ? h(
@@ -994,7 +996,12 @@ function drawAgentSetup() {
         ),
       ),
     ),
-    h('div', { class: 'sechead' }, h('h3', { text: 'What agents can do' })),
+    h(
+      'div',
+      { class: 'sechead' },
+      h('h3', { text: 'What agents can do' }),
+      h('span', { class: 'shacts' }, h('button', { class: 'btn sm ghost', text: a.yolo ? 'Yolo mode is on…' : 'Turn on Yolo mode…', title: 'Let Claude run Plonix tools and send in-scope requests without asking', onclick: openYoloSetting })),
+    ),
     h(
       'div',
       { class: 'card capgrid' },

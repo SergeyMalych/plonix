@@ -31,11 +31,12 @@ pub(super) fn routes() -> Router<AppState> {
 
 /// The agent access policy and which agents have connected.
 async fn agents(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    let mode = AgentMode::current();
     let settings = s.agent_settings.get();
+    let mode = AgentMode::of(&settings);
     let mut v = json!({
         "mode": mode,
         "enabled": settings.enabled,
+        "yolo": settings.yolo,
         "data": settings.data,
         "capabilities": access::effective(mode, &settings),
         "not_allowed": access::not_allowed(mode),
@@ -50,6 +51,8 @@ async fn agents(State(s): State<AppState>, caller: MaybeCaller) -> Response {
     // Only the user sees who else is connected.
     if caller.is_some_and(|c| c.0 == Caller::User) {
         v["clients"] = json!(s.agents.clients());
+        // Whether the person's own Claude Code runs Plonix tools without asking.
+        v["claude_allows"] = json!(tokio::task::spawn_blocking(crate::claude_perms::allowed).await.unwrap_or(false));
     }
     Json(v).into_response()
 }
@@ -63,8 +66,11 @@ async fn agent_settings(State(s): State<AppState>) -> Response {
 /// Changes agent access. Agents cannot reach this route (it is in no mode's
 /// capabilities), so only the user changes what agents may see.
 async fn put_agent_settings(State(s): State<AppState>, Json(new): Json<AgentSettings>) -> Response {
-    if let Err(e) = s.agent_settings.set(new) {
-        return internal(e);
+    let shared = s.agent_settings.clone();
+    match tokio::task::spawn_blocking(move || shared.set(new)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => return internal(e),
+        Err(e) => return internal(e.into()),
     }
     agent_settings(State(s)).await
 }

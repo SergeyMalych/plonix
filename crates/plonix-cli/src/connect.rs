@@ -5,8 +5,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
+use std::io::IsTerminal;
 use clap::{Args, Subcommand, ValueEnum};
-use plonix_core::access::{self, AgentMode};
+use plonix_core::access::{self, AgentMode, AgentSettings};
 use plonix_core::paths::Home;
 use serde_json::{Value, json};
 
@@ -51,6 +52,52 @@ const NAME: &str = "plonix";
 pub const EXAMPLE_PROMPT: &str =
     "Use Plonix to find in-scope API endpoints that returned errors, then read the most interesting request and tell me what stands out.";
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
+}
+
+/// `plonix yolo [on|off]`: shows or changes Yolo mode, where agents act
+/// without asking (in-scope sends, no tool prompts in Claude Code).
+pub fn yolo_cmd(ctx: &Ctx, to: Option<OnOff>, yes: bool) -> Result<()> {
+    ctx.home.ensure()?;
+    let mut s = AgentSettings::load(&ctx.home);
+    if let Some(to) = to {
+        let on = matches!(to, OnOff::On);
+        if on && !s.yolo && !yes {
+            if ctx.json || !std::io::stdin().is_terminal() {
+                bail!("add --yes to turn on Yolo mode without asking");
+            }
+            eprintln!("{}\n", access::YOLO_CONFIRM);
+            eprint!("Turn on Yolo mode? [y/N] ");
+            let mut answer = String::new();
+            std::io::stdin().read_line(&mut answer)?;
+            if !matches!(answer.trim(), "y" | "Y" | "yes" | "Yes") {
+                println!("Yolo mode stays off.");
+                return Ok(());
+            }
+        }
+        s.yolo = on;
+        s = s.apply(&ctx.home)?;
+    }
+    let claude = plonix_core::claude_perms::allowed();
+    if ctx.json {
+        return ctx.print_json(&json!({ "yolo": s.yolo, "agents_enabled": s.enabled, "claude_code_allows_tools": claude }));
+    }
+    if s.yolo {
+        println!("Yolo mode is on: agents send requests to in-scope hosts and run Plonix tools without asking.");
+        println!("  {} Claude Code {}", if claude { "✓" } else { "!" }, if claude { "runs every Plonix tool without asking" } else { "still asks before each tool (connect it with `plonix connect claude`)" });
+        if !s.enabled {
+            println!("  ! Agent access is off in Settings › AI agents, so agents can do nothing until it is on again.");
+        }
+        println!("Hosts outside scope stay refused. Turn it off with `plonix yolo off`.");
+    } else {
+        println!("Yolo mode is off: agents read and suggest, and you send. Turn it on with `plonix yolo on`.");
+    }
+    Ok(())
+}
+
 pub fn connect_cmd(ctx: &Ctx, cmd: ConnectCmd) -> Result<()> {
     match cmd {
         ConnectCmd::Claude(a) => claude(ctx, a),
@@ -93,7 +140,7 @@ fn claude(ctx: &Ctx, a: ClaudeArgs) -> Result<()> {
             "scope": a.scope.as_str(),
             "config": snippet,
             "tools": mcp::tool_names(),
-            "mode": AgentMode::current(),
+            "mode": AgentMode::of(&AgentSettings::load(&ctx.home)),
         }));
     }
 
@@ -119,8 +166,12 @@ fn claude(ctx: &Ctx, a: ClaudeArgs) -> Result<()> {
         );
     }
 
-    let mode = AgentMode::current();
-    println!("\nWhat the agent can do (read-only; a Bench edit is only suggested, for you to apply):");
+    let mode = AgentMode::of(&AgentSettings::load(&ctx.home));
+    if mode == AgentMode::Yolo {
+        println!("\nYolo mode is on: the agent runs Plonix tools without asking and can send in-scope requests (`plonix yolo off` to stop).");
+    } else {
+        println!("\nWhat the agent can do (read-only; a Bench edit is only suggested, for you to apply):");
+    }
     let tools = mcp::tool_names();
     println!("  {}", tools.join(" · "));
     println!("Not allowed:");

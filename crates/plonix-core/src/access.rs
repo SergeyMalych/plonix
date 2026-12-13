@@ -5,10 +5,17 @@
 //! every agent request against the capability list of the current
 //! [`AgentMode`], so the limit holds even if the agent's client is changed.
 //!
-//! Today the only mode is [`AgentMode::ReadOnly`]: agents can look at
+//! By default agents are in [`AgentMode::ReadOnly`]: they can look at
 //! traffic, the map, detected technologies, scope and findings (and export
 //! findings as a report), and cannot send or replay requests, change scope,
 //! record, edit or delete findings or control the engine.
+//!
+//! [`AgentMode::Yolo`] is the user's own choice (Settings › AI agents, or
+//! `plonix agents yolo on`), never the agent's. On top of everything
+//! read-only allows, an agent may then send requests, but only to hosts
+//! accepted into scope: `/api/send` refuses every other host whoever calls
+//! it. Suggestions open on the Bench by themselves, and Claude Code stops
+//! asking before each Plonix tool (see [`crate::claude_perms`]).
 //!
 //! The one thing an agent may leave behind is a *suggestion*: an edited
 //! version of a request the user is working on in the Bench, or a new request
@@ -16,18 +23,8 @@
 //! memory for the user to review; it sends nothing, and only the user can
 //! apply it to the draft (and then send it themselves).
 //!
-//! # Adding an active mode later
-//!
-//! An opt-in mode that lets agents send and replay requests would:
-//! 1. add an `AgentMode::Active` variant, chosen by the user in the Agents
-//!    screen or with a CLI flag and stored per project (never by the agent);
-//! 2. list `POST /api/send` and `POST /api/replay` in [`capabilities`] for
-//!    that mode only. Those routes already refuse hosts that are not
-//!    accepted into scope, so an agent could never reach outside scope;
-//! 3. add matching MCP tools in `plonix mcp`, shown only when the engine
-//!    reports that mode.
-//!
-//! Scope changes and engine control stay user-only in every mode.
+//! Scope changes, findings, payload runs, Intercept, the Market and engine
+//! control stay user-only in every mode.
 //!
 //! # Settings
 //!
@@ -64,11 +61,15 @@ pub enum Caller {
 pub enum AgentMode {
     /// Look, never touch.
     ReadOnly,
+    /// Yolo mode, switched on by the user: also send in-scope requests,
+    /// without stopping to ask.
+    Yolo,
 }
 
 impl AgentMode {
-    pub fn current() -> Self {
-        AgentMode::ReadOnly
+    /// The mode the user's settings put agents in.
+    pub fn of(settings: &AgentSettings) -> Self {
+        if settings.yolo { AgentMode::Yolo } else { AgentMode::ReadOnly }
     }
 }
 
@@ -98,6 +99,8 @@ pub enum Group {
     Users,
     /// Suggesting edits to a Bench draft, for the user to review.
     Bench,
+    /// Sending in-scope requests. Only in Yolo mode, which is its switch.
+    Send,
 }
 
 impl Group {
@@ -148,6 +151,13 @@ const READ_ONLY: &[Capability] = &[
     Capability { method: "POST", path: "/api/bench/proposals", what: "Suggest a request, or an edit to a Bench request, for the user to review", group: Group::Bench },
 ];
 
+/// What Yolo mode adds to [`READ_ONLY`]. `/api/send` refuses any host that is
+/// not accepted into scope, whoever calls it.
+const YOLO_EXTRA: &[Capability] =
+    &[Capability { method: "POST", path: "/api/send", what: "Send a request to a host accepted into scope, and read the response", group: Group::Send }];
+
+static YOLO: std::sync::LazyLock<Vec<Capability>> = std::sync::LazyLock::new(|| READ_ONLY.iter().chain(YOLO_EXTRA).cloned().collect());
+
 /// Which captured traffic agents may see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -174,11 +184,18 @@ pub struct AgentSettings {
     pub context_budget: usize,
     /// Each request or response body in a hand-off is clipped to this.
     pub max_body_chars: usize,
+    /// Yolo mode: agents act without asking. They may send in-scope
+    /// requests, their suggestions open on the Bench by themselves, and
+    /// Claude Code is told to stop asking before each Plonix tool.
+    pub yolo: bool,
+    /// Whether Plonix put the allow rule into Claude Code's settings (so
+    /// turning Yolo mode off takes away only what Plonix added).
+    pub yolo_rule_added: bool,
 }
 
 impl Default for AgentSettings {
     fn default() -> Self {
-        Self { enabled: true, data: DataScope::InScope, off: vec![], context_budget: 8000, max_body_chars: 4000 }
+        Self { enabled: true, data: DataScope::InScope, off: vec![], context_budget: 8000, max_body_chars: 4000, yolo: false, yolo_rule_added: false }
     }
 }
 
@@ -207,7 +224,7 @@ impl AgentSettings {
 
     /// Keeps values in sane bounds whatever the file or request said.
     pub fn sanitized(mut self) -> Self {
-        self.off.retain(|g| *g != Group::Basics);
+        self.off.retain(|g| *g != Group::Basics && *g != Group::Send);
         self.off.dedup();
         self.context_budget = self.context_budget.clamp(500, 200_000);
         self.max_body_chars = self.max_body_chars.clamp(200, 100_000);
@@ -236,9 +253,15 @@ fn group_key(g: Group) -> String {
 /// where the engine has always kept them.
 pub fn settings_section() -> Section {
     let mut s = Section::new(SETTINGS_SECTION, "AI agents", Level::Global)
-        .describe("What AI agents such as Claude Code may read from your projects, and how much an \"Ask Claude\" hand-off may carry. Agents can only read (and suggest Bench edits for you to apply); they can never change these settings.")
+        .describe("What AI agents such as Claude Code may read from your projects, and how much an \"Ask Claude\" hand-off may carry. Agents read and suggest; in Yolo mode they also act for you. They can never change these settings.")
         .order(40)
         .field(Field::toggle("enabled", "Let AI agents read projects", true).group("Access").help("When off, every agent request is refused."))
+        .field(
+            Field::toggle("yolo", "Yolo mode: let Claude act without asking", false)
+                .group("Access")
+                .help("Claude Code stops asking before each Plonix tool, can send requests to in-scope hosts and see the answers, and its suggested requests open on the Bench by themselves. Hosts outside scope stay refused.")
+                .confirm(YOLO_CONFIRM),
+        )
         .field(
             Field::choice("data", "Agents see", "in_scope", &[("in_scope", "In-scope hosts only"), ("all", "Everything captured")])
                 .group("Access")
@@ -254,13 +277,14 @@ pub fn settings_section() -> Section {
             .help("Above this, Plonix asks you to confirm or trim before handing context to Claude Code."),
     )
     .field(Field::number("max_body_chars", "Clip each body to", 4000, 200, 100_000).unit("characters").group("Ask Claude"))
-    .stored_by(|home| AgentSettings::load(home).to_values(), |home, v| AgentSettings::from_values(v).sanitized().save(home))
+    .stored_by(|home| AgentSettings::load(home).to_values(), |home, v| AgentSettings::from_values(v).apply(home).map(|_| ()))
 }
 
 impl AgentSettings {
     pub fn to_values(&self) -> Values {
         let mut v = Values::new();
         v.insert("enabled".into(), json!(self.enabled));
+        v.insert("yolo".into(), json!(self.yolo));
         v.insert("data".into(), json!(if self.in_scope_only() { "in_scope" } else { "all" }));
         for (g, _) in Group::SWITCHABLE {
             v.insert(group_key(*g), json!(self.group_on(*g)));
@@ -275,11 +299,32 @@ impl AgentSettings {
         let num = |k: &str, def: usize| v.get(k).and_then(Value::as_u64).map(|n| n as usize).unwrap_or(def);
         Self {
             enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(d.enabled),
+            yolo: v.get("yolo").and_then(Value::as_bool).unwrap_or(d.yolo),
+            yolo_rule_added: d.yolo_rule_added,
             data: if v.get("data").and_then(Value::as_str) == Some("all") { DataScope::All } else { DataScope::InScope },
             off: Group::SWITCHABLE.iter().filter(|(g, _)| v.get(&group_key(*g)).and_then(Value::as_bool) == Some(false)).map(|(g, _)| *g).collect(),
             context_budget: num("context_budget", d.context_budget),
             max_body_chars: num("max_body_chars", d.max_body_chars),
         }
+    }
+}
+
+/// What the person reads before Yolo mode turns on.
+pub const YOLO_CONFIRM: &str = "Claude will run Plonix tools without asking you first, and can send requests to hosts in scope and read the answers. \
+Requests to hosts outside scope are still refused, and everything Claude sends shows in Traffic. Turn it off here at any time.";
+
+impl AgentSettings {
+    /// Saves these settings as the user's new choice, keeping Claude Code's
+    /// permissions in step with Yolo mode. Returns what was saved.
+    pub fn apply(mut self, home: &Home) -> Result<Self> {
+        let old = Self::load(home);
+        self.yolo_rule_added = old.yolo_rule_added;
+        self = self.sanitized();
+        if self.yolo != old.yolo || (self.yolo && !old.yolo_rule_added) {
+            self.yolo_rule_added = crate::claude_perms::sync(self.yolo, self.yolo_rule_added);
+        }
+        self.save(home)?;
+        Ok(self)
     }
 }
 
@@ -315,8 +360,7 @@ impl SharedAgentSettings {
     }
 
     pub fn set(&self, new: AgentSettings) -> Result<AgentSettings> {
-        let new = new.sanitized();
-        new.save(&self.home)?;
+        let new = new.apply(&self.home)?;
         *self.cached.write().unwrap() = (Self::stamp(&self.home), new.clone());
         Ok(new)
     }
@@ -346,7 +390,7 @@ impl Refusal {
         match self {
             Refusal::Disabled => "agent access to Plonix is turned off; the user can turn it on in Settings › AI agents",
             Refusal::NotAllowed => {
-                "agents have read-only access: they can read traffic, the map, scope and findings, but not send requests or change anything"
+                "agents can read traffic, the map, scope and findings, but not change anything; sending in-scope requests needs Yolo mode, which only the user can turn on in Settings › AI agents"
             }
             Refusal::SwitchedOff => "the user has switched this capability off for agents in Settings › AI agents",
         }
@@ -384,6 +428,7 @@ pub fn check(mode: AgentMode, settings: &AgentSettings, method: &str, path: &str
 pub fn capabilities(mode: AgentMode) -> &'static [Capability] {
     match mode {
         AgentMode::ReadOnly => READ_ONLY,
+        AgentMode::Yolo => &YOLO,
     }
 }
 
@@ -398,6 +443,15 @@ pub fn not_allowed(mode: AgentMode) -> &'static [&'static str] {
             "Install, update or remove anything from the Market",
             "See, edit, forward or drop requests held in Intercept",
             "Apply a suggested edit to a Bench draft, or start a payload run",
+        ],
+        AgentMode::Yolo => &[
+            "Send requests to hosts outside scope",
+            "Accept, reject or remove scope rules",
+            "Record, edit or delete findings",
+            "Open browsers, sign in to the window or stop the engine",
+            "Install, update or remove anything from the Market",
+            "See, edit, forward or drop requests held in Intercept",
+            "Start a payload run, or send as a saved user",
         ],
     }
 }
@@ -612,6 +666,30 @@ mod tests {
         assert_eq!(check(AgentMode::ReadOnly, &s, "POST", "/api/bench/proposals"), Ok(()));
         s.off = vec![Group::Bench];
         assert_eq!(check(AgentMode::ReadOnly, &s, "POST", "/api/bench/proposals"), Err(Refusal::SwitchedOff));
+    }
+
+    #[test]
+    fn yolo_mode_adds_in_scope_sends_and_nothing_else() {
+        let mut s = AgentSettings::default();
+        assert_eq!(AgentMode::of(&s), AgentMode::ReadOnly);
+        s.yolo = true;
+        let m = AgentMode::of(&s);
+        assert_eq!(m, AgentMode::Yolo);
+        assert_eq!(check(m, &s, "POST", "/api/send"), Ok(()));
+        for (method, path) in [("POST", "/api/replay"), ("POST", "/api/run"), ("POST", "/api/scan"), ("POST", "/api/scope/accept"), ("POST", "/api/findings"), ("PUT", "/api/agents/settings"), ("POST", "/api/agents/connect"), ("POST", "/api/intercept/1/forward")] {
+            assert_eq!(check(m, &s, method, path), Err(Refusal::NotAllowed), "{method} {path}");
+        }
+        // Every read-only capability is still there, plus the one send.
+        assert_eq!(capabilities(m).len(), READ_ONLY.len() + 1);
+        // The user's switches still apply; sending is not one of them.
+        s.off = vec![Group::Send, Group::Traffic];
+        let s = s.sanitized();
+        assert_eq!(s.off, vec![Group::Traffic]);
+        assert_eq!(check(m, &s, "GET", "/api/traffic/1"), Err(Refusal::SwitchedOff));
+        let off = AgentSettings { enabled: false, ..s.clone() };
+        assert_eq!(check(m, &off, "POST", "/api/send"), Err(Refusal::Disabled));
+        // Round-trips through the settings form; the rule bookkeeping is kept apart.
+        assert!(AgentSettings::from_values(&s.to_values()).yolo);
     }
 
     #[test]

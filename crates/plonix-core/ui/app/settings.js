@@ -36,7 +36,12 @@ async function renderSettings(main) {
         return { applies: 'now' };
       }
       const r = await api('/api/settings/' + section, { method: 'PUT', body: { values } });
-      if (section === 'agents') loadAgentSettings();
+      if (section === 'agents') {
+        loadAgentSettings();
+        // The Yolo mode pill comes and goes with the setting.
+        S.status = await api('/api/status').catch(() => S.status);
+        updateChrome();
+      }
       if (section === 'intercept') loadIntercept();
       if (section === 'proxy') {
         S.status = await api('/api/status');
