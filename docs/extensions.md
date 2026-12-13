@@ -76,7 +76,7 @@ A program extension has no code of its own. Its manifest has `"runtime": "progra
 
 The Market ships three: `secret-sweep` (scan), `subdomain-discovery` (enumerate), and `parameter-probe` (probe).
 
-A code extension can also be a passive analyzer with no program, like the Market's `js-endpoints`: it reads captured JavaScript and pulls out the API paths and URLs the code references, so endpoints nothing has visited yet stand out in the Lens. It is a WebAssembly extension in [`examples/extensions/js-endpoints`](../examples/extensions/js-endpoints), built the same way as `security-headers`.
+A code extension can also be a passive analyzer with no program, like the Market's `js-endpoints`: it reads captured JavaScript and pulls out the API paths and URLs the code references, so endpoints nothing has visited yet stand out: in the Lens on the script, and in the [Map](map.md) under the host they belong to. It is a WebAssembly extension in [`examples/extensions/js-endpoints`](../examples/extensions/js-endpoints), built the same way as `security-headers`.
 
 ### Package format
 
@@ -102,9 +102,11 @@ This first slice uses plain WebAssembly modules (no component model yet) with a 
 | `note` | `(exchange_id: i64, tag_ptr, tag_len, text_ptr, text_len: i32) -> i32` | `passive-analysis` |
 | `propose_finding` | `(severity: i32, title_ptr, title_len, desc_ptr, desc_len, ids_ptr, ids_count: i32) -> i32` | `propose-findings` |
 
-The module exports its `memory`, `plonix_alloc(len: i32) -> i32` (a buffer for the engine to write into) and `plonix_analyze(ptr: i32, len: i32) -> i32` (0 for success). The engine writes a batch as JSON, `{"api": 1, "exchanges": [...]}`, where each exchange has `id`, `method`, `scheme`, `host`, `port`, `path`, `query`, `in_scope`, `request_headers`, `request_body`, `status`, `mime`, `response_headers` and `response_body` (bodies as text, cut at 64 KiB, with `*_truncated` flags).
+The module exports its `memory`, `plonix_alloc(len: i32) -> i32` (a buffer for the engine to write into) and `plonix_analyze(ptr: i32, len: i32) -> i32` (0 for success). The engine writes a batch as JSON, `{"api": 1, "exchanges": [...]}`, where each exchange has `id`, `method`, `scheme`, `host`, `port`, `path`, `query`, `in_scope`, `request_headers`, `request_body`, `status`, `mime`, `response_headers` and `response_body` (bodies as text, decompressed, cut at 64 KiB, with `*_truncated` flags). A JavaScript response longer than that is handed over in overlapping 64 KiB parts, up to 2 MiB, each with the same `id`, so a large bundle is read past its start.
 
-Host functions return 0 when they accept, -1 for invalid input (outside memory, not UTF-8, too long, control or invisible characters), -2 when the per-call limit is reached (200 notes, 20 proposals) and -3 for an exchange id that was not in the batch. Severity is 0 info to 4 critical. Tags are up to 40 characters, notes 500, titles 120, descriptions 4000.
+Host functions return 0 when they accept, -1 for invalid input (outside memory, not UTF-8, too long, control or invisible characters), -2 when the per-call limit is reached (200 notes, 20 proposals) and -3 for an exchange id that was not in the batch. Severity is 0 info to 4 critical. Tags are up to 40 characters, notes 4000, titles 120, descriptions 4000.
+
+A note tagged `endpoints in script` lists endpoints the script references, separated by spaces after the first `: ` (`3 endpoints: /api/a  /api/b  https://api.example.com/v2/c`). Plonix keeps those and lists them in the Map: an address under its own host, and a path under the host of the page that loaded the script (its Referer), or under the host of an API base address the same script names (`https://api.example.com/v2` claims paths starting `/v2/`).
 
 ### Limits
 

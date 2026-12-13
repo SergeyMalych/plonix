@@ -17,6 +17,103 @@ pub(super) struct ExtensionState {
 /// Exchanges handed to an extension in one call.
 const EXTENSION_BATCH: usize = 10;
 
+/// A note with this tag lists endpoints found in a script, separated by
+/// whitespace after the first `: ` (`3 endpoints: /api/a  /api/b  https://h/x`).
+/// The engine keeps them for the Map. `js-endpoints` writes these.
+pub const SCRIPT_ENDPOINTS_TAG: &str = "endpoints in script";
+
+/// Most endpoints kept from one script.
+const MAX_SCRIPT_ENDPOINTS: usize = 200;
+
+/// Endpoints captured scripts reference for one host (see [`Engine::script_endpoints`]).
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptEndpoints {
+    pub host: String,
+    /// Not visited first, then by path.
+    pub endpoints: Vec<ScriptEndpoint>,
+    /// Enabled extensions that can find them, so the Map can say how to fill it.
+    pub readers: Vec<String>,
+    /// Hosts not decided in Scope yet that serve scripts this host's pages
+    /// load, with how many: extensions do not read them until accepted.
+    pub outside: Vec<OutsideScripts>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OutsideScripts {
+    pub host: String,
+    pub scripts: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptEndpoint {
+    /// The path with ids and tokens folded, as the Map shows paths.
+    pub path: String,
+    /// The path as the script wrote it, for the Bench.
+    pub example: String,
+    /// The query string the script wrote, if any.
+    pub query: String,
+    /// Whether captured traffic already reached this path, by any method.
+    pub visited: bool,
+    pub extension: String,
+    /// The scripts it was found in, newest first, at most five.
+    pub scripts: Vec<ScriptRef>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptRef {
+    pub exchange_id: i64,
+    pub url: String,
+}
+
+/// The endpoints listed in a [`SCRIPT_ENDPOINTS_TAG`] note.
+fn endpoints_in_note(text: &str) -> impl Iterator<Item = &str> {
+    text.split_once(": ").map_or("", |(_, list)| list).split_whitespace()
+}
+
+/// Which host each endpoint found in a script belongs to, with its path
+/// (and query). An address names its own host. A bare path is fetched by
+/// the page that loaded the script, so it belongs to the page's host (from
+/// the Referer), not to a CDN the script came from; without a Referer, the
+/// script's own. When the same script names an API base such as
+/// `https://api.shop.example/v1`, a path under `/v1/` belongs to that API's
+/// host instead (an in-scope one first when two bases tie). Anything that is
+/// neither an address nor a rooted path is dropped.
+pub fn endpoint_homes<'a>(script: &Exchange, endpoints: impl Iterator<Item = &'a str>, in_scope: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    let clean = |e: &&str| e.len() <= 256 && !e.chars().any(|c| c.is_control() || c.is_whitespace() || crate::detect::is_invisible(c));
+    let mut absolute = vec![];
+    let mut rooted = vec![];
+    for e in endpoints.filter(clean) {
+        if let Some((_, authority, path)) = crate::crawl::split_url(e) {
+            let host = crate::scope::normalize_host(authority);
+            if !host.is_empty() && path.starts_with('/') {
+                absolute.push((host, path.to_string()));
+            }
+        } else if e.starts_with('/') && !e.starts_with("//") && e.len() > 1 {
+            rooted.push(e.to_string());
+        }
+    }
+    let page = crate::model::header(&script.req_headers, "referer").map(crate::scope::normalize_host).filter(|h| !h.is_empty());
+    let page = page.unwrap_or_else(|| script.host.to_ascii_lowercase());
+    let bases: Vec<(&str, &str)> = absolute
+        .iter()
+        .map(|(h, p)| (h.as_str(), p.split(['?', '#']).next().unwrap_or("").trim_end_matches('/')))
+        .filter(|(_, p)| p.len() > 1)
+        .collect();
+    let mut claimed: Vec<(&str, &str)> = vec![];
+    let mut out: Vec<(String, String)> = vec![];
+    for path in rooted {
+        let under = |base: &str| path.len() > base.len() && path.starts_with(base) && matches!(path.as_bytes().get(base.len()), Some(b'/' | b'?'));
+        let best = bases.iter().filter(|(_, b)| under(b)).max_by_key(|(h, b)| (b.len(), in_scope(h)));
+        if let Some(base) = best {
+            claimed.push(*base);
+        }
+        out.push((best.map_or_else(|| page.clone(), |(h, _)| h.to_string()), path));
+    }
+    // A base that claimed paths is a prefix, not an endpoint of its own.
+    let own = absolute.iter().filter(|(h, p)| p.len() > 1 && !claimed.contains(&(h.as_str(), p.split(['?', '#']).next().unwrap_or("").trim_end_matches('/'))));
+    own.cloned().chain(out).collect()
+}
+
 /// What running an extension over captured traffic did.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ExtensionRun {
@@ -28,6 +125,8 @@ pub struct ExtensionRun {
     pub proposed: usize,
     /// For a subdomain finder: new subdomains it added to Scope as suggestions.
     pub suggested: usize,
+    /// Endpoints it found in scripts that were new to the Map.
+    pub endpoints: usize,
     /// Captured requests to hosts outside scope that it was not allowed to read.
     pub skipped: usize,
     /// Lines it logged, capped.
@@ -118,7 +217,11 @@ impl Engine {
     /// Runs one extension over exchanges it may see: in-scope ones, and the
     /// rest only with `read-out-of-scope`. A fault switches it off with the
     /// reason, and never reaches further than this call.
-    fn run_extension(&self, ext: &Loaded, exchanges: &[Exchange]) -> Result<(sandbox::Output, usize), sandbox::Fault> {
+    ///
+    /// With `whole`, a long script is read in all its parts (one call each,
+    /// so each gets the full CPU budget); without, only its first part, which
+    /// keeps the Lens quick.
+    fn run_extension(&self, ext: &Loaded, exchanges: &[Exchange], whole: bool) -> Result<(sandbox::Output, usize), sandbox::Fault> {
         let Runner::Wasm(compiled) = &ext.runner else { return Ok((sandbox::Output::default(), 0)) };
         let rules = self.rules();
         let out_of_scope = ext.granted.contains(&Capability::ReadOutOfScope);
@@ -127,9 +230,53 @@ impl Engine {
         if visible.is_empty() || !ext.granted.contains(&Capability::ReadTraffic) {
             return Ok((sandbox::Output::default(), 0));
         }
-        let ids: Vec<i64> = visible.iter().map(|(ex, _)| ex.id).collect();
-        let batch = sandbox::batch_json(&visible);
-        match sandbox::analyze(compiled, &ext.granted, &batch, &ids, *self.extension_limits.read().unwrap()) {
+        // Bodies decompressed, long scripts in parts. A call holds at most
+        // EXTENSION_BATCH exchanges and about one part's worth of body text:
+        // reading 64 KB of dense script takes close to half the CPU budget.
+        let views: Vec<(Exchange, bool)> = visible
+            .iter()
+            .flat_map(|(ex, in_scope)| sandbox::views(ex).into_iter().take(if whole { usize::MAX } else { 1 }).map(|v| (v, *in_scope)))
+            .collect();
+        let mut calls: Vec<&[(Exchange, bool)]> = vec![];
+        let (mut start, mut bytes) = (0, 0);
+        for (i, (ex, _)) in views.iter().enumerate() {
+            let size = ex.req_body.len().min(sandbox::MAX_BODY) + ex.resp_body.len().min(sandbox::MAX_BODY);
+            if i > start && (i - start == EXTENSION_BATCH || bytes + size > sandbox::MAX_BODY) {
+                calls.push(&views[start..i]);
+                (start, bytes) = (i, 0);
+            }
+            bytes += size;
+        }
+        if start < views.len() {
+            calls.push(&views[start..]);
+        }
+        let limits = *self.extension_limits.read().unwrap();
+        let mut out = sandbox::Output::default();
+        let mut result = Ok(());
+        for call in calls {
+            let refs: Vec<(&Exchange, bool)> = call.iter().map(|(ex, in_scope)| (ex, *in_scope)).collect();
+            let ids: Vec<i64> = refs.iter().map(|(ex, _)| ex.id).collect();
+            match sandbox::analyze(compiled, &ext.granted, &sandbox::batch_json(&refs), &ids, limits) {
+                Ok(part) => {
+                    out.notes.extend(part.notes);
+                    out.proposals.extend(part.proposals);
+                    out.logs.extend(part.logs);
+                    out.refused += part.refused;
+                    out.fuel_used += part.fuel_used;
+                    if out.status == 0 {
+                        out.status = part.status;
+                    }
+                }
+                Err(fault) => {
+                    result = Err(fault);
+                    break;
+                }
+            }
+        }
+        // The same note can come from two parts of one script.
+        let mut seen = BTreeSet::new();
+        out.notes.retain(|n| seen.insert((n.exchange_id, n.tag.clone(), n.text.clone())));
+        match result.map(|()| out) {
             Ok(out) => {
                 for line in &out.logs {
                     tracing::info!("extension {}: {line}", ext.name);
@@ -167,6 +314,66 @@ impl Engine {
         self.add_extension_findings(&ext.name, findings)
     }
 
+    /// Keeps the endpoints an extension listed in a note tagged
+    /// [`SCRIPT_ENDPOINTS_TAG`] on a captured script, each under the host it
+    /// belongs to, so the Map can show them. Returns how many are new.
+    fn store_script_endpoints(&self, ext: &Loaded, notes: &[sandbox::Note], exchanges: &[Exchange]) -> Result<usize> {
+        let mut added = 0;
+        let rules = self.rules();
+        let ids: BTreeSet<i64> = notes.iter().filter(|n| n.tag == SCRIPT_ENDPOINTS_TAG).map(|n| n.exchange_id).collect();
+        for id in ids {
+            let Some(script) = exchanges.iter().find(|ex| ex.id == id) else { continue };
+            // A long script comes back as one note per part; an API base named
+            // in one part claims paths in the others.
+            let listed = notes.iter().filter(|n| n.exchange_id == id && n.tag == SCRIPT_ENDPOINTS_TAG).flat_map(|n| endpoints_in_note(&n.text));
+            let mut found = endpoint_homes(script, listed, |h| rules.in_scope(h));
+            found.truncate(MAX_SCRIPT_ENDPOINTS);
+            if !found.is_empty() {
+                added += self.store.put_script_endpoints(script.id, &ext.name, &found)?;
+            }
+        }
+        Ok(added)
+    }
+
+    /// Endpoints found in captured scripts that belong to this host, each
+    /// marked visited when captured traffic already reached it.
+    pub fn script_endpoints(&self, host: &str) -> Result<ScriptEndpoints> {
+        let host = host.to_ascii_lowercase();
+        let seen = self.store.endpoints(&host)?;
+        let mut out: Vec<ScriptEndpoint> = vec![];
+        for (endpoint, exchange_id, script, extension) in self.store.script_endpoints(&host)? {
+            let path = endpoint.split(['?', '#']).next().unwrap_or("/").to_string();
+            let folded = crate::store::fold_path(&path);
+            if let Some(e) = out.iter_mut().find(|e| e.path == folded) {
+                if e.scripts.len() < 5 && !e.scripts.iter().any(|s| s.exchange_id == exchange_id) {
+                    e.scripts.push(ScriptRef { exchange_id, url: script });
+                }
+                continue;
+            }
+            let visited = seen.iter().any(|s| crate::apispec::path_matches(&folded, &s.path));
+            let query = endpoint.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or("").to_string()).unwrap_or_default();
+            out.push(ScriptEndpoint { path: folded, example: path, query, visited, extension, scripts: vec![ScriptRef { exchange_id, url: script }] });
+        }
+        out.sort_by(|a, b| a.visited.cmp(&b.visited).then_with(|| a.path.cmp(&b.path)));
+        let set = self.extensions();
+        let readers = set.extensions.iter().filter(|e| matches!(e.runner, Runner::Wasm(_)) && e.granted.contains(&Capability::PassiveAnalysis)).map(|e| e.name.clone()).collect();
+        let rules = self.rules();
+        let mut outside: Vec<OutsideScripts> = vec![];
+        for (_, script_host) in self.store.scripts_loaded_by(&host)? {
+            // Accepted ones are read; rejected ones the user kept out on purpose.
+            if rules.decide(&script_host) != crate::scope::Decision::Unknown {
+                continue;
+            }
+            match outside.iter_mut().find(|o| o.host == script_host) {
+                Some(o) => o.scripts += 1,
+                None => outside.push(OutsideScripts { host: script_host, scripts: 1 }),
+            }
+        }
+        outside.sort_by(|a, b| b.scripts.cmp(&a.scripts).then_with(|| a.host.cmp(&b.host)));
+        outside.truncate(5);
+        Ok(ScriptEndpoints { host, endpoints: out, readers, outside })
+    }
+
     /// Hands newly recorded exchanges to every enabled extension.
     fn feed_extensions(&self, ids: &[i64]) {
         let set = self.extensions();
@@ -182,10 +389,13 @@ impl Engine {
                 continue;
             }
             for chunk in exchanges.chunks(EXTENSION_BATCH) {
-                match self.run_extension(ext, chunk) {
+                match self.run_extension(ext, chunk, true) {
                     Ok((out, _)) => {
                         if let Err(e) = self.store_proposals(ext, &out.proposals) {
                             tracing::error!("extension {}: storing its findings: {e:#}", ext.name);
+                        }
+                        if let Err(e) = self.store_script_endpoints(ext, &out.notes, chunk) {
+                            tracing::error!("extension {}: storing the endpoints it found: {e:#}", ext.name);
                         }
                     }
                     Err(_) => break,
@@ -255,11 +465,12 @@ impl Engine {
             let Some(tail) = batch.last() else { break };
             last = tail.id;
             run.skipped += self.out_of_scope_for(ext, &batch);
-            match self.run_extension(ext, &batch) {
+            match self.run_extension(ext, &batch, true) {
                 Ok((out, seen)) => {
                     run.exchanges += seen;
                     run.notes += out.notes.len();
                     run.proposed += self.store_proposals(ext, &out.proposals)?;
+                    run.endpoints += self.store_script_endpoints(ext, &out.notes, &batch)?;
                     run.logs.extend(out.logs.into_iter().take(50usize.saturating_sub(run.logs.len())));
                 }
                 Err(fault) => {
@@ -297,7 +508,10 @@ impl Engine {
                 }
                 continue;
             }
-            let Ok((result, _)) = self.run_extension(ext, std::slice::from_ref(ex)) else { continue };
+            let Ok((result, _)) = self.run_extension(ext, std::slice::from_ref(ex), false) else { continue };
+            if let Err(e) = self.store_script_endpoints(ext, &result.notes, std::slice::from_ref(ex)) {
+                tracing::error!("extension {}: storing the endpoints it found: {e:#}", ext.name);
+            }
             let from = format!("From the extension {} {}, not from Plonix", ext.name, ext.version);
             let notes = result.notes.into_iter().map(|n| (n.tag, n.text));
             let proposals = result.proposals.into_iter().map(|p| (format!("proposes: {}", p.severity), p.title));

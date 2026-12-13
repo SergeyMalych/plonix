@@ -61,7 +61,7 @@ const MAX_NOTES: usize = 200;
 const MAX_PROPOSALS: usize = 20;
 const MAX_LOGS: usize = 50;
 const MAX_TAG: usize = 40;
-const MAX_NOTE: usize = 500;
+const MAX_NOTE: usize = 4000;
 const MAX_TITLE: usize = 120;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_LOG: usize = 300;
@@ -333,6 +333,98 @@ fn linker(caps: &[Capability]) -> Linker<Host> {
     l
 }
 
+/// A long script is handed over in parts of [`MAX_BODY`], up to this much of it.
+pub const MAX_SCRIPT: usize = 2 * 1024 * 1024;
+/// Whether a response is JavaScript, by its type or the path's ending.
+pub fn is_script(ex: &Exchange) -> bool {
+    let m = ex.mime();
+    let p = ex.path.to_ascii_lowercase();
+    m.contains("javascript") || m.contains("ecmascript") || p.ends_with(".js") || p.ends_with(".mjs")
+}
+
+/// What an extension is handed for one exchange: the exchange with its
+/// bodies decompressed (so it reads text, not gzip), and a JavaScript
+/// response longer than [`MAX_BODY`] split into overlapping parts that each
+/// carry the same id, so a large bundle is read past its first 64 KB.
+/// Parts are cut between string literals (see [`script_parts`]).
+pub fn views(ex: &Exchange) -> Vec<Exchange> {
+    let plain = |headers: &crate::model::Headers| -> crate::model::Headers {
+        headers.iter().filter(|(k, _)| !k.eq_ignore_ascii_case("content-encoding")).cloned().collect()
+    };
+    let mut base = ex.clone();
+    if crate::model::header(&ex.req_headers, "content-encoding").is_some() {
+        base.req_body = crate::codec::decode_body(&ex.req_headers, &ex.req_body);
+        base.req_headers = plain(&ex.req_headers);
+    }
+    if crate::model::header(&ex.resp_headers, "content-encoding").is_some() {
+        base.resp_body = crate::codec::decode_body(&ex.resp_headers, &ex.resp_body);
+        base.resp_headers = plain(&ex.resp_headers);
+    }
+    if base.resp_body.len() <= MAX_BODY || !is_script(&base) {
+        return vec![base];
+    }
+    let body = std::mem::take(&mut base.resp_body);
+    script_parts(&body[..body.len().min(MAX_SCRIPT)], MAX_BODY)
+        .into_iter()
+        .map(|(start, stop)| {
+            let mut part = base.clone();
+            part.resp_body = body[start..stop].to_vec();
+            part.resp_truncated = ex.resp_truncated || stop < body.len();
+            part
+        })
+        .collect()
+}
+
+/// String literals longer than this are left out of a script read in parts:
+/// embedded data, never an address.
+const LONG_LITERAL: usize = 4096;
+
+/// Where to cut a script into parts of at most `max` bytes, as (start, end)
+/// ranges. Cuts fall between string literals, never inside one, so each
+/// part reads as the whole script would; a literal longer than
+/// [`LONG_LITERAL`] is left out, since cutting through it would turn the
+/// code after it into a string. A literal left open at the end is cut into
+/// plain parts.
+fn script_parts(src: &[u8], max: usize) -> Vec<(usize, usize)> {
+    let room = max.saturating_sub(LONG_LITERAL).max(1);
+    let mut parts = vec![];
+    let mut start = 0;
+    let (mut quote, mut lit): (Option<u8>, usize) = (None, 0);
+    let mut i = 0;
+    while i < src.len() {
+        let b = src[i];
+        match quote {
+            None => {
+                if i - start >= room {
+                    parts.push((start, i));
+                    start = i;
+                }
+                if matches!(b, b'"' | b'\'' | b'`') {
+                    (quote, lit) = (Some(b), i);
+                }
+            }
+            Some(_) if b == b'\\' => i += 1,
+            Some(q) if b == q => {
+                quote = None;
+                if i - lit > LONG_LITERAL {
+                    if lit > start {
+                        parts.push((start, lit));
+                    }
+                    start = i + 1;
+                }
+            }
+            Some(_) => {}
+        }
+        i += 1;
+    }
+    while start < src.len() {
+        let end = (start + max).min(src.len());
+        parts.push((start, end));
+        start = end;
+    }
+    parts
+}
+
 /// The JSON an extension receives: the exchanges it may see, with bodies
 /// as text cut to [`MAX_BODY`]. `in_scope` says whether each host is accepted.
 pub fn batch_json(exchanges: &[(&Exchange, bool)]) -> Vec<u8> {
@@ -433,6 +525,42 @@ fn fault(e: wasmi::Error) -> Fault {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_scripts_are_cut_between_strings() {
+        let src = format!("{}a(\"/one\"); b(\"/two\"); c('/three')", "x;".repeat(4000));
+        let max = LONG_LITERAL + 20;
+        let parts = script_parts(src.as_bytes(), max);
+        let text: Vec<&str> = parts.iter().map(|(a, b)| &src[*a..*b]).collect();
+        assert!(text.len() > 1);
+        assert_eq!(text.concat(), src, "short scripts parts join up again");
+        for t in &text {
+            assert!(t.len() <= max);
+            assert_eq!(t.matches(['"', '\'']).count() % 2, 0, "cut inside a string: {t:?}");
+        }
+        // A huge literal is left out, and the code after it still reads as code.
+        let src = format!("a(\"/one\"); pad = \"{}\"; b(\"/two\")", "z".repeat(3 * LONG_LITERAL));
+        let parts = script_parts(src.as_bytes(), 2 * LONG_LITERAL);
+        let text: Vec<&str> = parts.iter().map(|(a, b)| &src[*a..*b]).collect();
+        assert_eq!(text, vec!["a(\"/one\"); pad = ", "; b(\"/two\")"]);
+    }
+
+    #[test]
+    fn compressed_bodies_are_handed_over_decoded() {
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(b"fetch('/api/x')").unwrap();
+        let ex = Exchange {
+            path: "/app.js".into(),
+            resp_headers: vec![("Content-Type".into(), "application/javascript".into()), ("Content-Encoding".into(), "gzip".into())],
+            resp_body: gz.finish().unwrap(),
+            ..Default::default()
+        };
+        let v = views(&ex);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].resp_body, b"fetch('/api/x')");
+        assert!(crate::model::header(&v[0].resp_headers, "content-encoding").is_none());
+    }
 
     const EXAMPLE: &[u8] = include_bytes!("../../../examples/extensions/security-headers/security_headers.wasm");
     const ALL: &[Capability] = &[Capability::ReadTraffic, Capability::PassiveAnalysis, Capability::ProposeFindings];

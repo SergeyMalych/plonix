@@ -391,6 +391,18 @@ const TOUR_STEPS = [
     text: 'Every in-scope host, with the endpoints, parameters and technologies Plonix learned from the traffic. Order the list as you like and hide hosts you are done with. Click any endpoint to see its requests in place.',
   },
   {
+    view: 'map',
+    prep: () => {
+      M.sel = 'api.brightcart.example';
+      M.scriptsOpen = M.sel;
+      store('plonix.map.scripts', null);
+    },
+    target: ['#hostdetail .scriptsec', '#main .view'],
+    title: 'Found in scripts',
+    test: 'mapscripts',
+    text: 'With the js-endpoints extension on (Store), Plonix reads the app’s JavaScript as you browse and lists the API paths the code calls under the host they belong to, marked Not visited until your traffic reaches them. Each one opens on the Bench in a click.',
+  },
+  {
     view: 'bench',
     target: ['.reqbar', '#main .view'],
     title: 'Bench',
@@ -1010,6 +1022,37 @@ const TOUR_TESTS = {
       await t.wait(600);
       t.ring(['#railsecs', '#scopebody']);
       return `${host.trim()} is now in scope, accepted on ${why ? plural(why, 'piece', 'pieces') + ' of' : 'the'} evidence Plonix found while you browsed. The Bench, Scans and every check can reach it; anything you didn’t accept stays out.`;
+    },
+  },
+  mapscripts: {
+    run: async (t) => {
+      const host = 'api.brightcart.example';
+      M.sel = host;
+      store('plonix.map.scripts', null);
+      if (typeof drawHostList === 'function') drawHostList();
+      drawHostDetail();
+      const sec = await t.until(() => $('#hostdetail .scriptsec'));
+      if (!sec) return 'No endpoints were found in this host’s scripts.';
+      sec.scrollIntoView({ block: 'start' });
+      await t.wait(250);
+      t.ring(sec);
+      const rows = [...sec.querySelectorAll('tbody tr')];
+      const todo = rows.filter((tr) => !tr.classList.contains('seen'));
+      const found = `The app’s script calls ${plural(rows.length, 'endpoint')} on ${host}; ${todo.length} of them never showed up in the traffic.`;
+      const row = todo.find((tr) => /admin/.test(tr.textContent)) || todo[0];
+      if (!row) return found;
+      await t.wait(600);
+      t.ring(row);
+      await t.wait(700);
+      const before = R.tabs.length;
+      await t.press(row.querySelector('button.btn'));
+      const tab = await t.until(() => R.tabs.length > before && R.tabs[R.tabs.length - 1]);
+      if (!tab) return found;
+      TOUR.undo = dropTourTab(before);
+      await t.until(() => S.view === 'bench' && $('.reqbar'));
+      await t.wait(300);
+      t.ring('.reqbar');
+      return `${found} ${tab.url} is open on the Bench, ready to send when you are.`;
     },
   },
   map: {

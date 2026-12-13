@@ -16,6 +16,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/hosts", get(hosts))
         .route("/api/hosts/{host}/endpoints", get(endpoints))
         .route("/api/hosts/{host}/spec", get(host_spec))
+        .route("/api/hosts/{host}/script-endpoints", get(host_script_endpoints))
         .route("/api/tech", get(tech_all))
         .route("/api/tech/{host}", get(tech_host))
         .route("/api/har", get(har_export))
@@ -457,6 +458,20 @@ async fn exchange_spec(State(s): State<AppState>, caller: MaybeCaller, Path(id):
 
 /// The newest API description captured for a host (served by it, or
 /// describing it), or null.
+/// Endpoints captured scripts reference for this host (see
+/// `Engine::script_endpoints`), for the Map.
+async fn host_script_endpoints(State(s): State<AppState>, caller: MaybeCaller, Path(host): Path<String>) -> Response {
+    if agent_in_scope_only(&s, &caller) && !s.engine.rules().in_scope(&host) {
+        return outside_agent_data();
+    }
+    let engine = s.engine.clone();
+    match tokio::task::spawn_blocking(move || engine.script_endpoints(&host)).await {
+        Ok(Ok(found)) => Json(found).into_response(),
+        Ok(Err(e)) => internal(e),
+        Err(e) => internal(e.into()),
+    }
+}
+
 async fn host_spec(State(s): State<AppState>, caller: MaybeCaller, Path(host): Path<String>) -> Response {
     if agent_in_scope_only(&s, &caller) && !s.engine.rules().in_scope(&host) {
         return outside_agent_data();
