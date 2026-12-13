@@ -260,9 +260,10 @@ struct StarBody {
 /// whether to show the card now. Counted on this computer only.
 async fn ui_star(State(s): State<AppState>, Json(b): Json<StarBody>) -> Response {
     let Some(event) = crate::star::Event::parse(&b.event) else {
-        return err(StatusCode::BAD_REQUEST, "bad_event", "event must be open, finished, sent, later, never or starred");
+        return err(StatusCode::BAD_REQUEST, "bad_event", "event must be open, finished, sent, shown, later, never or starred");
     };
-    match crate::star::note(&s.home, event) {
+    let home = s.home.clone();
+    match tokio::task::spawn_blocking(move || crate::star::note(&home, event)).await.unwrap_or_else(|e| Err(anyhow::anyhow!(e))) {
         Ok(ask) => Json(json!({ "ask": ask })).into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "star_failed", &e.to_string()),
     }

@@ -34,6 +34,8 @@ function openFeedback() {
     h('div', { class: 'msep' }),
     item('issues', 'See what others reported'),
     h('div', { class: 'mnote', text: `Opens GitHub with your Plonix version and system filled in, nothing else. Please leave out tokens, cookies and target names.` }),
+    h('div', { class: 'msep' }),
+    h('button', { role: 'menuitem', class: 'fbitem', onclick: starFromMenu }, h('b', null, h('span', { class: 'fbstar', 'aria-hidden': 'true', text: '★ ' }), 'Star Plonix on GitHub'), h('span', { text: 'Helps other researchers find it.' })),
   );
   const r = btn ? btn.getBoundingClientRect() : { left: 8, right: 8, top: innerHeight - 8, bottom: innerHeight - 8 };
   showPopover(menu, r);
