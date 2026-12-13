@@ -143,6 +143,7 @@
 [data-style="studio"] .starcard { border-radius: 14px; }
 [data-style="studio"] .starcard .starmark { background: var(--st-yellow); color: #1e1c19; }
 [data-style="studio"] .starcard .starx { border-radius: 999px; }
+[data-style="studio"] .ctxmenu button.fbitem b .fbstar { color: var(--st-yellow); }
 
 /* first launch: usage statistics card, in the four flat primaries */
 [data-style="studio"] .ushape { gap: 2px; }
