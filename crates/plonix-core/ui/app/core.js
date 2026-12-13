@@ -572,6 +572,14 @@ const TOUR_STEPS = [
   },
   {
     view: 'settings',
+    prep: () => (S.settingsSection = 'agents'),
+    target: '.frow[data-key="yolo"] .fmain',
+    title: 'Yolo mode',
+    test: 'yolo',
+    text: 'When you want Claude to move faster, turn on Yolo mode: Claude Code stops asking before each Plonix tool, can send requests to in-scope hosts and read the answers, and its suggestions open on the Bench by themselves. It is off until you confirm it, a yellow Yolo mode pill shows while it is on, and hosts outside scope stay refused.',
+  },
+  {
+    view: 'settings',
     target: '.slist .sfind',
     title: 'Search settings',
     test: 'settingssearch',
@@ -1197,6 +1205,36 @@ const TOUR_TESTS = {
       return `You are now ${asDana}. The shop’s “who am I” endpoint answers ${asDana}, where the same request as Maya answers ${asMaya || 'Maya'}. Browse, use the Bench or run a scan and it all goes out as ${asDana.split(' ')[0]}, with no logging out and back in.`;
     },
     undo: () => S.acting && api('/api/users/acting', { method: 'PUT', body: { id: null } }).then(() => ((S.acting = null), drawActing())).catch(() => {}),
+  },
+  yolo: {
+    run: async (t) => {
+      const row = await t.until(() => $('.frow[data-key="yolo"]'));
+      if (!row) return 'Settings did not open.';
+      const sw = row.querySelector('input');
+      if (!sw.checked) {
+        // Show the question it asks first, then leave it off.
+        await t.press(sw);
+        const cancel = await t.until(() => row.querySelector('.fconfirm .btn:not(.primary)'));
+        t.ring(row.querySelector('.fconfirm'));
+        await t.wait(2200);
+        if (cancel) await t.press(cancel);
+      }
+      t.ring(row.querySelector('.fmain'));
+      // Claude's requests go through the same scope check as these two.
+      const tryOne = async (url) => {
+        try {
+          const ex = await api('/api/send', { method: 'POST', body: { method: 'GET', url, headers: [['Accept', 'application/json']] } });
+          return { ok: true, status: ex.status };
+        } catch (e) {
+          return { ok: false, code: e.code };
+        }
+      };
+      const inside = await tryOne('https://api.brightcart.example/v1/products');
+      const outside = await tryOne('https://collector.example/upload');
+      const inTxt = inside.ok ? `a request to the shop’s API went out and came back ${inside.status}` : `the shop’s API answered ${inside.code}`;
+      const outTxt = outside.ok ? 'a host outside scope went out too' : 'one to collector.example, outside scope, was refused before it left';
+      return `This is the question Yolo mode asks before it turns on; it stays off here. With it on, Claude’s requests pass the same check these two just did: ${inTxt}, and ${outTxt}.`;
+    },
   },
   settingssearch: {
     run: async (t) => {

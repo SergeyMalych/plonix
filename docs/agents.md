@@ -2,7 +2,9 @@
 
 Plonix lets an AI agent work with your live project: the traffic you captured, the map of the target, detected technologies, scope and findings. It does this through MCP, the protocol coding agents such as Claude Code use for tools.
 
-Agents get **read-only** access. They can look at everything the project holds and cannot send requests, change scope or record, edit or delete findings. The one thing they can leave behind is a *suggested edit* to a request you are editing on the Bench, which you review and apply yourself (see [Suggested Bench edits](#suggested-bench-edits)). The engine enforces this, not the agent.
+Agents get **read-only** access by default. They can look at everything the project holds and cannot send requests, change scope or record, edit or delete findings. The one thing they can leave behind is a *suggested edit* to a request you are editing on the Bench, which you review and apply yourself (see [Suggested Bench edits](#suggested-bench-edits)). The engine enforces this, not the agent.
+
+When you want Claude to move faster, turn on [Yolo mode](#yolo-mode): Claude runs the Plonix tools without asking, can send requests to hosts in scope itself, and its suggestions open on the Bench by themselves.
 
 ## Connect Claude Code
 
@@ -87,8 +89,9 @@ Set `PLONIX_HOME` in the server's environment if your data is not in `~/.plonix`
 | `get_graphql_access_check` | The last GraphQL access check on an endpoint: each operation as every saved user and signed out, whether each answer carried data, and Plonix's notes. Endpoints outside scope are left out when agents see in-scope traffic only |
 | `propose_bench_edit` | Leaves a suggested edit to a Bench draft for you to review: the draft id, a summary and the complete edited request. Sends nothing and changes nothing |
 | `propose_request` | Leaves a new request for you to try, such as a captured request with another id: a summary, and a captured request id to start from or the full request. It waits above the Bench with **Open on the Bench** and **Discard**. Sends nothing |
+| `send_request` | **Yolo mode only.** Sends a request to a host accepted into scope and returns the response: a summary, and a captured request id to start from or the full request. Hosts outside scope are refused |
 
-Every tool is marked read-only in its MCP annotations, except `propose_bench_edit` and `propose_request`: each stores a suggestion, so it is marked as not read-only, but it is not destructive and never reaches the network.
+Every tool is marked read-only in its MCP annotations, except `propose_bench_edit` and `propose_request`: each stores a suggestion, so it is marked as not read-only, but it is not destructive and never reaches the network. `send_request` reaches the target, so it is marked as neither read-only nor closed-world.
 
 ## Suggested Bench edits
 
@@ -141,6 +144,7 @@ Saved conversations, the inbox and the activity feed are for you only. Agents ca
 - **On/off.** Turn agent access off and every agent request is refused (`agents_disabled`).
 - **What agents can see.** *In-scope hosts only* (the default) limits traffic, hosts, endpoints and technologies to hosts you accepted into scope; *Everything captured* includes out-of-scope and third-party traffic.
 - **Tools agents get.** Switch off groups of capabilities (captured requests, insights, the map, scope, findings, scan advice, suggesting Bench edits). A switched-off capability is refused (`capability_off`) and its MCP tools disappear from `tools/list`.
+- **Yolo mode.** Off by default. See [Yolo mode](#yolo-mode).
 - **Ask Claude.** The context-size limit that triggers the warning, and how far each body is clipped.
 
 Agents can read this policy (to explain a refusal) but can never change it: the settings route is in no mode's capability list.
@@ -148,21 +152,31 @@ Agents can read this policy (to explain a refusal) but can never change it: the 
 ## How access is enforced
 
 - `plonix mcp` signs in to the engine's local API with its own token, `~/.plonix/agent-token` (mode `0600`). It never reads the full API token.
-- The engine checks every request made with the agent token against a fixed list of allowed routes (`crates/plonix-core/src/access.rs`). Today that list contains only reads, plus `POST /api/bench/proposals`, which stores a suggested Bench edit and nothing else. Anything else (`/api/send`, `/api/replay`, `/api/scope/*`, `POST /api/findings`, `/api/ui/launch`, `/api/browser/open`, `/api/shutdown`, every `/api/intercept` and `/api/replace` route) is refused with `403 agent_not_allowed`, and the refusal is shown on the Agents screen.
+- The engine checks every request made with the agent token against a fixed list of allowed routes (`crates/plonix-core/src/access.rs`). By default that list contains only reads, plus `POST /api/bench/proposals`, which stores a suggested Bench edit and nothing else; Yolo mode adds `POST /api/send`, and nothing more. Anything else (`/api/send`, `/api/replay`, `/api/scope/*`, `POST /api/findings`, `/api/ui/launch`, `/api/browser/open`, `/api/shutdown`, every `/api/intercept` and `/api/replace` route) is refused with `403 agent_not_allowed`, and the refusal is shown on the Agents screen.
 - The API stays loopback-only. Plonix never sends captured traffic anywhere; the agent reads it on your machine.
 - The data-scope and capability settings are applied in the same middleware, so an agent sees only what you allow whatever it asks for.
 
 Captured traffic can include passwords, session cookies and API keys. Whatever the agent reads becomes part of its conversation, so connect only agents you trust with that data.
 
-## Later: an opt-in active mode
+## Yolo mode
 
-The access model is built to grow one step, without loosening anything that exists today:
+Yolo mode lets Claude act for you instead of asking at every step. Turn it on in **Settings › AI agents** (search *yolo*), from **Turn on Yolo mode…** on the Agents screen, or with `plonix yolo on`. It is off until you turn it on, and it asks you to confirm first. While it is on, a yellow **Yolo mode** pill sits in the title bar of every project window; click it to turn it off.
 
-1. A new `AgentMode::Active`, switched on by you in Settings › AI agents or the CLI, stored per project. An agent can never switch it on itself.
-2. In that mode only, `POST /api/send` and `POST /api/replay` join the allowed routes. Both already go through scope enforcement, so an agent could only reach hosts you accepted into scope.
-3. Matching MCP tools appear only when the engine reports that mode.
+With Yolo mode on:
 
-Changing scope, recording findings and controlling the engine stay with you in every mode. Active mode is not built yet.
+- **Claude Code stops asking.** Plonix adds the rule `mcp__plonix` to the `allow` list in Claude Code's user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`), so your own Claude Code sessions run every Plonix tool without a permission prompt. Turning Yolo mode off takes the rule away again, unless you had added it yourself. Ask Claude inside Plonix never asks in either mode.
+- **Claude can send requests.** The `send_request` tool appears, and the engine accepts `POST /api/send` from the agent token. Every request still goes through scope: a host you have not accepted into scope is refused before anything leaves (`out_of_scope`). What Claude sends shows in Traffic like any Bench send.
+- **Suggestions open by themselves.** A request Claude suggests opens in a new Bench tab, and a suggested edit goes straight into the draft with **Undo** to put yours back. Nothing is sent by this: sending a suggestion stays your click.
+
+What stays with you in every mode: changing scope, recording or editing findings, payload runs, Intercept, the Market, the browsers and the engine. Agents never send as a saved user (their cookies and tokens would come back in the request), and Claude's background look at new traffic only reads, even in Yolo mode. The daily token limit for Claude's background look still applies.
+
+Claude Code reads its tool list when a conversation starts, so start a new conversation after turning Yolo mode on or off.
+
+```
+plonix yolo            # is it on?
+plonix yolo on         # asks first; --yes for scripts
+plonix yolo off
+```
 
 ## Skills
 

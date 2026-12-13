@@ -30,7 +30,17 @@ fn send_result(s: &AppState, r: Result<Exchange, SendError>) -> Response {
     }
 }
 
-async fn send(State(s): State<AppState>, headers: HeaderMap, Json(req): Json<SendRequest>) -> Response {
+async fn send(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderMap, Json(req): Json<SendRequest>) -> Response {
+    let agent = caller.is_some_and(|c| c.0 == Caller::Agent);
+    // An agent in Yolo mode sends as itself: a saved user's cookies and
+    // tokens would come back to it in the request it sent.
+    if agent && req.as_user.as_deref().is_some_and(|u| !u.is_empty()) {
+        return err(StatusCode::FORBIDDEN, "agent_not_allowed", "agents cannot send as a saved user: their credentials stay with the user");
+    }
+    // Claude's background look at new traffic only reads, even in Yolo mode.
+    if agent && initiator(&headers).starts_with(crate::mcp::WATCH_CLIENT) {
+        return err(StatusCode::FORBIDDEN, "agent_not_allowed", "the background watcher only reads; ask Claude in a conversation to send requests");
+    }
     crate::usage::record("bench_send");
     let r = s.engine.send(req, &initiator(&headers)).await;
     send_result(&s, r)

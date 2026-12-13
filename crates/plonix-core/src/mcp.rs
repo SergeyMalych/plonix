@@ -7,8 +7,10 @@
 //! `plonix_core::access`). Every tool here only reads, except
 //! `propose_bench_edit` and `propose_request`, which leave a suggested edit
 //! or request on the Bench for the user to review (see
-//! `plonix_core::proposal`). No tool sends requests,
-//! applies an edit or changes scope or findings.
+//! `plonix_core::proposal`). No tool applies an edit or changes scope or
+//! findings. Only in Yolo mode, which the user turns on, does
+//! `send_request` appear: it sends a request to a host accepted into scope
+//! (the engine refuses every other host) and returns the response.
 //!
 //! Transport: JSON-RPC 2.0, one message per line on stdin and stdout.
 //! Nothing but protocol messages is written to stdout.
@@ -40,7 +42,9 @@ To suggest a new request to try (say, a captured request with another id), use `
 `list_users` names the users the person saved to test as (never their credentials) and `get_access_check` reads their last Access check. \
 For GraphQL, `list_graphql_operations` lists the operations seen and who sent them, `get_graphql_schema` reads the schema behind an endpoint \
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
-The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off.
+The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off. \
+If the user turned on Yolo mode, `send_request` is also offered: it sends a request to a host in scope and returns the response, so you can try \
+your own ideas directly. Plonix refuses hosts outside scope; keep to what the user asked for, and avoid requests that delete or change their data unless they asked.
 
 The user can install skills: playbooks for a job in Plonix (get to know a host, explain a request, \
 review sign-in, check scope, draft a finding). They are offered as prompts, and through `list_skills` and \
@@ -461,14 +465,7 @@ user reviews it and sends it themselves.",
         })
     },
     call: |c, a| {
-        let base = match a.get("base_id").filter(|v| !v.is_null()) {
-            Some(_) => {
-                let id = a["base_id"].as_i64().or_else(|| a["base_id"].as_str().and_then(|s| s.trim_start_matches('#').parse().ok()));
-                let id = id.ok_or_else(|| anyhow!("`base_id` must be a request id number"))?;
-                Some(c.get(&format!("/api/traffic/{id}"))?)
-            }
-            None => None,
-        };
+        let base = base_request(c, a)?;
         let p = c.post(PROPOSE_ROUTE, new_request_body(a, base.as_ref())?)?;
         Ok(format!(
             "Suggested request #{} is waiting above the Bench for the user to open and review. Nothing was sent: the user decides whether to send it.",
@@ -476,6 +473,67 @@ user reviews it and sends it themselves.",
         ))
     },
 };
+
+/// The route behind `send_request`, offered only in Yolo mode.
+const SEND_ROUTE: &str = "/api/send";
+
+const SEND: Tool = Tool {
+    name: "send_request",
+    route: SEND_ROUTE,
+    title: "Send a request (Yolo mode)",
+    description: "Send an HTTP request to a host the user accepted into scope, and read the response. Offered only while the user has Yolo mode on. \
+Pass a short summary of what it tests, and either base_id (a captured request id: its method, URL, headers and body are used for anything \
+you leave out) or the full request. Plonix refuses hosts outside scope, and the request shows in the user's Traffic as sent by you. \
+Keep to what the user asked for, and do not send requests that delete or change data unless they asked for that.",
+    schema: || {
+        json!({
+            "type": "object",
+            "properties": {
+                "summary": { "type": "string", "description": "What the request tests and why, in a sentence" },
+                "base_id": { "type": "integer", "description": "A captured request id to start from" },
+                "method": { "type": "string", "description": "HTTP method, e.g. GET" },
+                "url": { "type": "string", "description": "Full URL with query string; the host must be in scope" },
+                "headers": {
+                    "type": "array",
+                    "description": "Every request header, in order (replaces the base request's headers)",
+                    "items": {
+                        "type": "object",
+                        "properties": { "name": { "type": "string" }, "value": { "type": "string" } },
+                        "required": ["name", "value"],
+                        "additionalProperties": false
+                    }
+                },
+                "body": { "type": "string", "description": "The request body as text" },
+                "max_body_chars": { "type": "integer", "minimum": 200, "default": 20000, "description": "Clip the response body to this many characters" }
+            },
+            "required": ["summary"],
+            "additionalProperties": false
+        })
+    },
+    call: |c, a| {
+        let mut args = a.clone();
+        if let Some(o) = args.as_object_mut() {
+            o.remove("max_body_chars");
+        }
+        let base = base_request(c, &args)?;
+        let p = new_request_body(&args, base.as_ref())?;
+        let ex = c.post(SEND_ROUTE, json!({ "method": p["method"], "url": p["url"], "headers": p["headers"], "body": p["body"] }))?;
+        let max = a["max_body_chars"].as_u64().unwrap_or(20_000).max(200) as usize;
+        Ok(render::exchange(&ex, max))
+    },
+};
+
+/// The captured request `base_id` names, if any.
+fn base_request(c: &Client, a: &Value) -> Result<Option<Value>> {
+    match a.get("base_id").filter(|v| !v.is_null()) {
+        Some(v) => {
+            let id = v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim_start_matches('#').parse().ok()));
+            let id = id.ok_or_else(|| anyhow!("`base_id` must be a request id number"))?;
+            Ok(Some(c.get(&format!("/api/traffic/{id}"))?))
+        }
+        None => Ok(None),
+    }
+}
 
 /// The draft id the Bench reads suggested new requests from.
 const NEW_DRAFT: &str = "new";
@@ -532,7 +590,7 @@ fn proposal_body(a: &Value) -> Result<Value> {
 }
 
 fn all_tools() -> impl Iterator<Item = &'static Tool> {
-    TOOLS.iter().chain([&PROPOSE, &PROPOSE_NEW])
+    TOOLS.iter().chain([&PROPOSE, &PROPOSE_NEW, &SEND])
 }
 
 /// The API path that reads a skill with its arguments filled in.
@@ -638,13 +696,17 @@ impl Server {
         Client::connect_agent(&self.home, &name)
     }
 
-    /// Tools the user has not switched off in Settings › AI agents. With no
-    /// engine to ask, every tool is listed; the engine still refuses calls.
+    /// Tools the user has not switched off in Settings › AI agents, and
+    /// `send_request` only in Yolo mode. With no engine to ask, every tool
+    /// but `send_request` is listed; the engine still refuses calls.
     fn available(&self) -> impl Iterator<Item = &'static Tool> {
         let routes: Option<Vec<String>> = self.client().and_then(|c| c.get("/api/agents")).ok().map(|v| {
             v["capabilities"].as_array().into_iter().flatten().filter_map(|c| c["path"].as_str().map(String::from)).collect()
         });
-        all_tools().filter(move |t| routes.as_ref().is_none_or(|r| r.iter().any(|p| p == t.route)))
+        all_tools().filter(move |t| match &routes {
+            Some(r) => r.iter().any(|p| p == t.route),
+            None => t.route != SEND_ROUTE,
+        })
     }
 
     fn handle(&self, msg: &Value) -> Option<Value> {
@@ -688,7 +750,7 @@ impl Server {
         json!({
             "protocolVersion": version,
             "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
-            "serverInfo": { "name": "plonix", "title": "Plonix (read-only)", "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": "plonix", "title": "Plonix", "version": env!("CARGO_PKG_VERSION") },
             "instructions": INSTRUCTIONS,
         })
     }
@@ -745,14 +807,15 @@ impl Server {
 
 fn tool_json(t: &Tool) -> Value {
     // Suggesting a Bench edit or a request stores something, so it is not
-    // marked read-only, but it never reaches the network or changes the project.
-    let reads = t.route != PROPOSE_ROUTE;
+    // marked read-only, but it never reaches the network or changes the
+    // project. Sending (Yolo mode only) reaches the in-scope target.
+    let reads = t.route != PROPOSE_ROUTE && t.route != SEND_ROUTE;
     json!({
         "name": t.name,
         "title": t.title,
         "description": t.description,
         "inputSchema": (t.schema)(),
-        "annotations": { "title": t.title, "readOnlyHint": reads, "destructiveHint": false, "idempotentHint": reads, "openWorldHint": false },
+        "annotations": { "title": t.title, "readOnlyHint": reads, "destructiveHint": false, "idempotentHint": reads, "openWorldHint": t.route == SEND_ROUTE },
     })
 }
 
@@ -830,6 +893,7 @@ mod tests {
     fn every_tool_reads_except_the_bench_suggestion() {
         let r = server().handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
+        // Without an engine to say Yolo mode is on, nothing that sends is offered.
         assert_eq!(tools.len(), TOOLS.len() + 2);
         for t in tools {
             let suggests = t["name"].as_str().unwrap().starts_with("propose_");
@@ -838,15 +902,18 @@ mod tests {
             assert_eq!(t["annotations"]["openWorldHint"], false, "{}", t["name"]);
             assert_eq!(t["inputSchema"]["type"], "object");
         }
-        let names = tool_names();
+        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         for forbidden in ["send", "replay", "accept", "reject", "add_finding", "install", "apply", "run"] {
             assert!(!names.iter().any(|n| n.contains(forbidden)), "{forbidden}");
         }
-        // Every tool's route is one agents may call, and none of them sends.
+        // Every tool's route is one agents may call. Read-only mode allows
+        // every one but send_request, which only Yolo mode allows.
+        use crate::access::{AgentMode, allowed};
         for t in all_tools() {
-            let method = if t.route == PROPOSE_ROUTE { "POST" } else { "GET" };
-            assert!(crate::access::allowed(crate::access::AgentMode::ReadOnly, method, t.route), "{}", t.name);
-            assert!(!["/api/send", "/api/replay", "/api/run", "/api/scan", "/api/crawl"].contains(&t.route), "{}", t.name);
+            let method = if t.route == PROPOSE_ROUTE || t.route == SEND_ROUTE { "POST" } else { "GET" };
+            assert!(allowed(AgentMode::Yolo, method, t.route), "{}", t.name);
+            assert_eq!(allowed(AgentMode::ReadOnly, method, t.route), t.route != SEND_ROUTE, "{}", t.name);
+            assert!(!["/api/replay", "/api/run", "/api/scan", "/api/crawl"].contains(&t.route), "{}", t.name);
         }
     }
 

@@ -98,11 +98,15 @@ pub struct Field {
     #[serde(flatten)]
     pub kind: Kind,
     pub default: Value,
+    /// For a toggle: what the person must read and confirm before it turns
+    /// on. A confirmed change saves at once.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub confirm: String,
 }
 
 impl Field {
     fn new(key: &str, label: &str, kind: Kind, default: Value) -> Self {
-        Self { key: key.into(), label: label.into(), help: String::new(), group: String::new(), kind, default }
+        Self { key: key.into(), label: label.into(), help: String::new(), group: String::new(), kind, default, confirm: String::new() }
     }
     pub fn text(key: &str, label: &str, default: &str) -> Self {
         Self::new(key, label, Kind::Text { placeholder: String::new() }, json!(default))
@@ -125,6 +129,10 @@ impl Field {
     }
     pub fn help(mut self, help: &str) -> Self {
         self.help = help.into();
+        self
+    }
+    pub fn confirm(mut self, text: &str) -> Self {
+        self.confirm = text.into();
         self
     }
     pub fn group(mut self, group: &str) -> Self {
