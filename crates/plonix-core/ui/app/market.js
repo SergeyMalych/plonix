@@ -515,9 +515,10 @@ function extensionState(name) {
               const r = await api('/api/extensions/' + encodeURIComponent(name) + '/run', { method: 'POST', body: {} });
               if (r.stopped || r.problem) show(r.stopped || r.problem, 'err');
               else {
-                const said = kind === 'scan' ? `Checked ${r.exchanges} new request(s) and found ${r.notes} secret(s). They show in the Lens.` : `Read ${r.exchanges} request(s): ${r.notes} note(s) in the Lens, ${r.proposed} new finding(s) to review.`;
+                const mapped = r.endpoints ? ` ${r.endpoints} new endpoint(s) found in scripts are listed in the Map.` : '';
+                const said = kind === 'scan' ? `Checked ${r.exchanges} new request(s) and found ${r.notes} secret(s). They show in the Lens.` : `Read ${r.exchanges} request(s): ${r.notes} note(s) in the Lens, ${r.proposed} new finding(s) to review.${mapped}`;
                 const skipped = r.skipped ? ` It skipped ${r.skipped} request(s) to hosts outside scope; accept their hosts in Scope to include them.` : '';
-                show(said + skipped, 'ok', r.proposed ? { view: 'findings', open: 'Open Findings' } : how);
+                show(said + skipped, 'ok', r.proposed ? { view: 'findings', open: 'Open Findings' } : r.endpoints ? { view: 'map', open: 'Open Map' } : how);
               }
             }
           } catch (e) {

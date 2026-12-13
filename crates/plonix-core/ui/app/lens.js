@@ -643,6 +643,14 @@ async function drawLensSuggestions(slot, ex, list) {
   clear(slot, chips.length ? [h('span', { class: 'chipslbl', text: 'Suggested' }), chips] : null);
 }
 
+/** Opens the Map on a host with its "Found in scripts" section in view. */
+function showScriptEndpointsInMap(host) {
+  M.sel = host;
+  M.scriptsOpen = host;
+  store('plonix.map.scripts', null);
+  leaveTo('map');
+}
+
 function showSpecInMap(host) {
   M.sel = host;
   M.specOpen = host;

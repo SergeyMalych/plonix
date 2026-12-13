@@ -2158,7 +2158,7 @@ async function drawBenchResponse(tab, col) {
   );
   checkLoggedOut(tab, ex, col.querySelector('.authslot'));
   const list = await loadInsights(ex);
-  if (list && col.isConnected) drawInsights(col, list.filter((i) => i.side === 'response'));
+  if (list && col.isConnected) drawInsights(col, list.filter((i) => i.side === 'response'), ex);
 }
 
 /* ----- Session expired: offer the newest captured login ----- */
