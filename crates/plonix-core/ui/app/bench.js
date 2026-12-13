@@ -224,6 +224,82 @@ function duplicateBenchTab() {
   toast('Copied into a new tab. The original is unchanged.', 'ok');
 }
 
+/** The request editor's text cut into colored runs, read the way a response
+ * is shown: the request line, then each header's name, then the body as it
+ * is. Each run is [class or '', text]; joined they give the text back. */
+function requestRuns(text) {
+  const runs = [];
+  const lines = text.split('\n');
+  let n = 0;
+  if (splitRequestLine(text).line != null) {
+    runs.push(['hl-h', lines[0]], ['', lines.length > 1 ? '\n' : '']);
+    n = 1;
+  }
+  for (; n < lines.length; n++) {
+    const line = lines[n];
+    const last = n === lines.length - 1;
+    if (!line.trim()) break;
+    const c = line.indexOf(':');
+    if (c > 0) runs.push(['hl-k', line.slice(0, c)], ['', line.slice(c) + (last ? '' : '\n')]);
+    else runs.push(['', line + (last ? '' : '\n')]);
+  }
+  if (n < lines.length) runs.push(['', lines.slice(n).join('\n')]);
+  return runs.filter((r) => r[1]);
+}
+
+/** Past this size the editor stays plain, so typing never waits on coloring. */
+const COLOR_EDITOR_MAX = 100000;
+
+/** Colors a request editor like a response, and keeps it a plain textarea:
+ * the text is drawn by a layer underneath in the same font and wrapping,
+ * while the textarea on top keeps the caret, selection, undo and paste. */
+function colorEditor(editor) {
+  const layer = h('pre', { class: 'edcolor', 'aria-hidden': 'true' });
+  const stack = h('div', { class: 'edstack' }, layer, editor);
+  const proto = HTMLTextAreaElement.prototype;
+  const value = Object.getOwnPropertyDescriptor(proto, 'value');
+  // Painted once a frame, just before the screen is drawn, so a burst of
+  // keys costs one layout and the colors never lag the text on screen.
+  let queued = false;
+  const paint = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(draw);
+  };
+  const draw = () => {
+    queued = false;
+    const text = value.get.call(editor);
+    const plain = text.length > COLOR_EDITOR_MAX;
+    stack.classList.toggle('plain', plain);
+    if (plain) return layer.replaceChildren();
+    // A last newline needs a line under it, or the layer ends a line short.
+    layer.replaceChildren(...requestRuns(text).map(([c, t]) => (c ? h('span', { class: c, text: t }) : t)), '\n ');
+    sync();
+  };
+  const sync = () => {
+    layer.style.width = editor.clientWidth + 'px';
+    layer.style.height = editor.clientHeight + 'px';
+    layer.scrollTop = editor.scrollTop;
+    layer.scrollLeft = editor.scrollLeft;
+  };
+  // Code across the Bench sets the text directly; every way in repaints.
+  Object.defineProperty(editor, 'value', {
+    configurable: true,
+    get: () => value.get.call(editor),
+    set: (v) => (value.set.call(editor, v), paint()),
+  });
+  editor.setRangeText = function () {
+    proto.setRangeText.apply(editor, arguments);
+    paint();
+  };
+  editor.addEventListener('input', paint);
+  editor.addEventListener('scroll', sync);
+  if (window.ResizeObserver) new ResizeObserver(sync).observe(editor);
+  editor._paint = paint;
+  draw();
+  return stack;
+}
+
 /** Splits the editor text into headers and body, past its request line. */
 function parseRaw(raw) {
   const text = splitRequestLine(raw).rest;
@@ -458,7 +534,8 @@ function renderBench(main) {
   // A GraphQL request opens with its query and variables side by side instead.
   const gql = runMode || !gqlBenchOn(tab) ? null : gqlView(tab, editor, main);
   const tidy = runMode || gql || !tidyOn() ? null : tidyView(tab, editor, main);
-  const editWrap = runMode ? editor : h('div', { class: 'editorwrap' + (tidy || gql ? ' tidyon' : '') }, editor, tidy || gql);
+  const edStack = colorEditor(editor);
+  const editWrap = runMode ? edStack : h('div', { class: 'editorwrap' + (tidy || gql ? ' tidyon' : '') }, edStack, tidy || gql);
   const reqCol = h(
     'div',
     { class: 'rcol' },

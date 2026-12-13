@@ -57,6 +57,15 @@ const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
   assert.equal(t4.url, tab.url);
 }
 
+// The editor is colored like a response: the request line, header names, the body as it is.
+{
+  const B = load('app/bench.js')(['requestRuns']);
+  const join = (t) => B.requestRuns(t).map((r) => r[1]).join('');
+  for (const t of ['', 'GET / HTTP/1.1', 'GET / HTTP/1.1\n', 'POST /a HTTP/1.1\nHost: a\nX-Y: 1\n\n{"a":"b: c"}\n', 'Host: a\n\nbody\n\nmore', 'GE\nnot a header\n\n', 'GET / HTTP/1.1\nHost: a']) assert.equal(join(t), t);
+  same(B.requestRuns('POST /a HTTP/1.1\nHost: a\n\nk: v'), [['hl-h', 'POST /a HTTP/1.1'], ['', '\n'], ['hl-k', 'Host'], ['', ': a\n'], ['', '\nk: v']]);
+  same(B.requestRuns('Host: a'), [['hl-k', 'Host'], ['', ': a']]);
+}
+
 // Tidy shows the request line too, first, and never folds it away.
 {
   const T = load('app/bench.js', 'app/tidy.js')(['tidyModel']);
