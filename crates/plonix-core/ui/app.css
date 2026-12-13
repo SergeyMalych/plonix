@@ -401,11 +401,13 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .editorwrap { position: relative; flex: 1; min-height: 0; display: flex; }
 
 /* ---- Tidy view of the Bench request ---- */
-.editorwrap.tidyon > textarea { display: none; }
+.editorwrap.tidyon > .edstack { display: none; }
 .tidywrap { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .tidy { flex: 1; min-height: 0; overflow: auto; outline: 0; padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.85; white-space: pre-wrap; word-break: break-all; tab-size: 2; color: var(--fg); caret-color: var(--accent); }
 .tidy .tl { min-height: 1.85em; }
-.tidy .tk { color: var(--fg-2); }
+.tidy .tk { color: var(--violet); }
+.tidy .treqline { color: var(--accent); font-weight: 650; }
+.tidy .treqline .tk { color: inherit; }
 .tidy .tsent { opacity: .55; text-decoration: line-through; text-decoration-color: var(--fg-3); }
 .tchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: 1px; padding: 0 8px; border-radius: 5px; border: 1px solid transparent; font-family: var(--ui); font-size: 11.5px; font-weight: 550; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none; text-decoration: none; }
 .tchip > i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
@@ -542,6 +544,17 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .rcol .lbl { border-bottom: 1px solid var(--line-2); background: var(--surface-2); padding: 7px 12px; }
 .rcol textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; padding: 10px 12px; min-height: 0; tab-size: 2; }
 .rcol pre.raw { padding: 10px 12px; min-height: 0; }
+/* The request editor, colored like a response: a layer underneath draws the
+   text in the textarea's exact font, padding and wrapping; the textarea on
+   top keeps its caret and selection and shows its own text only when plain. */
+.edstack { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.edstack > textarea { position: relative; z-index: 1; flex: 1; min-width: 0; color: transparent; caret-color: var(--fg); background: transparent; }
+.edstack > textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.edstack > textarea::placeholder { color: var(--fg-3); }
+.edcolor { position: absolute; top: 0; left: 0; margin: 0; overflow: hidden; pointer-events: none; box-sizing: border-box; padding: 10px 12px; border: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; tab-size: 2; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: var(--fg); }
+.edcolor .hl-h { font-weight: inherit; }
+.edstack.plain > textarea { color: inherit; }
+.edstack.plain > .edcolor { display: none; }
 .rcol .rerr, .rcol .empty { flex: 1; }
 .rerr { padding: 12px; color: var(--crit); font-size: 12px; }
 .hist, .card { border: 1px solid var(--line-2); border-radius: 11px; background: var(--surface); overflow: hidden; }
