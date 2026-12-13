@@ -1638,7 +1638,7 @@ async function openInspector(id) {
     const keepSel = respCol.querySelector('.selslot');
     clear(
       respCol,
-      h('div', { class: 'lbl' }, 'Response', enc ? h('span', { class: 'decodetag', text: 'decoded · ' + enc }) : null, cutTag(ex.resp_truncated, ex.resp_size, ex.resp_body), respPrettyable(ex) ? prettySeg(redrawBoth) : null, showInBrowserBtn(ex)),
+      h('div', { class: 'lbl' }, 'Response', enc ? h('span', { class: 'decodetag', text: 'decoded · ' + enc }) : null, cutTag(ex.resp_truncated, ex.resp_size, respLen(ex)), respPrettyable(ex) ? prettySeg(redrawBoth) : null, showInBrowserBtn(ex)),
       keep || h('div', { class: 'spotslot' }),
       keepSel || h('div', { class: 'selslot' }),
       rawPre(responseText(ex, PRETTY.on)),
@@ -1706,7 +1706,7 @@ async function openInspector(id) {
         { class: 'meta' },
         h('span', { class: statusClass(ex.status), text: ex.status == null ? 'no response' : ex.status }),
         h('span', { text: ex.duration_ms + ' ms' }),
-        h('span', { text: fmtSize(ex.resp_size != null ? ex.resp_size : b64len(ex.resp_body)) }),
+        h('span', { text: fmtSize(ex.resp_size != null ? ex.resp_size : respLen(ex)) }),
         ex.http_version ? h('span', { text: ex.http_version, title: 'The protocol spoken with the server' }) : null,
         ex.server_ip ? h('span', { class: 'srvip', text: ex.server_ip, title: 'The server’s IP address' }) : null,
         ex.edited ? h('button', { class: 'tag edited', text: 'edited', title: 'Changed in Intercept before it went on. Show the original', onclick: () => showOriginal(ex) }) : null,
@@ -1756,7 +1756,7 @@ function wireLensSelection(col, ex, side) {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return '';
     const pre = col.querySelector('pre.raw');
-    return pre && pre.contains(sel.anchorNode) && pre.contains(sel.focusNode) ? sel.toString() : '';
+    return pre && pre.contains(sel.anchorNode) && pre.contains(sel.focusNode) ? selectionText(sel) : '';
   };
   const show = () => {
     const t = picked();

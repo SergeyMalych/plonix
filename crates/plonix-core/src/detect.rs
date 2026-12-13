@@ -13,6 +13,8 @@
 //!   send a request, touch scope, or reach the file system or network.
 
 use std::collections::{BTreeMap, HashMap};
+use std::borrow::Cow;
+use std::sync::Mutex;
 
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
@@ -329,11 +331,55 @@ pub struct HostTech {
 }
 
 /// A set of compiled rules, ready to run against traffic.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub struct Detector {
     pub rules: Vec<Rule>,
+    /// Where each rule's conditions start in a flat numbering of them all.
+    starts: Vec<usize>,
+    /// What each recorded exchange was found to match, by id and time,
+    /// condition by condition as they were needed. A captured exchange never
+    /// changes, so opening a host again reads only what is new: a big script
+    /// is not searched again every time.
+    seen: Mutex<HashMap<(i64, i64), Seen>>,
 }
 
+/// The conditions tried on one exchange so far, and those that matched.
+#[derive(Debug, Default)]
+struct Seen {
+    tried: Vec<u64>,
+    hits: Vec<(usize, Hit)>,
+}
+
+impl Seen {
+    fn tried(&self, at: usize) -> bool {
+        self.tried.get(at / 64).is_some_and(|w| w & (1 << (at % 64)) != 0)
+    }
+
+    fn record(&mut self, at: usize, hit: Option<Hit>) {
+        if self.tried.len() <= at / 64 {
+            self.tried.resize(at / 64 + 1, 0);
+        }
+        self.tried[at / 64] |= 1 << (at % 64);
+        if let Some(hit) = hit {
+            self.hits.push((at, hit));
+        }
+    }
+
+    fn hit(&self, at: usize) -> Option<&Hit> {
+        self.hits.iter().find(|(i, _)| *i == at).map(|(_, h)| h)
+    }
+}
+
+impl Clone for Detector {
+    fn clone(&self) -> Self {
+        Self::new(self.rules.clone())
+    }
+}
+
+/// Exchanges whose matches are kept (see [`Detector::seen`]).
+const SEEN_MAX: usize = 20_000;
+
+#[derive(Debug, Clone)]
 struct Hit {
     version: Option<String>,
     evidence: String,
@@ -342,11 +388,67 @@ struct Hit {
 
 impl Detector {
     pub fn new(rules: Vec<Rule>) -> Self {
-        Self { rules }
+        let mut starts = Vec::with_capacity(rules.len());
+        let mut n = 0;
+        for r in &rules {
+            starts.push(n);
+            n += r.conditions.len();
+        }
+        Self { rules, starts, seen: Mutex::default() }
     }
 
     fn needs_body(&self) -> bool {
         self.rules.iter().any(|r| r.conditions.iter().any(|c| matches!(c.target, Target::Body)))
+    }
+
+    /// Technologies seen in one host's recorded traffic, given as (id, time)
+    /// pairs, most recent first. `load` reads an exchange; it is called only
+    /// for those with conditions not tried on them yet.
+    pub fn detect_recorded(&self, keys: &[(i64, i64)], load: impl Fn(i64) -> Option<Exchange>) -> Vec<Detection> {
+        let needs_body = self.needs_body();
+        let mut hits: Vec<Vec<Option<Hit>>> = self.rules.iter().map(|r| r.conditions.iter().map(|_| None).collect()).collect();
+        for &key in keys {
+            let mut seen = self.seen.lock().unwrap().remove(&key).unwrap_or_default();
+            self.apply(&mut hits, &mut seen, || load(key.0).map(Cow::Owned), needs_body);
+            let mut all = self.seen.lock().unwrap();
+            if all.len() >= SEEN_MAX {
+                all.clear();
+            }
+            all.insert(key, seen);
+        }
+        self.found(hits)
+    }
+
+    /// Adds what one exchange matches to `hits`. A condition is tried on it
+    /// only when the first hit for it is still to be found (or it can still
+    /// add a version), and only once: `seen` keeps the outcome.
+    fn apply<'e>(&self, hits: &mut [Vec<Option<Hit>>], seen: &mut Seen, load: impl FnOnce() -> Option<Cow<'e, Exchange>>, needs_body: bool) {
+        let wanted = |ri: usize, ci: usize, hits: &[Vec<Option<Hit>>]| {
+            let cond = &self.rules[ri].conditions[ci];
+            // Keep looking only to pick up a version we don't have yet.
+            hits[ri][ci].as_ref().is_none_or(|had| cond.version.is_some() && had.version.is_none())
+        };
+        let untried = self.rules.iter().enumerate().any(|(ri, r)| (0..r.conditions.len()).any(|ci| wanted(ri, ci, hits) && !seen.tried(self.starts[ri] + ci)));
+        if untried && let Some(ex) = load() {
+            let view = View::new(&ex, needs_body);
+            for (ri, rule) in self.rules.iter().enumerate() {
+                for (ci, cond) in rule.conditions.iter().enumerate() {
+                    let at = self.starts[ri] + ci;
+                    if wanted(ri, ci, hits) && !seen.tried(at) {
+                        seen.record(at, cond.eval(&view));
+                    }
+                }
+            }
+        }
+        for (ri, rule) in self.rules.iter().enumerate() {
+            for ci in 0..rule.conditions.len() {
+                if wanted(ri, ci, hits)
+                    && let Some(hit) = seen.hit(self.starts[ri] + ci)
+                {
+                    hits[ri][ci] = Some(hit.clone());
+                }
+            }
+        }
     }
 
     /// Technologies seen in one host's traffic. `exchanges` should all
@@ -356,22 +458,13 @@ impl Detector {
         // hits[rule][condition] = first hit
         let mut hits: Vec<Vec<Option<Hit>>> = self.rules.iter().map(|r| r.conditions.iter().map(|_| None).collect()).collect();
         for ex in exchanges {
-            let view = View::new(ex, needs_body);
-            for (ri, rule) in self.rules.iter().enumerate() {
-                for (ci, cond) in rule.conditions.iter().enumerate() {
-                    if hits[ri][ci].is_some() {
-                        // Keep looking only to pick up a version we don't have yet.
-                        if cond.version.is_none() || hits[ri][ci].as_ref().is_some_and(|h| h.version.is_some()) {
-                            continue;
-                        }
-                    }
-                    if let Some(hit) = cond.eval(&view) {
-                        hits[ri][ci] = Some(hit);
-                    }
-                }
-            }
+            self.apply(&mut hits, &mut Seen::default(), || Some(Cow::Borrowed(ex)), needs_body);
         }
+        self.found(hits)
+    }
 
+    /// The technologies the first hits add up to, with those they imply.
+    fn found(&self, hits: Vec<Vec<Option<Hit>>>) -> Vec<Detection> {
         let mut found: BTreeMap<String, Detection> = BTreeMap::new();
         for (rule, hits) in self.rules.iter().zip(hits) {
             let matched = match rule.def.mode {
@@ -639,6 +732,44 @@ mod tests {
             resp_body: body.as_bytes().to_vec(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn recorded_exchanges_are_read_once() {
+        let nginx = rule(r#"{"id":"nginx","name":"nginx","category":"web-server",
+            "conditions":[{"header":"Server","regex":"^nginx(?:/([\\d.]+))?","version":"$1"}]}"#)
+        .unwrap();
+        let react = rule(r#"{"id":"react","name":"React","category":"javascript","conditions":[{"body":"react-dom"}]}"#).unwrap();
+        let d = Detector::new(vec![nginx, react]);
+        let mut all = vec![ex(3, "/app.js", &[("Server", "nginx")], "/* react-dom */"), ex(2, "/", &[("Server", "nginx/1.25.3")], "<html>")];
+        for (i, e) in all.iter_mut().enumerate() {
+            e.ts = 1000 + i as i64;
+        }
+        let keys: Vec<(i64, i64)> = all.iter().map(|e| (e.id, e.ts)).collect();
+        let reads = std::cell::Cell::new(0);
+        let load = |id: i64| {
+            reads.set(reads.get() + 1);
+            all.iter().find(|e| e.id == id).cloned()
+        };
+        let first = d.detect_recorded(&keys, load);
+        assert_eq!(reads.get(), 2);
+        assert_eq!(first, d.detect(&all), "the same as reading them all");
+        assert!(first.iter().any(|t| t.id == "nginx" && t.version.as_deref() == Some("1.25.3")));
+        assert!(first.iter().any(|t| t.id == "react"));
+        // Opened again: nothing is read.
+        assert_eq!(d.detect_recorded(&keys, load), first);
+        assert_eq!(reads.get(), 2);
+        // A new exchange is the only one read.
+        let mut new = ex(4, "/x", &[], "");
+        new.ts = 2000;
+        all.insert(0, new);
+        let keys: Vec<(i64, i64)> = all.iter().map(|e| (e.id, e.ts)).collect();
+        let load = |id: i64| {
+            reads.set(reads.get() + 1);
+            all.iter().find(|e| e.id == id).cloned()
+        };
+        assert_eq!(d.detect_recorded(&keys, load), first);
+        assert_eq!(reads.get(), 3);
     }
 
     #[test]

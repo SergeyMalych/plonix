@@ -12,7 +12,23 @@ pub(super) struct ExtensionState {
     library: Option<ExtensionLibrary>,
     loaded_stamp: Option<extension::Stamp>,
     set: Arc<LoadedSet>,
+    /// What the extensions said about recently opened exchanges, so opening
+    /// one again (or switching back to it) does not run them again.
+    lens: LensCache,
 }
+
+/// Extension insights per exchange, for the set of extensions they came
+/// from: any change to that set (install, remove, enable, disable, a
+/// fault that switched one off) starts it afresh.
+#[derive(Default)]
+struct LensCache {
+    set: Option<Arc<LoadedSet>>,
+    /// (exchange id, in scope when it ran) and what was found, oldest first.
+    entries: std::collections::VecDeque<((i64, bool), Vec<Insight>)>,
+}
+
+/// Exchanges whose extension insights are kept.
+const LENS_CACHE: usize = 64;
 
 /// Exchanges handed to an extension in one call.
 const EXTENSION_BATCH: usize = 10;
@@ -295,6 +311,32 @@ impl Engine {
                     // Not scanned yet: queue it, and its hits show next time.
                     None => self.queue_for_extensions(ex.id),
                 }
+            }
+        }
+        out.extend(self.sandboxed_insights(&set, ex));
+        out
+    }
+
+    /// What the sandboxed extensions say about one exchange. Running them
+    /// over a long script takes a while, so the answer is kept for the
+    /// exchanges opened last.
+    fn sandboxed_insights(&self, set: &Arc<LoadedSet>, ex: &Exchange) -> Vec<Insight> {
+        if !set.extensions.iter().any(|e| matches!(e.runner, Runner::Wasm(_))) {
+            return vec![];
+        }
+        let key = (ex.id, self.rules().in_scope(&ex.host));
+        {
+            let mut e = self.extensions.lock().unwrap();
+            let cache = &mut e.lens;
+            if cache.set.as_ref().is_some_and(|s| Arc::ptr_eq(s, set))
+                && let Some((_, hit)) = cache.entries.iter().find(|(k, _)| *k == key)
+            {
+                return hit.clone();
+            }
+        }
+        let mut out = vec![];
+        for ext in &set.extensions {
+            if !matches!(ext.runner, Runner::Wasm(_)) {
                 continue;
             }
             let Ok((result, _)) = self.run_extension(ext, std::slice::from_ref(ex)) else { continue };
@@ -314,6 +356,22 @@ impl Engine {
                     count: 1,
                 });
             }
+        }
+        // A fault switches an extension off: the set it ran in is gone then,
+        // and what it found stays unkept.
+        let now = self.extensions();
+        if Arc::ptr_eq(&now, set) {
+            let mut e = self.extensions.lock().unwrap();
+            let cache = &mut e.lens;
+            if !cache.set.as_ref().is_some_and(|s| Arc::ptr_eq(s, set)) {
+                cache.set = Some(set.clone());
+                cache.entries.clear();
+            }
+            cache.entries.retain(|(k, _)| *k != key);
+            if cache.entries.len() >= LENS_CACHE {
+                cache.entries.pop_front();
+            }
+            cache.entries.push_back((key, out.clone()));
         }
         out
     }

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params, params_from_iter};
 
 use crate::clientcert::StoredCert;
 use crate::codec;
@@ -321,6 +321,11 @@ CREATE TABLE IF NOT EXISTS exclude_groups (
 
 pub struct Store {
     conn: Mutex<Connection>,
+    /// A second connection that records captured traffic. Indexing a big
+    /// body for search takes about a second per MB; on its own connection
+    /// that write leaves `conn` free, so the proxy, the window and agents
+    /// keep reading while it runs. None for an in-memory store.
+    recorder: Option<Mutex<Connection>>,
 }
 
 /// Captured traffic holds cookies, tokens and client-certificate keys: only
@@ -377,7 +382,11 @@ impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         make_private(path, true);
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-        let store = Self::init(conn)?;
+        let mut store = Self::init(conn)?;
+        let recorder = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+        recorder.busy_timeout(std::time::Duration::from_secs(5))?;
+        recorder.execute_batch(PRAGMAS)?;
+        store.recorder = Some(Mutex::new(recorder));
         // SQLite gives its -wal and -shm files the database's mode, but ones
         // left by an older version may still be readable by others.
         for ext in ["-wal", "-shm"] {
@@ -397,7 +406,7 @@ impl Store {
         conn.execute_batch(PRAGMAS)?;
         migrate(&mut conn, MIGRATIONS)?;
         conn.execute_batch(INDEXES)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        Ok(Self { conn: Mutex::new(conn), recorder: None })
     }
 
     /// The schema version of the open database.
@@ -415,8 +424,8 @@ impl Store {
     /// order. The search index is much faster to fill in batches than one
     /// exchange per transaction, so the recorder drains its queue this way.
     pub fn insert_exchanges(&self, exchanges: &[Exchange]) -> Result<Vec<i64>> {
-        let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let mut conn = self.recorder.as_ref().unwrap_or(&self.conn).lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut ids = Vec::with_capacity(exchanges.len());
         for ex in exchanges {
             ids.push(insert_one(&tx, ex)?);
@@ -457,6 +466,14 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(&format!("SELECT {EXCHANGE_COLS} FROM exchanges WHERE host = ?1 ORDER BY id DESC LIMIT ?2"))?;
         let rows = stmt.query_map(params![host.to_ascii_lowercase(), limit as i64], row_to_exchange)?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
+    /// Id and time of a host's most recent exchanges, newest first.
+    pub fn exchange_keys_for_host(&self, host: &str, limit: usize) -> Result<Vec<(i64, i64)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare_cached("SELECT id, ts FROM exchanges WHERE host = ?1 ORDER BY id DESC LIMIT ?2")?;
+        let rows = stmt.query_map(params![host.to_ascii_lowercase(), limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect::<Result<_, _>>().map_err(Into::into)
     }
 
@@ -507,7 +524,7 @@ impl Store {
     /// Stores WebSocket messages, in the order given.
     pub fn insert_ws_messages(&self, messages: &[WsMessage]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for m in messages {
             tx.execute(
                 "INSERT INTO ws_messages (exchange_id, ts, direction, opcode, payload, size, truncated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -875,7 +892,7 @@ impl Store {
     /// Inserts or updates several scope rules in one transaction.
     pub fn put_rules(&self, rules: &[Rule]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for rule in rules {
             tx.execute(
                 "INSERT INTO scope_rules (pattern, include_subdomains, decision, created_at, note) VALUES (?1, ?2, ?3, ?4, ?5)
@@ -959,7 +976,7 @@ impl Store {
     /// the same user accept/reject decision; nothing is brought into scope.
     pub fn add_suggestions(&self, evidence: &[NewEvidence], ts: i64) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for ev in evidence {
             put_evidence(&tx, ev, None, ts)?;
         }
@@ -971,7 +988,7 @@ impl Store {
     /// transaction: one write each would cost more than the analysis.
     pub fn add_analysis(&self, learned: &[Learned]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for l in learned {
             put_tokens(&tx, &l.tokens, &l.host)?;
             for ev in &l.evidence {
@@ -1025,7 +1042,7 @@ impl Store {
     /// evidence), except the `keep` ids. Returns how many were deleted.
     pub fn delete_for_hosts(&self, hosts: &[String], keep: &BTreeSet<i64>) -> Result<i64> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS doomed (id INTEGER PRIMARY KEY); DELETE FROM doomed;")?;
         for h in hosts {
             tx.execute("INSERT OR IGNORE INTO doomed SELECT id FROM exchanges WHERE host = ?1", [h])?;
@@ -1054,7 +1071,7 @@ impl Store {
     /// Records what a program extension found in each exchange it scanned.
     pub fn put_extension_hits(&self, extension: &str, version: &str, hits: &[(i64, String)]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (id, json) in hits {
             tx.execute(
                 "INSERT OR REPLACE INTO extension_hits (exchange_id, extension, version, hits) VALUES (?1, ?2, ?3, ?4)",
@@ -1651,6 +1668,25 @@ mod tests {
     }
 
     #[test]
+    fn reading_goes_on_while_traffic_is_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(&dir.path().join("traffic.db")).unwrap();
+        let first = s.insert_exchange(&sample("www.example.com", "GET", "/", 200, "hello")).unwrap();
+        // The recorder is in the middle of a long write...
+        let mut rec = s.recorder.as_ref().unwrap().lock().unwrap();
+        let tx = rec.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
+        insert_one(&tx, &sample("www.example.com", "GET", "/big.js", 200, "x")).unwrap();
+        // ...and the rest of the app still reads at once.
+        let started = std::time::Instant::now();
+        assert!(s.get_exchange(first).unwrap().is_some());
+        assert!(s.view_state("traffic").unwrap().is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        tx.commit().unwrap();
+        drop(rec);
+        assert_eq!(s.exchange_keys_for_host("www.example.com", 10).unwrap().len(), 2, "what it recorded is there");
+    }
+
+    #[test]
     fn older_databases_gain_the_new_columns() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("old.db");
@@ -1658,7 +1694,7 @@ mod tests {
             // A database from before these columns, with traffic in it.
             let mut conn = Connection::open(&path).unwrap();
             migrate(&mut conn, &MIGRATIONS[..2]).unwrap();
-            let s = Store { conn: Mutex::new(conn) };
+            let s = Store { conn: Mutex::new(conn), recorder: None };
             assert!(s.insert_exchange(&sample("a.test", "GET", "/", 200, "x")).is_err(), "the old table lacks the columns");
             s.conn.lock().unwrap().execute_batch(
                 "INSERT INTO exchanges (ts, scheme, host, port, method, path, query, req_headers, req_body, status, resp_headers, resp_body,

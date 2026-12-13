@@ -729,8 +729,10 @@ impl Engine {
     /// traffic, so newly installed rules apply to everything seen so far.
     pub fn detect_host(&self, host: &str) -> Result<Vec<Detection>> {
         let rules = self.detection_rules();
-        let exchanges = self.store.exchanges_for_host(host, detect::HOST_SAMPLE)?;
-        Ok(rules.detector.detect(&exchanges))
+        // Exchanges already examined are not read again: big scripts make
+        // a host's traffic slow to load.
+        let keys = self.store.exchange_keys_for_host(host, detect::HOST_SAMPLE)?;
+        Ok(rules.detector.detect_recorded(&keys, |id| self.store.get_exchange(id).ok().flatten()))
     }
 
     /// Technologies on every host, busiest host first.
