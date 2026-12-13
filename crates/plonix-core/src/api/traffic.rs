@@ -272,14 +272,22 @@ async fn traffic(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query
     }
 }
 
-async fn exchange(State(s): State<AppState>, caller: MaybeCaller, Path(id): Path<i64>) -> Response {
+#[derive(Deserialize)]
+struct ExchangeParams {
+    /// Leave out the response bytes when the response reads as text.
+    #[serde(default)]
+    lean: bool,
+}
+
+async fn exchange(State(s): State<AppState>, caller: MaybeCaller, Path(id): Path<i64>, Query(p): Query<ExchangeParams>) -> Response {
     match s.engine.store.get_exchange(id) {
         Ok(Some(ex)) => {
             let in_scope = s.engine.rules().in_scope(&ex.host);
             if !in_scope && agent_in_scope_only(&s, &caller) {
                 return outside_agent_data();
             }
-            Json(view(ex, in_scope)).into_response()
+            let v = view(ex, in_scope);
+            Json(if p.lean { lean(v) } else { v }).into_response()
         }
         Ok(None) => err(StatusCode::NOT_FOUND, "not_found", &format!("exchange {id} not found")),
         Err(e) => internal(e),

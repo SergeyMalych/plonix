@@ -808,7 +808,13 @@ function markIn(pre, needle) {
     node.replaceWith(frag);
   }
   // Scroll only the pane, never the window around it.
-  if (first) pre.scrollTo({ top: Math.max(0, first.offsetTop - pre.clientHeight / 3), behavior: 'smooth' });
+  if (!first) return;
+  const to = () => Math.max(0, first.getBoundingClientRect().top - pre.getBoundingClientRect().top + pre.scrollTop - pre.clientHeight / 3);
+  // A long body is laid out as it comes into sight, which can move the mark
+  // a little: jump there, then settle on it once that part is drawn.
+  if (!pre.classList.contains('chunked')) return pre.scrollTo({ top: to(), behavior: 'smooth' });
+  pre.scrollTop = to();
+  requestAnimationFrame(() => requestAnimationFrame(() => (pre.scrollTop = to())));
 }
 
 function unmark(pre) {

@@ -2136,11 +2136,14 @@ async function decideDomain(action, domain, include_subdomains, quiet) {
 const exCache = new Map();
 async function getExchange(id) {
   if (exCache.has(id)) return exCache.get(id);
-  const ex = await api('/api/traffic/' + id);
+  const ex = await api('/api/traffic/' + id + '?lean=true');
   exCache.set(id, ex);
   if (exCache.size > 300) exCache.delete(exCache.keys().next().value);
   return ex;
 }
+
+/** How many bytes the response body has (its bytes may have been left out, see getExchange). */
+const respLen = (ex) => (ex.resp_body_len != null ? ex.resp_body_len : b64len(ex.resp_body));
 
 function bodyOf(text, b64, pretty, contentType) {
   if (text == null) {
@@ -2156,8 +2159,21 @@ function bodyOf(text, b64, pretty, contentType) {
 
 /** A body laid out for reading: JSON indented, a form one field per line.
  *  Null when it is neither, so the view stays as captured. */
+const PRETTY_MEMO = [];
 function prettyBody(text, contentType) {
   if (!text) return null;
+  // Asked again for the same body on every redraw (and once more to know
+  // whether to offer Pretty at all): a big one is laid out once.
+  if (text.length < BODY_CHUNKED) return prettyLayout(text, contentType);
+  const hit = PRETTY_MEMO.find((m) => m.text === text && m.ct === contentType);
+  if (hit) return hit.out;
+  const out = prettyLayout(text, contentType);
+  PRETTY_MEMO.unshift({ text, ct: contentType, out });
+  PRETTY_MEMO.length = Math.min(PRETTY_MEMO.length, 4);
+  return out;
+}
+
+function prettyLayout(text, contentType) {
   const ct = contentType || '';
   const t = text.trim();
   if (/json/.test(ct) || /^[[{]/.test(t)) {
@@ -2232,7 +2248,7 @@ const respPrettyable = (ex) => ex.resp_text != null && prettyBody(ex.resp_text, 
 /** Says how much of a body was kept, when it was longer than the recording limit. */
 function cutTag(truncated, size, b64) {
   if (!truncated) return null;
-  const kept = fmtSize(b64len(b64));
+  const kept = fmtSize(typeof b64 === 'number' ? b64 : b64len(b64));
   return h('span', {
     class: 'decodetag',
     text: size != null ? `first ${kept} of ${fmtSize(size)} kept` : `first ${kept} kept`,
@@ -2268,6 +2284,82 @@ function rawPre({ lines, body }) {
   });
   if (lines.length) pre.append('\n');
   if (body.note) pre.append(h('span', { class: 'hl-note', text: body.note }));
-  else pre.append(body.text);
+  else appendBody(pre, body.text);
   return pre;
 }
+
+/* ---------- long bodies ----------
+   A big body, such as a minified script, is one line hundreds of thousands
+   of characters long. Laid out whole it takes the view a long moment every
+   time it is opened, resized or scrolled. So it goes in as blocks of a few
+   KB that the view lays out only when they scroll into sight. The text is
+   all there, so selecting, finding and marking still reach all of it. */
+const BODY_CHUNK = 4096;
+const BODY_CHUNKED = 4 * BODY_CHUNK;
+
+function appendBody(pre, text) {
+  if (text.length <= BODY_CHUNKED) return pre.append(text);
+  pre.classList.add('chunked');
+  const chunks = [];
+  for (let i = 0; i < text.length; ) {
+    const end = chunkEnd(text, i);
+    const chunk = h('span', { class: 'bchunk', text: text.slice(i, end) });
+    chunks.push(chunk);
+    i = end;
+  }
+  pre.append(...chunks);
+  // Its height until it is first seen, rows worked out from how many
+  // characters fit on one, so the scrollbar and jumps to a mark are right.
+  requestAnimationFrame(() => {
+    if (!pre.isConnected) return;
+    const probe = h('span', { text: '0'.repeat(50), style: 'position:absolute;visibility:hidden;white-space:pre' });
+    pre.append(probe);
+    const w = probe.getBoundingClientRect().width / 50;
+    probe.remove();
+    const cs = getComputedStyle(pre);
+    const room = pre.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (!(w > 0 && room > 0)) return;
+    const cpl = Math.max(10, Math.floor(room / w));
+    for (const c of chunks) {
+      let rows = 0;
+      for (const line of c.textContent.split('\n')) rows += Math.max(1, Math.ceil(line.length / cpl));
+      // A block ending in a line break does not start another row.
+      if (c.textContent.endsWith('\n')) rows--;
+      c.style.setProperty('--rows', String(rows));
+    }
+  });
+}
+
+/** Where the block starting at `from` ends: after a line break near its
+ *  end, or else after a ; , } or space, so a block never ends mid-word. */
+function chunkEnd(text, from) {
+  let end = from + BODY_CHUNK;
+  if (end >= text.length) return text.length;
+  for (let j = end; j > from + BODY_CHUNK / 2; j--) if (text[j - 1] === '\n') return j;
+  for (let j = end; j > end - 512; j--) {
+    const c = text[j - 1];
+    if (c === ';' || c === ',' || c === '}' || c === ' ') return j;
+  }
+  // Never between the two halves of one character.
+  const code = text.charCodeAt(end - 1);
+  return code >= 0xd800 && code <= 0xdbff ? end - 1 : end;
+}
+
+/** The selected text. In a long body the blocks it is drawn in would add a
+ *  line break at each block's end, so it is read without them there. */
+function selectionText(sel) {
+  if (!sel || !sel.rangeCount) return '';
+  const range = sel.getRangeAt(0);
+  const node = range.commonAncestorContainer;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  return el && el.closest && el.closest('.chunked') ? range.cloneContents().textContent : sel.toString();
+}
+document.addEventListener('copy', (e) => {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !e.clipboardData) return;
+  const node = sel.getRangeAt(0).commonAncestorContainer;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  if (!el || !el.closest || !el.closest('.chunked')) return;
+  e.clipboardData.setData('text/plain', selectionText(sel));
+  e.preventDefault();
+});

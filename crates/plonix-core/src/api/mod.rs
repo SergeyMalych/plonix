@@ -413,6 +413,10 @@ pub struct ExchangeView {
     pub in_scope: bool,
     pub req_text: Option<String>,
     pub resp_text: Option<String>,
+    /// Set when the response body bytes were left out because its text is
+    /// there (see [`lean`]): how many bytes it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resp_body_len: Option<usize>,
 }
 
 pub fn view(ex: Exchange, in_scope: bool) -> ExchangeView {
@@ -421,8 +425,20 @@ pub fn view(ex: Exchange, in_scope: bool) -> ExchangeView {
         in_scope,
         req_text: codec::body_text(&ex.req_headers, &ex.req_body),
         resp_text: codec::body_text(&ex.resp_headers, &ex.resp_body),
+        resp_body_len: None,
         exchange: ex,
     }
+}
+
+/// A view for showing: a response body that reads as text is sent once, as
+/// that text, rather than also as its bytes. For a big script that halves
+/// what the window has to fetch and read.
+pub fn lean(mut v: ExchangeView) -> ExchangeView {
+    if v.resp_text.is_some() {
+        v.resp_body_len = Some(v.exchange.resp_body.len());
+        v.exchange.resp_body = vec![];
+    }
+    v
 }
 
 /// How a refused or failed send reads over the API.

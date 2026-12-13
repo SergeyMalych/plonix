@@ -455,7 +455,7 @@ function renderBench(main) {
         ts: ex.ts,
         status: ex.status,
         ms: ex.duration_ms,
-        len: b64len(ex.resp_body),
+        len: respLen(ex),
         error: ex.error,
         req: { method: tab.method, url: tab.url, raw: tab.raw },
         n: (tab.sent = (tab.sent || tab.history.length) + 1),
@@ -2076,7 +2076,7 @@ async function drawRunSelection(tab) {
         respPrettyable(ex) ? prettySeg(() => drawRunSelection(tab)) : null,
         ' ',
         h('span', { class: statusClass(ex.status), text: ex.status == null ? 'no response' : ex.status }),
-        ` · ${ex.duration_ms} ms · ${fmtSize(b64len(ex.resp_body))} · #${ex.id}`,
+        ` · ${ex.duration_ms} ms · ${fmtSize(respLen(ex))} · #${ex.id}`,
         ex.client_cert ? ' ' : null,
         clientCertTag(ex),
       ),
@@ -2146,7 +2146,7 @@ async function drawBenchResponse(tab, col) {
         respPrettyable(ex) ? prettySeg(() => (drawBenchResponse(tab, col), drawCompare(tab))) : null,
         ' ',
         h('span', { class: statusClass(ex.status), text: ex.status == null ? 'no response' : ex.status }),
-        ` · ${ex.duration_ms} ms · ${fmtSize(b64len(ex.resp_body))} · #${ex.id}`,
+        ` · ${ex.duration_ms} ms · ${fmtSize(respLen(ex))} · #${ex.id}`,
         ex.client_cert ? ' ' : null,
         clientCertTag(ex),
       ),
@@ -2596,15 +2596,19 @@ async function drawCompare(tab) {
       right.append(h('span', { class: 'dl gap', text: `… ${r.n} unchanged line${r.n === 1 ? '' : 's'}` }));
       continue;
     }
-    left.append(h('span', { class: 'dl' + (r.a != null && r.t !== 'eq' ? ' del' : ''), text: r.a == null ? '' : r.a }));
-    right.append(h('span', { class: 'dl' + (r.b != null && r.t !== 'eq' ? ' add' : ''), text: r.b == null ? '' : r.b }));
+    const la = h('span', { class: 'dl' + (r.a != null && r.t !== 'eq' ? ' del' : '') });
+    const lb = h('span', { class: 'dl' + (r.b != null && r.t !== 'eq' ? ' add' : '') });
+    appendBody(la, r.a == null ? '' : r.a);
+    appendBody(lb, r.b == null ? '' : r.b);
+    left.append(la);
+    right.append(lb);
   }
   const seg = h(
     'span',
     { class: 'seg' },
     ['response', 'request'].map((m) => h('button', { class: R.mode === m ? 'on' : '', text: m[0].toUpperCase() + m.slice(1), onclick: () => ((R.mode = m), drawCompare(tab)) })),
   );
-  const head = (ex) => h('div', { class: 'cch' }, h('b', { text: '#' + ex.id }), h('span', { class: statusClass(ex.status), text: ex.status == null ? 'ERR' : ex.status }), `${ex.duration_ms} ms · ${fmtSize(b64len(ex.resp_body))}`);
+  const head = (ex) => h('div', { class: 'cch' }, h('b', { text: '#' + ex.id }), h('span', { class: statusClass(ex.status), text: ex.status == null ? 'ERR' : ex.status }), `${ex.duration_ms} ms · ${fmtSize(respLen(ex))}`);
   const view = h('div', { class: 'cmpview' });
   clear(
     slot,

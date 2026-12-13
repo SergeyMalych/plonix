@@ -279,6 +279,11 @@ async fn client_certificates_reach_servers_that_require_them() {
     assert_eq!((latest.source, latest.client_cert.as_deref()), (Some(Source::Proxy), Some("alice for localhost")));
     let (_, view) = call(&r, &r.token, "GET", &format!("/api/traffic/{}", latest.id), Value::Null, None).await;
     assert_eq!(json_of(&view)["client_cert"], "alice for localhost");
+    // For showing, a text body comes once: as text, with its size.
+    let (_, lean) = call(&r, &r.token, "GET", &format!("/api/traffic/{}?lean=true", latest.id), Value::Null, None).await;
+    let lean = json_of(&lean);
+    assert_eq!((lean["resp_text"].as_str(), lean["resp_body"].as_str(), lean["resp_body_len"].as_u64()), (Some("hello CN=alice"), Some(""), Some(14)));
+    assert!(json_of(&view).get("resp_body_len").is_none());
 
     // Switched off, nothing is presented; removed, it is gone.
     r.engine.set_client_certs_on(false).unwrap();
