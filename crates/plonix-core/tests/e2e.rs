@@ -925,6 +925,9 @@ async fn findings_can_be_finished_by_the_user_only() {
 async fn agent_settings_and_ask_context() {
     let dir = tempfile::tempdir().unwrap();
     let home = Home { root: dir.path().into() };
+    // Yolo mode writes Claude Code's settings: keep that inside the test.
+    let claude_settings = dir.path().join("claude-settings.json");
+    unsafe { std::env::set_var(plonix_core::claude_perms::SETTINGS_ENV, &claude_settings) };
     let up = serve_http().await;
     let r = start(&home, None).await;
     via_proxy(r.proxy_addr, &format!("http://localhost:{}/", up.port()), &[]).await;
@@ -991,6 +994,26 @@ async fn agent_settings_and_ask_context() {
 
         // Agents cannot change their own settings; the route is not theirs.
         assert_eq!(put("/api/agents/settings", &agent, serde_json::json!({ "enabled": false })).0, 403);
+
+        // Yolo mode: only then may an agent send, and still never outside
+        // scope, as a saved user or from the background watcher.
+        let send = |client: &str, b: serde_json::Value| {
+            status(ureq::post(&format!("{base}/api/send")).set("Authorization", &agent).set("X-Plonix-Client", client).send_json(b))
+        };
+        let home_page = serde_json::json!({ "method": "GET", "url": format!("http://localhost:{port}/") });
+        assert_eq!(send("claude-code", home_page.clone()).1["code"], "agent_not_allowed");
+        assert_eq!(get("/api/status", &user).1["agents_yolo"], false);
+        put("/api/agents/settings", &user, serde_json::json!({ "data": "all", "yolo": true }));
+        assert_eq!(get("/api/status", &user).1["agents_yolo"], true);
+        assert_eq!(get("/api/agents", &agent).1["mode"], "yolo");
+        assert_eq!(send("claude-code", home_page.clone()).1["code"], "out_of_scope");
+        let as_user = serde_json::json!({ "method": "GET", "url": format!("http://localhost:{port}/"), "as_user": "maya" });
+        assert_eq!(send("claude-code", as_user).1["code"], "agent_not_allowed");
+        assert_eq!(send("plonix-watch/c1", home_page).1["code"], "agent_not_allowed");
+        assert!(std::fs::read_to_string(&claude_settings).unwrap().contains("mcp__plonix"));
+        put("/api/agents/settings", &user, serde_json::json!({ "data": "all" }));
+        assert_eq!(get("/api/agents", &agent).1["mode"], "read-only");
+        assert!(!std::fs::read_to_string(&claude_settings).unwrap().contains("mcp__plonix"));
 
         // Switching off the Traffic group hides those reads but not insights.
         put("/api/agents/settings", &user, serde_json::json!({ "data": "all", "off": ["traffic"] }));

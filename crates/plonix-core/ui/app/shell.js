@@ -143,6 +143,26 @@ function redrawNav() {
 
 const actasPill = () => h('button', { class: 'actas', id: 'actas', onclick: (e) => actingMenu(e.currentTarget) });
 
+/** Shown in the title bar while Yolo mode is on, so it is never on by surprise. */
+const yoloPill = () =>
+  h(
+    'button',
+    { class: 'yolopill', id: 'yolopill', title: 'Yolo mode is on: Claude runs Plonix tools and sends in-scope requests without asking. Click to change it.', onclick: openYoloSetting },
+    h('span', { class: 'yshape', 'aria-hidden': 'true' }),
+    h('span', { class: 'ylbl', text: 'Yolo mode' }),
+  );
+
+/** Settings › AI agents, pointing at Yolo mode. */
+function openYoloSetting() {
+  S.settingsSection = 'agents';
+  go('settings');
+  const point = () => (S.settingsUi && S.view === 'settings' ? S.settingsUi.open('agents', 'yolo') : setTimeout(point, 60));
+  setTimeout(point, 0);
+}
+
+/** Whether agents act without asking right now (Settings › AI agents). */
+const yoloOn = () => !!(S.status && S.status.agents_yolo);
+
 function renderShell() {
   const nav = navList();
   clear(
@@ -744,6 +764,9 @@ function updateChrome() {
   $('#f-ca').textContent = (st.ca_fingerprint || '').slice(0, 23) + '…';
   $('#f-cap').textContent = st.exchanges;
   $('#f-ver').textContent = st.version;
+  const yp = $('#yolopill');
+  if (st.agents_yolo && !yp) $('#engine').before(yoloPill());
+  else if (!st.agents_yolo && yp) yp.remove();
   const held = (st.intercept && st.intercept.held) || 0;
   const ctTraffic = $('#ct-traffic');
   ctTraffic.textContent = held || st.exchanges || '';

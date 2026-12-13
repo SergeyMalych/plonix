@@ -247,8 +247,17 @@ enum Cmd {
         #[command(subcommand)]
         cmd: connect::ConnectCmd,
     },
-    /// Run the read-only MCP server on stdin/stdout (started by your agent)
+    /// Run the MCP server on stdin/stdout (started by your agent)
     Mcp,
+    /// Yolo mode: let AI agents act without asking (in-scope requests only)
+    Yolo {
+        /// Turn it on or off; leave out to see whether it is on
+        #[arg(value_enum)]
+        to: Option<connect::OnOff>,
+        /// Skip the question when turning it on (for scripts)
+        #[arg(long)]
+        yes: bool,
+    },
     /// Anonymous usage statistics: see the next report, turn them on or off
     Usage {
         #[command(subcommand)]
@@ -598,6 +607,7 @@ fn dispatch(ctx: Ctx, command: Cmd) -> Result<ExitCode> {
         Cmd::Skills { cmd } => market::skills_cmd(&ctx, cmd.unwrap_or(market::SkillsCmd::List))?,
         Cmd::Extensions { cmd } => extensions::extensions_cmd(&ctx, cmd.unwrap_or(extensions::ExtensionsCmd::List))?,
         Cmd::Connect { cmd } => connect::connect_cmd(&ctx, cmd)?,
+        Cmd::Yolo { to, yes } => connect::yolo_cmd(&ctx, to, yes)?,
         Cmd::Mcp => mcp::serve(ctx.home.clone())?,
         Cmd::Usage { cmd } => usage_cmd(&ctx, cmd.unwrap_or(UsageCmd::Show))?,
         Cmd::Ca { cmd } => ca_cmd(&ctx, cmd.unwrap_or(CaCmd::Show))?,

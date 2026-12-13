@@ -545,6 +545,7 @@ fn group_label(g: Group) -> &'static str {
         Group::Scan => "scan",
         Group::Users => "users",
         Group::Bench => "bench",
+        Group::Send => "send",
     }
 }
 

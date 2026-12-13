@@ -19,6 +19,7 @@ pub mod callbacks;
 pub mod ca;
 pub mod cdp;
 pub mod chats;
+pub mod claude_perms;
 pub mod chromium;
 pub mod client;
 pub mod clientcert;

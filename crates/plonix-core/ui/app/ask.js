@@ -621,7 +621,7 @@ async function renderAgentSettings(box) {
   const st = cfg.settings;
   const on = cfg.groups.filter((g) => g.on).length;
   const summary = st.enabled
-    ? `Agents see ${st.data === 'all' ? 'everything captured' : 'in-scope hosts only'} · ${on} of ${cfg.groups.length} kinds of data · Ask Claude up to ${fmtTok(st.context_budget)} tokens`
+    ? `Agents see ${st.data === 'all' ? 'everything captured' : 'in-scope hosts only'} · ${on} of ${cfg.groups.length} kinds of data · Ask Claude up to ${fmtTok(st.context_budget)} tokens${st.yolo ? ' · Yolo mode on' : ''}`
     : 'Agent access is off: every agent request is refused.';
   const open = () => {
     S.settingsSection = 'agents';
