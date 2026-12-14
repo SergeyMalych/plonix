@@ -262,7 +262,13 @@ impl Conversations {
         let task_run = run.clone();
         // In Yolo mode a conversation may send in-scope requests; the
         // background watcher never does (the engine refuses it).
-        let frame = if !client.starts_with(crate::mcp::WATCH_CLIENT) && crate::access::AgentSettings::load(home).yolo { FRAME_YOLO } else { FRAME };
+        let frame = if client.starts_with(crate::mcp::LISTS_CLIENT) {
+            FRAME_LISTS
+        } else if !client.starts_with(crate::mcp::WATCH_CLIENT) && crate::access::AgentSettings::load(home).yolo {
+            FRAME_YOLO
+        } else {
+            FRAME
+        };
         let handle = tokio::spawn(async move { drive(bin, mcp, cwd, prompt, resume, frame, task_run).await });
         run.lock().unwrap().abort = Some(handle.abort_handle());
 
@@ -766,6 +772,13 @@ Every question here is about the Plonix project open right now: the web applicat
 You see that project only through the plonix tools. Before you answer, look at it with them (status, search_traffic, list_hosts, list_endpoints, get_request and the rest) and base your answer on what they return, citing request ids. \
 Ignore any other projects, repositories, notes or memories: they are not part of this conversation. \
 You can only read. Suggest any request to send, and the person decides.";
+
+/// What a run that makes a Bench list is about.
+pub(crate) const FRAME_LISTS: &str = "You are running inside Plonix, the person's web security workbench, helping them build a list of values for a Bench run against the web application they are testing in the Plonix project open right now. \
+The person starts the run themselves, and only against hosts they accepted into scope. \
+You can look at that project, read-only, through the plonix tools when it helps fit the list to the application; keep that brief. \
+Ignore any other projects, repositories, notes or memories: they are not part of this conversation. \
+Do not send requests. Answer with the list in the shape the person asks for.";
 
 /// [`FRAME`] when the person has Yolo mode on.
 pub(crate) const FRAME_YOLO: &str = "You are running inside Plonix, the person's web security workbench. \

@@ -695,6 +695,11 @@ impl Engine {
         self.lists.lock().unwrap().set_library(library);
     }
 
+    /// Loads the payload lists again on next use, after a saved list changed.
+    pub fn lists_changed(&self) {
+        self.lists.lock().unwrap().loaded_stamp = None;
+    }
+
     /// The payload lists in effect, reloading them if installed packs changed.
     pub fn lists(&self) -> Arc<ListSet> {
         self.lists.lock().unwrap().get(ListLibrary::stamp, |lib| {

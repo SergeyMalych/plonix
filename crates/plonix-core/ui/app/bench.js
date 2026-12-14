@@ -1617,7 +1617,7 @@ function listPreview(cfg) {
     const count = step !== 0 ? Math.max(0, Math.floor((to - from) / step) + 1) : 0;
     return { sample, count };
   }
-  if (cfg.kind === 'values') {
+  if (cfg.kind === 'values' || cfg.kind === 'claude') {
     const vals = (cfg.values || []).filter((v) => v !== '');
     return { sample: vals.slice(0, 6), count: vals.length };
   }
@@ -1626,8 +1626,9 @@ function listPreview(cfg) {
 }
 
 /** One list picker: a kind select, the detail for that kind, and a live
- * preview of the values. `onchange` persists; `redraw` re-renders the card. */
-function listPicker(cfg, onchange, redraw) {
+ * preview of the values. `onchange` persists; `redraw` re-renders the card.
+ * Your own lists (uploaded, saved, made with Claude) live in lists.js. */
+function listPicker(cfg, onchange, redraw, tab, pos) {
   const kind = cfg.kind || 'builtin';
   const sel = h(
     'select',
@@ -1635,6 +1636,7 @@ function listPicker(cfg, onchange, redraw) {
     h('option', { value: 'builtin', text: 'From a list', selected: kind === 'builtin' }),
     h('option', { value: 'range', text: 'Number range', selected: kind === 'range' }),
     h('option', { value: 'values', text: 'Type my own', selected: kind === 'values' }),
+    h('option', { value: 'claude', text: 'Make with Claude', selected: kind === 'claude' }),
   );
   const pick = (k) => {
     cfg.kind = k;
@@ -1648,14 +1650,11 @@ function listPicker(cfg, onchange, redraw) {
     clear(detail, 'from ', num('from', 1), ' to ', num('to', 100), ' step ', num('step', 1));
   } else if (cfg.kind === 'values') {
     const ta = h('textarea', { class: 'listvals', placeholder: 'One value per line', value: (cfg.values || []).join('\n'), oninput: () => ((cfg.values = ta.value.split('\n')), onchange(), redrawPreview()) });
-    clear(detail, ta);
+    clear(detail, ta, h('div', { class: 'pickrow' }, saveValuesButton(cfg, 'typed', 'My list', redraw)));
+  } else if (cfg.kind === 'claude') {
+    clear(detail, claudeListPanel(tab, pos, cfg, redraw));
   } else {
-    const d = h(
-      'select',
-      { onchange: () => ((cfg.id = d.value), onchange(), redrawPreview()) },
-      (LIST_CATALOG || []).map((l) => h('option', { value: l.id, text: `${l.title} (${l.count})${l.builtin ? '' : ' · ' + l.pack}`, selected: l.id === cfg.id })),
-    );
-    clear(detail, d);
+    clear(detail, listSelect(cfg, (id) => ((cfg.id = id), onchange(), redraw())), myListTools(cfg, redraw));
   }
   const preview = h('div', { class: 'listprev' });
   const redrawPreview = () => {
@@ -1667,7 +1666,9 @@ function listPicker(cfg, onchange, redraw) {
     );
   };
   redrawPreview();
-  return h('div', { class: 'listpick' }, h('div', { class: 'pickrow' }, sel, detail), preview);
+  const wide = cfg.kind === 'values' || cfg.kind === 'claude';
+  if (wide) detail.classList.add('wide');
+  return h('div', { class: 'listpick' }, h('div', { class: 'pickrow' }, sel, wide ? null : detail), wide ? detail : null, cfg.kind === 'claude' ? null : preview);
 }
 
 /** The request drawn as a live surface: every value worth varying is a
@@ -1729,6 +1730,7 @@ function listDesc(cfg) {
   const { count } = listPreview(cfg);
   if (cfg.kind === 'range') return `${count} nearby value${count === 1 ? '' : 's'}`;
   if (cfg.kind === 'values') return `${count} value${count === 1 ? '' : 's'} you typed`;
+  if (cfg.kind === 'claude') return `${count} value${count === 1 ? '' : 's'} from Claude`;
   return `the ${listTitle(cfg.id)} list`;
 }
 
@@ -1749,6 +1751,7 @@ function estimateRequests(positions, cfg, lists) {
 function runSummary(positions, cfg, lists) {
   const n = positions.length;
   const req = estimateRequests(positions, cfg, lists);
+  if (lists.some((c, i) => i < Math.max(1, cfg.mode === 'sweep' ? 1 : n) && c && c.kind === 'claude' && !listPreview(c).count)) return 'Say what the list should hold, and Claude makes it for this request.';
   const tail = ` — about ${req} request${req === 1 ? '' : 's'}.`;
   if (n === 1) return `Vary the ${positions[0].label} through ${listDesc(lists[0])}${tail}`;
   if (cfg.mode === 'matrix') return `Try every combination across ${n} positions${tail}`;
@@ -1785,10 +1788,34 @@ function runCard(tab, pos, cfg, i, redraw) {
     },
     open ? 'Fewer options' : 'More options',
   );
+  // Straight to your own lists: upload a wordlist, or have Claude make one.
+  const openAs = (kind) => {
+    if (kind) {
+      if (cfg.kind !== kind) {
+        for (const k of Object.keys(cfg)) delete cfg[k];
+        cfg.kind = kind;
+      }
+      persist();
+    }
+    moreSet(tab).add(i);
+    redraw();
+  };
+  const own = [
+    h('button', {
+      class: 'ownbtn',
+      text: '⇪ Upload',
+      title: 'Use a wordlist file (one value per line), or drop one on this card. It is saved to your lists.',
+      onclick: async () => {
+        const f = await chooseListFile();
+        if (f) useUploadedList(f, cfg, redraw);
+      },
+    }),
+    h('button', { class: 'ownbtn claude' + (cfg.kind === 'claude' && open ? ' on' : ''), text: '✦ Make with Claude', title: 'Describe a list and Claude writes it for this request', onclick: () => openAs('claude') }),
+  ];
   const { sample, count } = listPreview(cfg);
-  return h(
+  return listDropTarget(h(
     'div',
-    { class: 'runcard' },
+    { class: 'runcard', 'data-pos': i },
     h(
       'div',
       { class: 'cardhead' },
@@ -1797,15 +1824,15 @@ function runCard(tab, pos, cfg, i, redraw) {
       h('span', { class: 'poswhere', text: whereLabel(pos.where) }),
       h('span', { class: 'posval', title: pos.value, text: pos.value === '' ? '∅' : pos.value }),
     ),
-    h('div', { class: 'cardsugg' }, ...chips, moreBtn),
-    open ? listPicker(cfg, persist, redraw) : null,
-    h(
+    h('div', { class: 'cardsugg' }, ...chips, moreBtn, h('span', { class: 'ownbtns' }, ...own)),
+    open ? listPicker(cfg, persist, redraw, tab, pos) : null,
+    open ? null : h(
       'div',
       { class: 'cardprev' },
       h('span', { class: 'prevcount', text: count ? `${count} value${count === 1 ? '' : 's'}` : 'no values' }),
       sample.length ? h('span', { class: 'prevvals', text: sample.map((v) => (v === '' ? '∅' : v)).join('  ·  ') + (count > sample.length ? '  …' : '') }) : null,
     ),
-  );
+  ), (f) => useUploadedList(f, cfg, redraw));
 }
 
 async function renderRunPanel(tab, main, col) {
@@ -1932,11 +1959,15 @@ async function renderRunPanel(tab, main, col) {
 
   const manualHint = n === 0 ? h('div', { class: 'runmanual' }, 'Varying something the highlights missed? Select it in the request on the left and press ', h('b', { text: '+ Mark position' }), '.') : null;
 
+  // Redraws keep the panel where it was scrolled to.
+  const oldConf = col.querySelector('.runconf');
+  const keep = oldConf ? oldConf.scrollTop : 0;
   clear(
     col,
     h('div', { class: 'lbl', text: 'Run' }),
     h('div', { class: 'runconf' }, lead, runCanvas(tab, main), modeSeg, cards, h('div', { class: 'runactions' }, startBtn, optsBtn), opts, manualHint),
   );
+  if (keep) col.querySelector('.runconf').scrollTop = keep;
 }
 
 async function startRun(tab, main) {
@@ -1975,6 +2006,7 @@ async function startRun(tab, main) {
 function cleanList(c) {
   if (c.kind === 'range') return { kind: 'range', from: Number(c.from ?? 1), to: Number(c.to ?? 100), step: Number(c.step || 1) };
   if (c.kind === 'values') return { kind: 'values', values: (c.values || []).filter((v, i, a) => !(v === '' && i === a.length - 1)) };
+  if (c.kind === 'claude') return { kind: 'values', values: (c.values || []).filter((v) => v !== '') };
   return { kind: 'builtin', id: c.id };
 }
 

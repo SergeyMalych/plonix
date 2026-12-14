@@ -213,6 +213,11 @@
   /** Words people type for a setting, and the words Plonix uses for it. */
   const SYNONYMS = {
     socks: ['upstream proxy', 'socks5'],
+    wordlist: ['payload lists'],
+    wordlists: ['payload lists'],
+    fuzz: ['payload lists'],
+    payload: ['payload lists'],
+    dictionary: ['payload lists'],
     vpn: ['upstream proxy'],
     corporate: ['upstream proxy'],
     chain: ['upstream proxy'],

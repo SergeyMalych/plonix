@@ -362,6 +362,9 @@ fn open_project_url(app: &AppHandle, link: &str) {
         .additional_browser_args(&browser_args())
         .inner_size(1320.0, 840.0)
         .min_inner_size(text_size::PROJECT_MIN.0, text_size::PROJECT_MIN.1)
+        // Let the page take dropped files (a wordlist dropped on the Bench)
+        // instead of the window swallowing them.
+        .disable_drag_drop_handler()
         .initialization_script(INIT_SCRIPT)
         .on_page_load(fit_text)
         .on_navigation(move |u| {
