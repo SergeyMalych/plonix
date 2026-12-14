@@ -173,3 +173,11 @@
 [data-style="studio"] .frow .fconfirm { background: var(--surface); border: 0; border-left: 6px solid var(--st-yellow); border-radius: 0 12px 12px 0; box-shadow: inset 0 0 0 1.5px var(--line); }
 [data-style="studio"] .frow .fconfirmbtns .btn { border-radius: 999px; }
 [data-style="studio"] .agentstatus .mode.yolo { background: var(--st-yellow); color: #1e1c19; box-shadow: none; border-radius: 999px; }
+
+/* What's new: the four Studio colors, flat. */
+[data-style="studio"] .wnitem { border-radius: 12px; }
+[data-style="studio"] .wnkind { border-radius: 999px; background: var(--st-blue); color: #fff; }
+[data-style="studio"] .wnitem.k-improved .wnkind { background: var(--st-yellow); color: #1e1c19; }
+[data-style="studio"] .wnfixes .wnkind { background: var(--st-green); color: #fff; }
+[data-style="studio"] .wntry { border-radius: 999px; }
+[data-style="studio"] .wnver { border-bottom: 2px solid var(--st-ink); }

@@ -86,6 +86,7 @@ pub mod userstate;
 pub mod watch;
 pub mod usage;
 pub mod websocket;
+pub mod whatsnew;
 
 
 pub use engine::Engine;

@@ -75,6 +75,7 @@ const TOGGLE_SIDEBAR_SCRIPT: &str = "window.plonix && plonix.toggleSidebar()";
 const IMPORT_HAR_SCRIPT: &str = "window.plonix && plonix.importHar && plonix.importHar()";
 const EXPORT_HAR_SCRIPT: &str = "window.plonix && plonix.exportHar && plonix.exportHar()";
 const PROJECT_SETTINGS_SCRIPT: &str = "window.plonix && plonix.go('settings')";
+const WHATS_NEW_SCRIPT: &str = "window.plonix && plonix.whatsNew && plonix.whatsNew()";
 const LAUNCHER_SETTINGS_SCRIPT: &str = "window.plonixLauncher && plonixLauncher.settings()";
 const NEW_PROJECT_SCRIPT: &str = "window.plonixLauncher && plonixLauncher.newProject()";
 /// The usual shortcut for showing and hiding a sidebar.
@@ -495,6 +496,14 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
         "show-projects" => show_launcher(app),
+        // In a project window the notes open there, with Try it buttons;
+        // from the Start screen, on the release page.
+        "whats-new" => match win.filter(|_| in_project) {
+            Some(w) => {
+                let _ = w.eval(WHATS_NEW_SCRIPT);
+            }
+            None => open_externally(&format!("https://github.com/SergeyMalych/plonix/releases/tag/v{}", env!("CARGO_PKG_VERSION"))),
+        },
         "report-bug" => open_externally(&plonix_core::feedback::issue_url(plonix_core::feedback::Kind::Bug)),
         "suggest-feature" => open_externally(&plonix_core::feedback::issue_url(plonix_core::feedback::Kind::Feature)),
         "settings" => match win {
@@ -645,16 +654,18 @@ fn add_update_items(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Report a Bug… and Suggest a Feature… in Help: each opens a new GitHub
-/// issue in the browser with the version and system filled in.
+/// What's New in Plonix…, then Report a Bug… and Suggest a Feature… in Help:
+/// each of the last two opens a new GitHub issue in the browser with the
+/// version and system filled in.
 fn add_feedback_items(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
+    let news = MenuItem::with_id(app, "whats-new", "What’s New in Plonix…", true, None::<&str>)?;
     let bug = MenuItem::with_id(app, "report-bug", "Report a Bug…", true, None::<&str>)?;
     let feature = MenuItem::with_id(app, "suggest-feature", "Suggest a Feature…", true, None::<&str>)?;
     let help = find_or_add_submenu(app, menu, "Help", usize::MAX)?;
     if !help.items()?.is_empty() {
         help.append(&PredefinedMenuItem::separator(app)?)?;
     }
-    help.append_items(&[&bug, &feature])?;
+    help.append_items(&[&news, &PredefinedMenuItem::separator(app)?, &bug, &feature])?;
     Ok(())
 }
 

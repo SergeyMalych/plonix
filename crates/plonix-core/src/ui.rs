@@ -46,6 +46,7 @@ const FILES: &[(&str, &'static str, &str)] = &[
     ("app/rules.js", "text/javascript; charset=utf-8", include_str!("../ui/app/rules.js")),
     ("app/star.js", "text/javascript; charset=utf-8", include_str!("../ui/app/star.js")),
     ("app/feedback.js", "text/javascript; charset=utf-8", include_str!("../ui/app/feedback.js")),
+    ("app/whatsnew.js", "text/javascript; charset=utf-8", include_str!("../ui/app/whatsnew.js")),
     ("app/shell.js", "text/javascript; charset=utf-8", include_str!("../ui/app/shell.js")),
     ("launcher.js", "text/javascript; charset=utf-8", include_str!("../ui/launcher.js")),
     ("app.css", "text/css; charset=utf-8", include_str!("../ui/app.css")),

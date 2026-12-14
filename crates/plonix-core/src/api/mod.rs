@@ -124,6 +124,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .route("/api/ui/launch", post(ui_launch))
         .route("/api/ui/style", get(ui_style).put(put_ui_style))
         .route("/api/ui/star", post(ui_star))
+        .route("/api/ui/whatsnew", get(ui_whatsnew).post(ui_whatsnew_event))
         .route("/api/status", get(status))
         .route("/api/usage", get(usage_preview).post(usage_screen))
         .route("/api/usage/reset", post(usage_reset))
@@ -267,6 +268,32 @@ async fn ui_star(State(s): State<AppState>, Json(b): Json<StarBody>) -> Response
     match tokio::task::spawn_blocking(move || crate::star::note(&home, event)).await.unwrap_or_else(|e| Err(anyhow::anyhow!(e))) {
         Ok(ask) => Json(json!({ "ask": ask })).into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "star_failed", &e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct WhatsNewBody {
+    event: String,
+}
+
+/// The notes of the running version, for "What's new" in the menus.
+async fn ui_whatsnew() -> Response {
+    Json(json!({ "version": crate::whatsnew::VERSION, "releases": crate::whatsnew::current() })).into_response()
+}
+
+/// "What's new" after an update. `check` (a project window opened) says
+/// whether to show the card and with which notes; `seen` (it is on screen)
+/// keeps it from showing again for this version. Kept on this computer only.
+async fn ui_whatsnew_event(State(s): State<AppState>, Json(b): Json<WhatsNewBody>) -> Response {
+    let home = s.home.clone();
+    let r = match b.event.as_str() {
+        "check" => tokio::task::spawn_blocking(move || crate::whatsnew::check(&home).map(|c| json!(c))).await,
+        "seen" => tokio::task::spawn_blocking(move || crate::whatsnew::seen(&home).map(|()| json!({ "ok": true }))).await,
+        _ => return err(StatusCode::BAD_REQUEST, "bad_event", "event must be check or seen"),
+    };
+    match r.unwrap_or_else(|e| Err(anyhow::anyhow!(e))) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "whatsnew_failed", &e.to_string()),
     }
 }
 
