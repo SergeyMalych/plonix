@@ -442,7 +442,7 @@ pub fn not_allowed(mode: AgentMode) -> &'static [&'static str] {
             "Open browsers, sign in to the window or stop the engine",
             "Install, update or remove anything from the Market",
             "See, edit, forward or drop requests held in Intercept",
-            "Apply a suggested edit to a Bench draft, or start a payload run",
+            "Apply a suggested edit to a Bench draft, or start fuzzing (a payload run)",
         ],
         AgentMode::Yolo => &[
             "Send requests to hosts outside scope",
@@ -451,7 +451,7 @@ pub fn not_allowed(mode: AgentMode) -> &'static [&'static str] {
             "Open browsers, sign in to the window or stop the engine",
             "Install, update or remove anything from the Market",
             "See, edit, forward or drop requests held in Intercept",
-            "Start a payload run, or send as a saved user",
+            "Start fuzzing (a payload run), or send as a saved user",
         ],
     }
 }

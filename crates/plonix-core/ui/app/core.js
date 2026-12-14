@@ -460,9 +460,9 @@ const TOUR_STEPS = [
       if (i >= 0) R.active = i;
     },
     target: ['.runconf', '#main .view'],
-    title: 'Run',
+    title: 'Fuzz',
     test: 'run',
-    text: 'Mark a value with • and Run sends the request once per value, with a sensible list picked for you. Here it walks the order id through nearby numbers so you can spot orders that aren’t yours.',
+    text: 'Switch the Bench to Fuzz, mark a value with • and Plonix sends the request once per value, with a sensible list picked for you. Here it walks the order id through nearby numbers so you can spot orders that aren’t yours.',
   },
   {
     view: 'users',
@@ -749,7 +749,7 @@ async function tourBenchTab(t, before, what) {
       break;
     }
   }
-  return marked ? `Opened on the Bench with ${what} marked (${marked}). Change it and send, or press Run to try a list of values.` : `Opened on the Bench, ready for you to change ${what} and send.`;
+  return marked ? `Opened on the Bench with ${what} marked (${marked}). Change it and send, or switch to Fuzz to try a list of values.` : `Opened on the Bench, ready for you to change ${what} and send.`;
 }
 
 /** Points at a field and fills it in at once, as a paste would. */
@@ -1519,7 +1519,7 @@ const TOUR_TESTS = {
       saveBench();
       renderBench($('#main'));
       const start = await t.until(() => $('.runstart:not([disabled])'));
-      if (!start) return 'Pick a value to run first.';
+      if (!start) return 'Pick a value to fuzz first.';
       await t.press(start);
       t.ring('#runresults');
       const tab = R.tabs[i];

@@ -1,10 +1,13 @@
 # The Bench
 
-The Bench is where you work on one request at a time and where you run many at
-once. Each tab is an experiment. A tab has two panels:
+The Bench is where you work on one request at a time and where you fuzz it with
+many values at once. Each tab is an experiment. The switch at the top of a tab
+picks one of two modes:
 
-- **Send** — edit a request, send it, branch it, and compare responses.
-- **Run** — mark positions in the request and feed lists of values through them.
+- **Send once** — edit a request, send it, branch it, and compare responses.
+- **Fuzz** — mark positions in the request and feed lists of values through them:
+  paths to find hidden endpoints, ids to walk, words, numbers. To start, pick
+  **Fuzz on the Bench…** on a Traffic row, or switch an open tab to **Fuzz**.
 
 Everything the Bench sends goes through the engine's single send path, so it can
 only ever reach a host that is **accepted into scope**, exactly like a manual
@@ -52,7 +55,7 @@ places:
 Press **⇄** again, or ⇧⌘M, and the request is back exactly as it was, JSON
 numbers and header order included. If you edited it in between, the parameters
 move over as they now are. Each switch you send shows up in Attempts as `POST`
-or `GET`, and the Run panel's • marks move with their values.
+or `GET`, and the Fuzz panel's • marks move with their values.
 
 ## Attempts
 
@@ -128,12 +131,12 @@ tabs, **Claude suggests trying**, with the method, URL and why. **Open on the
 Bench** puts it in a new tab (named with a ✦) for you to read, edit and send;
 **Discard** drops it.
 
-Claude can only *propose*. It cannot apply a proposal, send it, or start a
-run; see [agents.md](agents.md#suggested-bench-edits).
+Claude can only *propose*. It cannot apply a proposal, send it, or start
+fuzzing; see [agents.md](agents.md#suggested-bench-edits).
 
-## Payload runs
+## Fuzz
 
-A *run* sends a batch of requests built from one base request. You mark the
+Fuzzing (a *payload run*) sends a batch of requests built from one base request. You mark the
 spots that should change (the *positions*) and point one or more *lists* of
 values at them.
 
@@ -148,7 +151,7 @@ the markers yourself:
 plonix bench run 'https://host/api?id=•1•' --list range:1-100
 ```
 
-The Run panel shows the request with each marked position highlighted, so it is
+The Fuzz panel shows the request with each marked position highlighted, so it is
 always clear where the values go. Below it, each position gets a card naming
 what it is (a number, an identifier, a path segment, a username, a JWT, and so
 on) and where it sits, with its own list picker when a mode needs one.
@@ -185,17 +188,30 @@ More lists can be installed from the Market.
 Every request is a scope-gated send, recorded in Traffic like any other (search
 `source:replay`). A run is bounded by a **request budget** (default 1000, with a
 hard ceiling) and paced by a small **delay** between requests. Tick **Send
-original first** to include an unmodified baseline to compare against. In the
+the original first, as a baseline** to include an unmodified baseline to compare against. In the
 results table, sort by status, length or time to spot the response that stands
 out, open a row to read its response, and turn any row into a finding.
 
-Runs never start on their own, and AI agents cannot start one — the run route is
+Fuzzing never starts on its own, and AI agents cannot start it — the run route is
 in no agent mode's capabilities.
+
+### Finding hidden endpoints
+
+1. Open a request to the host on the Bench and switch it to **Fuzz** (or pick
+   **Fuzz on the Bench…** on its row in Traffic).
+2. Click the last path segment in the request. It becomes a position, and Plonix
+   picks **Common paths** for it.
+3. For a bigger search, open **More options › Type my own** and paste a wordlist,
+   one path per line, with no leading slash.
+4. Open **Options**, tick **Send the original first, as a baseline**, and press
+   **Start fuzzing** (⌘↵). Sort the results by status or length: the rows that
+   differ from the baseline are the paths worth a look.
 
 ### From the command line
 
 ```
 # single-position sweep over a range, with a baseline
+# (plonix bench fuzz is the same command)
 plonix bench run 'https://host/item?id=•1•' --list range:1-5 --base
 
 # all combinations of two lists, with a header position and a body
