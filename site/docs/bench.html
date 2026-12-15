@@ -188,14 +188,17 @@ as a list</strong>. Claude only writes the list; you start the run. It uses Clau
 Code on this computer, like Ask Claude, and needs agent access on in
 Settings › AI agents.</li></ul>
 <p>Pick one of your lists to <strong>Rename</strong>, <strong>Download</strong> or <strong>Delete</strong> it right
-there. <strong>Settings › Payload lists</strong> shows them all, takes uploads, and removes
-list packs installed from the Market.</p>
+there. Built-in and Market lists can be <strong>Removed</strong> the same way when you don't
+use them; <strong>Settings › Payload lists</strong> shows every list, takes uploads, removes
+list packs installed from the Market, and <strong>Restores</strong> removed lists.</p>
 <p>From the command line:</p>
 <pre><code>plonix bench save-list &quot;Rails paths&quot; rails-paths.txt   # or - for stdin
 plonix bench lists                                     # yours come first
 plonix bench run 'https://host/•admin•' --list list:my-rails-paths
 plonix bench rename-list my-rails-paths &quot;Old Rails paths&quot;
-plonix bench delete-list my-rails-paths</code></pre>
+plonix bench delete-list my-rails-paths
+plonix bench delete-list digits        # removes a built-in list from the picker
+plonix bench restore-lists             # brings removed lists back</code></pre>
 <h3 id="running">Running<a class="anchor" href="#running" aria-label="Link to this section">#</a></h3>
 <p>Every request is a scope-gated send, recorded in Traffic like any other (search
 <code>source:replay</code>). A run is bounded by a <strong>request budget</strong> (default 1000, with a

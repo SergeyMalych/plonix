@@ -11,6 +11,7 @@
 //! A saved list is only data, like a list pack: values the person chooses to
 //! send through the scope-gated Bench run. Agents cannot save or change one.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -27,6 +28,9 @@ pub const MAX_MY_LISTS: usize = 500;
 /// Every saved list's id starts with this, so it never collides with a
 /// built-in or Market list.
 pub const ID_PREFIX: &str = "my-";
+
+/// Which built-in and Market lists the person removed.
+const HIDDEN_FILE: &str = "hidden.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MyList {
@@ -130,7 +134,7 @@ impl MyLists {
         let values = clean_values(new.values);
         check(&title, &values)?;
         check_text(&new.description, 300, true).map_err(|e| anyhow!("description: {e}"))?;
-        let count = std::fs::read_dir(&self.dir).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json")).count()).unwrap_or(0);
+        let count = std::fs::read_dir(&self.dir).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(ID_PREFIX)).count()).unwrap_or(0);
         if count >= MAX_MY_LISTS {
             bail!("you already have {MAX_MY_LISTS} saved lists; delete some first");
         }
@@ -173,6 +177,42 @@ impl MyLists {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(e).context("removing the list"),
         }
+    }
+
+    fn hidden_path(&self) -> PathBuf {
+        self.dir.join(HIDDEN_FILE)
+    }
+
+    /// Built-in and Market lists the person removed. They stay hidden until
+    /// restored; an update of the pack does not bring them back.
+    pub fn hidden(&self) -> BTreeSet<String> {
+        std::fs::read(self.hidden_path()).ok().and_then(|b| serde_json::from_slice::<BTreeSet<String>>(&b).ok()).unwrap_or_default()
+    }
+
+    /// Removes a built-in or Market list from the picker.
+    pub fn hide(&self, id: &str) -> Result<()> {
+        let mut h = self.hidden();
+        if h.insert(id.to_string()) {
+            write_private(&self.hidden_path(), &serde_json::to_vec(&h)?)?;
+        }
+        Ok(())
+    }
+
+    /// Brings back one removed list, or all of them when `id` is `None`.
+    /// Returns how many came back.
+    pub fn restore(&self, id: Option<&str>) -> Result<usize> {
+        let mut h = self.hidden();
+        let before = h.len();
+        match id {
+            Some(id) => {
+                h.remove(id);
+            }
+            None => h.clear(),
+        }
+        if h.len() != before {
+            write_private(&self.hidden_path(), &serde_json::to_vec(&h)?)?;
+        }
+        Ok(before - h.len())
     }
 
     fn write(&self, id: &str, list: &MyList) -> Result<()> {
@@ -364,6 +404,22 @@ mod tests {
         assert!(!my.remove(&id).unwrap());
         assert!(my.get("../etc").is_err());
         assert!(my.remove("digits").is_err());
+    }
+
+    #[test]
+    fn hides_and_restores_other_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let my = MyLists::at(dir.path());
+        assert!(my.hidden().is_empty());
+        my.hide("digits").unwrap();
+        my.hide("common-paths").unwrap();
+        assert_eq!(my.hidden().into_iter().collect::<Vec<_>>(), vec!["common-paths", "digits"]);
+        // The hidden set is not a saved list.
+        assert!(my.all().0.is_empty() && my.all().1.is_empty());
+        assert_eq!(my.restore(Some("digits")).unwrap(), 1);
+        assert_eq!(my.restore(Some("digits")).unwrap(), 0);
+        assert_eq!(my.restore(None).unwrap(), 1);
+        assert!(my.hidden().is_empty());
     }
 
     #[test]

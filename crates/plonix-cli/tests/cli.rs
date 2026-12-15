@@ -467,6 +467,14 @@ fn your_own_lists_are_saved_renamed_used_and_deleted() {
     assert!(out.contains("\"positions\": 1") || out.contains("\"positions\":1"), "{out}");
 
     p.run(&["bench", "delete-list", "my-rails-paths"]).ok();
+
+    // Built-in lists can be removed too, and restored.
+    let out = p.run(&["bench", "delete-list", "digits"]).ok().stdout();
+    assert!(out.contains("restore-lists"), "{out}");
+    let out = p.run(&["bench", "lists"]).ok().stdout();
+    assert!(!out.contains("  digits ") && out.contains("Removed (1): digits"), "{out}");
+    p.run(&["bench", "restore-lists"]).ok();
+    assert!(p.run(&["bench", "lists"]).ok().stdout().contains("  digits "));
     assert!(!p.run(&["bench", "lists"]).ok().stdout().contains("my-rails-paths"));
     assert_ne!(p.run(&["bench", "delete-list", "my-rails-paths"]).code(), 0);
 }

@@ -656,6 +656,8 @@ mod tests {
             ("PUT", "/api/run/lists/my-x"),
             ("DELETE", "/api/run/lists/my-x"),
             ("POST", "/api/run/lists/ask"),
+            ("POST", "/api/run/lists/restore"),
+            ("DELETE", "/api/run/lists/digits"),
         ] {
             assert!(!allowed(m, method, path), "{method} {path} should be refused");
         }

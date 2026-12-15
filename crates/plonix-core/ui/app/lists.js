@@ -134,32 +134,36 @@ function listSelect(cfg, onpick) {
   );
 }
 
-/** Rename, download and delete for the picked list, when it is one of yours. */
-function myListTools(cfg, redraw) {
-  const l = (LIST_CATALOG || []).find((x) => x.id === cfg.id);
-  if (!l || !l.mine) return null;
+/** What can be done with a list: rename (your own), download, and delete
+ * (your own) or remove (built-in and Market lists, which Settings › Payload
+ * lists can restore). `changed` runs after a rename or removal. */
+function listActions(l, changed, long) {
   const slot = h('span', { class: 'listtools' });
+  const what = l.mine ? 'Delete' : 'Remove';
+  const ask = l.mine
+    ? long ? `Delete “${l.title}” from your lists?` : 'Delete it?'
+    : long ? `Remove “${l.title}”? You can restore it in Settings › Payload lists.` : 'Remove it? You can restore it below.';
   const idle = () =>
     clear(
       slot,
-      h('button', { class: 'linkbtn', text: 'Rename', onclick: () => clear(slot, listNameForm(l.title, 'Rename', async (name) => (await renameMyList(l.id, name), redraw()), idle)) }),
+      l.mine ? h('button', { class: 'linkbtn', text: 'Rename', onclick: () => clear(slot, listNameForm(l.title, 'Rename', async (name) => (await renameMyList(l.id, name), changed()), idle)) }) : null,
       h('button', { class: 'linkbtn', text: 'Download', onclick: () => downloadList(l.id, l.title) }),
       h('button', {
         class: 'linkbtn danger',
-        text: 'Delete',
+        text: what,
+        title: l.mine ? 'Delete this list' : 'Take this list out of the picker; you can restore it',
         onclick: () =>
           clear(
             slot,
-            h('span', { class: 'muted', text: `Delete “${l.title}” from your lists?` }),
+            h('span', { class: 'muted', text: ask }),
             h('button', {
               class: 'btn sm danger',
-              text: 'Delete',
+              text: what,
               onclick: async () => {
                 try {
                   await deleteMyList(l.id);
-                  cfg.id = (LIST_CATALOG[0] || {}).id;
-                  saveBench();
-                  redraw();
+                  if (!l.mine) toast(`Removed “${l.title}”. Restore it in Settings › Payload lists.`);
+                  changed(true);
                 } catch (e) {
                   toast(e.message, 'err');
                 }
@@ -171,6 +175,30 @@ function myListTools(cfg, redraw) {
     );
   idle();
   return slot;
+}
+
+/** The actions for the list picked on a position. */
+function myListTools(cfg, redraw) {
+  const l = (LIST_CATALOG || []).find((x) => x.id === cfg.id);
+  if (!l) return null;
+  return listActions(
+    l,
+    (gone) => {
+      if (gone) {
+        cfg.id = (LIST_CATALOG[0] || {}).id;
+        saveBench();
+      }
+      redraw();
+    },
+    true,
+  );
+}
+
+/** Brings back removed built-in or Market lists: one, or all with no id. */
+async function restoreLists(id) {
+  const r = await api('/api/run/lists/restore', { method: 'POST', body: id ? { id } : {} });
+  await reloadLists();
+  return r.restored;
 }
 
 /** "Save as a list" for values that are not saved yet (typed or from Claude).
@@ -380,45 +408,35 @@ function listsSection() {
 function listsPanel() {
   const panel = h('div', { class: 'spanel lists' }, h('p', { text: 'Loading…' }));
   const load = async () => {
-    let cat, packs;
+    let cat, packs, hidden;
     try {
       const v = await api('/api/run/lists');
       cat = v.lists || [];
+      hidden = v.hidden || [];
       packs = (v.packs || []).filter((p) => !p.builtin);
       LIST_CATALOG = cat;
     } catch (e) {
       return clear(panel, h('p', { text: e.message }));
     }
     const mine = cat.filter((l) => l.mine);
-    const row = (l) => {
-      const slot = h('span', { class: 'listtools' });
-      const idle = () =>
-        clear(
-          slot,
-          h('button', { class: 'linkbtn', text: 'Rename', onclick: () => clear(slot, listNameForm(l.title, 'Rename', async (name) => (await renameMyList(l.id, name), load()), idle)) }),
-          h('button', { class: 'linkbtn', text: 'Download', onclick: () => downloadList(l.id, l.title) }),
-          h('button', {
-            class: 'linkbtn danger',
-            text: 'Delete',
-            onclick: () =>
-              clear(
-                slot,
-                h('span', { class: 'muted', text: 'Delete it?' }),
-                h('button', { class: 'btn sm danger', text: 'Delete', onclick: async () => (await deleteMyList(l.id).catch((e) => toast(e.message, 'err')), load()) }),
-                h('button', { class: 'btn sm', text: 'Cancel', onclick: idle }),
-              ),
-          }),
-        );
-      idle();
-      return h(
+    const row = (l) =>
+      h(
         'div',
         { class: 'rrule listrow' },
         h('span', { class: 'ltitle', text: l.title }),
         h('span', { class: 'muted', text: `${l.count.toLocaleString()} values` }),
         h('span', { class: 'lsample mono', text: (l.sample || []).slice(0, 4).join('  ·  ') }),
-        slot,
+        listActions(l, load),
       );
-    };
+    const hiddenRow = (l) =>
+      h(
+        'div',
+        { class: 'rrule listrow' },
+        h('span', { class: 'ltitle', text: l.title }),
+        h('span', { class: 'muted', text: `${l.count.toLocaleString()} values · ${l.builtin ? 'built in' : l.pack}` }),
+        h('span', { class: 'lsample' }),
+        h('span', { class: 'listtools' }, h('button', { class: 'linkbtn', text: 'Restore', onclick: async () => (await restoreLists(l.id).catch((e) => toast(e.message, 'err')), load()) })),
+      );
     const upload = h('button', {
       class: 'btn sm',
       text: 'Upload a list…',
@@ -454,15 +472,24 @@ function listsPanel() {
         ),
       );
     const builtin = cat.filter((l) => l.builtin);
+    const market = cat.filter((l) => !l.mine && !l.builtin);
     clear(
       panel,
       h('h4', { text: 'Your lists' }),
       mine.length ? mine.map(row) : h('p', { class: 'muted', text: 'None yet. Upload a wordlist (one value per line), or on the Bench save a list you typed or made with Claude.' }),
       h('div', { class: 'row' }, upload, h('span', { class: 'muted', text: 'A .txt file, one value per line, up to 50,000 values.' })),
+      h('h4', { class: 'gap', text: 'Built in' }),
+      builtin.length ? builtin.map(row) : h('p', { class: 'muted', text: 'All removed. Restore them below.' }),
       h('h4', { class: 'gap', text: 'From the Market' }),
       packs.length ? packs.map(packRow) : h('p', { class: 'muted', text: 'No list packs installed. Find more lists in the Market.' }),
-      h('h4', { class: 'gap', text: 'Built in' }),
-      h('p', { class: 'muted', text: builtin.map((l) => `${l.title} (${l.count})`).join(' · ') }),
+      market.map(row),
+      hidden.length
+        ? [
+            h('h4', { class: 'gap', text: 'Removed' }),
+            hidden.map(hiddenRow),
+            h('div', { class: 'row' }, h('button', { class: 'btn sm', text: 'Restore all', onclick: async () => (await restoreLists().catch((e) => toast(e.message, 'err')), load()) })),
+          ]
+        : null,
     );
   };
   load();

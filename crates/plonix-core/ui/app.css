@@ -1456,7 +1456,7 @@ input.num { width: 72px; }
 .listresult .listvals { min-height: 96px; }
 .spanel.lists .listrow { flex-wrap: nowrap; }
 .spanel.lists .ltitle { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34%; }
-.spanel.lists .lsample { flex: 1; min-width: 0; color: var(--fg-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spanel.lists .lsample { flex: 1 1 0; width: 0; min-width: 0; color: var(--fg-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spanel.lists .listrow .muted { white-space: nowrap; }
 .listprev { font-size: 11px; color: var(--fg-3); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .listprev .prevcount { font-weight: 650; color: var(--fg-2); white-space: nowrap; }
