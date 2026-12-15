@@ -13,7 +13,7 @@ The Market is where Plonix gets everything modular, in one catalog:
 | **Bundle** | A set of other packages, installed and removed together | `$PLONIX_HOME/market/bundles.json` |
 | **Extension** | Code that runs in the Plonix sandbox: today, passive analyzers ([extensions.md](extensions.md)) | `$PLONIX_HOME/extensions` |
 
-Open it from the sidebar (under More tools in a new project). The screen opens with **Recommended for you**, a few picks for your kind of work with why each one suits it. Below that, the type menu (All types, Skills, Extensions and so on, plus Installed, Community and Your own) and the topic chips (Recon, APIs, Secrets, Sign-in and more) narrow the list, and the search box looks through names, descriptions and topics. Each card shows the item's type, version, who made it, its topics, and Install when it is not installed yet. Or use the CLI:
+Open it from the sidebar (under More tools in a new project). The screen opens with **Recommended for you**, a few picks for your kind of work (hover one to see why it suits you). Below that, the type menu (All types, Skills, Extensions and so on, plus Installed, Community and Your own) and the topic chips (Recon, APIs, Secrets, Sign-in and more) narrow the list, and the search box looks through names, descriptions and topics. Each card shows the item's type, version, a short description, a topic, and Install when it is not installed yet. Only Community, Your own and Changed items carry a badge. Or use the CLI:
 
 ```sh
 plonix market                         # everything, with what is installed

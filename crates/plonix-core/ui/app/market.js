@@ -44,7 +44,7 @@ const topicLabel = (t) => TOPIC_LABELS[t] || t.charAt(0).toUpperCase() + t.slice
 /** Each topic keeps one of the four colors, so the same topic looks the same everywhere. */
 const topicHue = (t) => ['r', 'b', 'y', 'g'][[...t].reduce((n, c) => n + c.charCodeAt(0), 0) % 4];
 /** How many topic chips show before "+N". */
-const TOPICS_SHOWN = 6;
+const TOPICS_SHOWN = 5;
 /** How many recommended items show before "Show N more". */
 const REC_SHOWN = 3;
 
@@ -86,7 +86,7 @@ function renderMarket(main) {
           h(
             'div',
             { class: 'mhero' },
-            h('div', { class: 'mherot' }, h('h3', { text: 'Skills, tools and packs for your testing' }), h('p', { text: 'Add what fits your work. Plonix asks before anything sensitive, and you can remove anything later.' }), h('div', { class: 'mtrust', id: 'mtrust' })),
+            h('div', { class: 'mherot' }, h('h3', { text: 'Skills, tools and packs for your testing' }), h('div', { class: 'mtrust', id: 'mtrust' })),
             h('div', { class: 'mheroart', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
           ),
           h('div', { class: 'mrec', id: 'mrec', hidden: true }),
@@ -166,8 +166,6 @@ const topicTag = (t) => h('span', { class: 'mtopic', title: (MK.data.topics || {
 /** A small kind icon; the four-color bundle mark stands for everything. */
 const kindMark = (kind) => (kind in KIND_INFO ? h('span', { class: 'mico tiny k-' + kind, text: KIND_INFO[kind].ico }) : h('span', { class: 'mico tiny k-bundle', text: KIND_INFO.bundle.ico }));
 
-/** The kind of item, shown at the top right of a card. */
-const kindBadge = (kind) => h('span', { class: 'mkind' }, kindMark(kind), kindInfo(kind).one);
 
 function drawMarket() {
   const d = MK.data;
@@ -175,15 +173,10 @@ function drawMarket() {
   const trust = $('#mtrust');
   if (trust) {
     const ok = d.trust && d.trust.state === 'verified';
-    clear(
-      trust,
-      h('span', { class: 'mshield' + (ok ? ' ok' : ' bad'), text: ok ? '✓' : '!' }),
-      h('b', { text: ok ? 'Signed by ' + d.trust.publisher : 'Not signed' }),
-      h('span', { class: 'muted', text: ok ? ' · every package is checked against the signed list before it installs' : ' · nobody vouches for this list' }),
-      d.offline_reason ? h('span', { class: 'muted', title: d.offline_reason, text: ' · showing the copy built into Plonix' }) : null,
-      d.community ? h('span', { class: 'muted', text: ` · ${d.community} from the community, checked but not reviewed` }) : null,
-      d.community_note ? h('span', { class: 'muted', title: d.community_note, text: ' · the community Market is not available right now' }) : null,
-    );
+    // One short line; the details stay in the tooltip.
+    const more = [ok ? 'Every package is checked against the signed list before it installs.' : 'Nobody vouches for this list.', d.offline_reason ? 'Showing the copy built into Plonix.' : '', d.community ? `${d.community} from the community, checked but not reviewed.` : '', d.community_note ? 'The community Market is not available right now.' : ''].filter(Boolean).join(' ');
+    trust.title = more;
+    clear(trust, h('span', { class: 'mshield' + (ok ? ' ok' : ' bad'), text: ok ? '✓' : '!' }), h('span', { text: ok ? 'Signed by ' + d.trust.publisher : 'Not signed' }));
   }
   const inKind = (p, kind) => kind === 'all' || p.kind === kind || (kind === 'installed' && ['installed', 'update'].includes(p.status.state)) || (kind === 'unverified' && isUnverified(p)) || (kind === 'community' && isCommunity(p));
   const counts = { all: d.packages.length };
@@ -279,20 +272,15 @@ function drawMarket() {
       const tags = itemTopics(p);
       // Removing is on the item's page; the card offers only what moves you forward.
       const act = st.action && st.action !== 'remove' ? marketButton(p, st.action, true) : st.text === 'Built in' ? null : h('span', { class: st.cls, text: st.text });
+      // Only what is unusual gets a badge: Plonix's own items need none.
+      const v = p.verification;
+      const unusual = v && !(v.level === 'built_in' || (v.level === 'verified' && ['official', 'publisher'].includes(v.shelf)));
       return h(
         'div',
-        { class: 'mpkg' + (MK.sel === p.name ? ' sel' : '') + (isUnverified(p) ? ' unv' : ''), tabindex: 0, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
-        h(
-          'div',
-          { class: 'mph' },
-          h('span', { class: 'mico big k-' + p.kind, text: k.ico }),
-          h('div', { class: 'mpn' }, h('b', { text: p.name }), h('span', { class: 'mpv' }, h('span', { class: 'muted', text: 'v' + p.version }), trustBadge(p.verification, false))),
-          kindBadge(p.kind),
-        ),
+        { class: 'mpkg' + (MK.sel === p.name ? ' sel' : '') + (isUnverified(p) ? ' unv' : ''), tabindex: 0, title: p.description, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
+        h('div', { class: 'mph' }, h('span', { class: 'mico big k-' + p.kind, text: k.ico }), h('div', { class: 'mpn' }, h('b', { text: p.name }), h('span', { class: 'mpv' }, k.one, ' · v' + p.version)), unusual ? trustBadge(v, false) : null),
         h('div', { class: 'mpd', text: p.description }),
-        p.includes && p.includes.length ? h('div', { class: 'mpinc muted', text: 'Includes ' + p.includes.join(', ') }) : null,
-        tags.length ? h('div', { class: 'mptags' }, tags.slice(0, 2).map(topicTag)) : null,
-        h('div', { class: 'mpf' }, h('span', { class: 'mby muted' }, p.local ? 'Added by you' : ['By ', h('b', { text: p.author || 'unknown' })]), act),
+        h('div', { class: 'mpf' }, tags.length ? topicTag(tags[0]) : null, p.local ? h('span', { class: 'mby muted', text: 'Added by you' }) : null, act || h('span', { class: 'mbuilt muted', text: '✓ ' + st.text })),
       );
     }),
   );
@@ -314,7 +302,7 @@ function drawRecommended() {
   if (!r.shown) {
     return clear(
       box,
-      h('div', { class: 'mrech' }, h('b', { text: 'Recommended for you' }), h('span', { class: 'muted', text: 'Say what kind of work you do, and Plonix picks Market items that suit it, and says why.' })),
+      h('div', { class: 'mrech' }, h('b', { text: 'Recommended for you' }), h('span', { class: 'muted', text: 'What kind of work do you do?' })),
       h('div', { class: 'mrecprofiles' }, r.profiles.map((p) => h('button', { class: 'chip', title: p.line, text: p.title, onclick: () => pick(p.id) }))),
     );
   }
@@ -339,12 +327,11 @@ function drawRecommended() {
     if (!p) return null;
     const st = marketStatus(p);
     const ki = kindInfo(p.kind);
-    const noise = k.noise === 'active' ? ' · sends many requests' : k.noise === 'light' ? ' · sends a few requests' : '';
     return h(
       'div',
-      { class: 'mrecpkg', tabindex: 0, title: k.why, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
+      { class: 'mrecpkg', tabindex: 0, title: k.why + (k.noise === 'active' ? ' Sends many requests.' : k.noise === 'light' ? ' Sends a few requests.' : ''), onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
       h('span', { class: 'mico big k-' + p.kind, text: ki.ico }),
-      h('div', { class: 'mrecn' }, h('span', { class: 'mreck', text: ki.one + noise }), h('b', { text: p.name }), h('span', { class: 'muted mrecwhy', text: k.why })),
+      h('div', { class: 'mrecn' }, h('span', { class: 'mreck', text: ki.one }), h('b', { text: p.name })),
       st.action ? marketButton(p, st.action, true) : h('span', { class: st.cls, text: st.text }),
     );
   };
@@ -357,7 +344,6 @@ function drawRecommended() {
       h('b', { text: 'Recommended for you' }),
       select,
       peeking ? h('button', { class: 'btn sm ghost', text: 'Make this my work', onclick: () => pick(r.shown.id) }) : null,
-      h('span', { class: 'muted mrecline', text: r.shown.line }),
     ),
     rec.starter.length
       ? h(
@@ -367,14 +353,6 @@ function drawRecommended() {
           rec.starter.length > REC_SHOWN ? h('button', { class: 'btn sm ghost mrecall', text: MK.recAll ? 'Show fewer' : `Show ${rec.starter.length - REC_SHOWN} more`, onclick: () => ((MK.recAll = !MK.recAll), drawRecommended()) }) : null,
         )
       : h('div', { class: 'muted mrecdone', text: 'You have everything picked for this work. More shows up here as the Market grows.' }),
-    rec.included.length || rec.also.length
-      ? h(
-          'div',
-          { class: 'mrecmore muted' },
-          rec.included.length ? h('span', null, 'You already have ', rec.included.map((k, i) => [i ? ', ' : '', h('a', { href: '#', text: k.name, onclick: (e) => (e.preventDefault(), showPackage(k.name)) })]), '. ') : null,
-          rec.also.length ? h('span', null, 'Also for you: ', rec.also.map((k, i) => [i ? ', ' : '', h('a', { href: '#', text: k.name, title: k.why, onclick: (e) => (e.preventDefault(), showPackage(k.name)) })]), '.') : null,
-        )
-      : null,
   );
 }
 

@@ -195,11 +195,11 @@
 [data-style="studio"] .mtypes { padding-left: 6px; }
 [data-style="studio"] .mico.tiny { border-radius: 50%; }
 [data-style="studio"] .mico.tiny::before { width: 8px; height: 8px; }
-[data-style="studio"] .mkind { font-weight: 600; }
 [data-style="studio"] .tdot.r { background: var(--st-red); }
 [data-style="studio"] .tdot.b { background: var(--st-blue); }
 [data-style="studio"] .tdot.y { background: var(--st-yellow); }
 [data-style="studio"] .tdot.g { background: var(--st-green); }
 [data-style="studio"] .chip.on .tdot { box-shadow: 0 0 0 1.5px #fff; }
 [data-style="studio"] .mrecpkg { border-radius: 999px 14px 14px 999px; }
-@media (max-width: 1000px), (max-height: 760px) { [data-style="studio"] .mhero h3 { font-size: 16px; } }
+[data-style="studio"] :is(.mpf, .mrecpkg) > .btn.primary { background: var(--ok-soft); border-color: transparent; color: var(--st-green); }
+[data-style="studio"] :is(.mpf, .mrecpkg) > .btn.primary:hover { background: var(--st-green); color: #fff; }
