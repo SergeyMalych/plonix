@@ -181,3 +181,25 @@
 [data-style="studio"] .wnfixes .wnkind { background: var(--st-green); color: #fff; }
 [data-style="studio"] .wntry { border-radius: 999px; }
 [data-style="studio"] .wnver { border-bottom: 2px solid var(--st-ink); }
+
+/* Market: a flat Bauhaus banner, round type picker and topic dots in the four colors */
+[data-style="studio"] .mhero { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 18px; }
+[data-style="studio"] .mhero h3 { font-weight: 700; font-size: 21px; }
+[data-style="studio"] .mheroart { opacity: 1; right: 28px; top: 18px; bottom: 18px; transform: none; height: auto; width: 260px; }
+[data-style="studio"] .mheroart i { opacity: 1; border-radius: 0; }
+[data-style="studio"] .mheroart i:nth-child(1) { left: 0; top: auto; bottom: 0; width: 92px; height: 46px; border-radius: 92px 92px 0 0; background: var(--st-blue); }
+[data-style="studio"] .mheroart i:nth-child(2) { left: 104px; top: 22px; width: 46px; height: 46px; border-radius: 50%; background: var(--st-red); }
+[data-style="studio"] .mheroart i:nth-child(3) { left: 162px; top: 0; width: 46px; height: 64px; background: var(--st-yellow); }
+[data-style="studio"] .mheroart i:nth-child(4) { left: 208px; top: auto; bottom: 0; width: 52px; height: 52px; border-radius: 52px 0 0 0; background: var(--st-green); }
+[data-style="studio"] :is(.mtypes, .mtopic) { border-radius: 999px; }
+[data-style="studio"] .mtypes { padding-left: 6px; }
+[data-style="studio"] .mico.tiny { border-radius: 50%; }
+[data-style="studio"] .mico.tiny::before { width: 8px; height: 8px; }
+[data-style="studio"] .mkind { font-weight: 600; }
+[data-style="studio"] .tdot.r { background: var(--st-red); }
+[data-style="studio"] .tdot.b { background: var(--st-blue); }
+[data-style="studio"] .tdot.y { background: var(--st-yellow); }
+[data-style="studio"] .tdot.g { background: var(--st-green); }
+[data-style="studio"] .chip.on .tdot { box-shadow: 0 0 0 1.5px #fff; }
+[data-style="studio"] .mrecpkg { border-radius: 999px 14px 14px 999px; }
+@media (max-width: 1000px), (max-height: 760px) { [data-style="studio"] .mhero h3 { font-size: 16px; } }

@@ -573,7 +573,7 @@ const TOUR_STEPS = [
     target: ['#mkinds', '#main .view'],
     title: 'Market',
     test: 'market',
-    text: 'Extensions, skills, filter packs and word lists, each signed and checked before it installs. Tools such as Saved users, the Access check and Callbacks come switched on, and can be removed or added back here.',
+    text: 'Extensions, skills, filter packs and word lists, each signed and checked before it installs. Recommended for you picks what suits your kind of work; the type menu and topic chips narrow the rest down. Tools such as Saved users, the Access check and Callbacks come switched on, and can be removed or added back here.',
   },
   {
     view: 'market',
