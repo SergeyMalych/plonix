@@ -465,6 +465,17 @@ const TOUR_STEPS = [
     text: 'Switch the Bench to Fuzz, mark a value with • and Plonix sends the request once per value, with a sensible list picked for you. Here it walks the order id through nearby numbers so you can spot orders that aren’t yours.',
   },
   {
+    view: 'bench',
+    prep: () => {
+      const i = R.tabs.findIndex((x) => (x.url || '').includes(MARK));
+      if (i >= 0) R.active = i;
+    },
+    target: ['.runcard', '.runconf', '#main .view'],
+    title: 'Your own lists',
+    test: 'mylists',
+    text: 'Bring your own wordlist: ⇪ Upload, or drop a .txt file on the card, and it is saved to your lists for every project. ✦ Make with Claude writes a list from a sentence, fitted to this request, for you to check and edit. Settings › Payload lists renames or deletes them.',
+  },
+  {
     view: 'users',
     prep: () => (US.sel = 'dana'),
     target: ['.uscookies', '#main .view'],
@@ -1537,6 +1548,54 @@ const TOUR_TESTS = {
       return `Sent ${plural(rep.rows.length, 'request')} in a moment and got ${ok.length} orders back, belonging to ${plural(names.size, 'different customer')}, including ${andList([...names].slice(0, 3))}. That’s the flaw, found with one click.`;
     },
   },
+  mylists: (() => {
+    let made = null;
+    let tab = null;
+    let before = null;
+    return {
+      run: async (t) => {
+        const i = R.tabs.findIndex((x) => (x.url || '').includes(MARK));
+        if (i < 0) return 'The ready-made run is gone; start the demo over to get it back.';
+        R.active = i;
+        tab = R.tabs[i];
+        renderBench($('#main'));
+        const card = await t.until(() => $('.runcard'));
+        if (!card) return 'Pick a value to fuzz first.';
+        card.scrollIntoView({ block: 'center' });
+        t.ring(card.querySelector('.ownbtns') || card);
+        await t.wait(900);
+        // What a dropped file goes through: read, saved to your lists, picked.
+        const file = new File(['1040\n1041\n1042\n1043\n1044\n1099\n'], 'Demo order IDs.txt', { type: 'text/plain' });
+        const cfg = runCfg(tab).lists[0];
+        before = JSON.parse(JSON.stringify(cfg));
+        made = await uploadListFile(file);
+        if (!made) return 'The list could not be saved.';
+        for (const k of Object.keys(cfg)) delete cfg[k];
+        Object.assign(cfg, { kind: 'builtin', id: made });
+        moreSet(tab).add(0);
+        saveBench();
+        renderBench($('#main'));
+        const sel = await t.until(() => $('.runcard .listsel'));
+        if (sel) sel.closest('.runcard').scrollIntoView({ block: 'center' });
+        t.ring(sel ? sel.closest('.runcard') : '.runconf');
+        return 'Saved “Demo order IDs” (6 values) to your lists, just as a dropped file would be, and picked it for the order id. Start fuzzing would now send those six. It goes away when you leave this step.';
+      },
+      undo: () => {
+        if (!made) return;
+        const id = made;
+        made = null;
+        if (tab && before) {
+          const cfg = runCfg(tab).lists[0];
+          if (cfg && cfg.id === id) {
+            for (const k of Object.keys(cfg)) delete cfg[k];
+            Object.assign(cfg, before);
+          }
+          saveBench();
+        }
+        deleteMyList(id).then(() => S.view === 'bench' && renderBench($('#main'))).catch(() => {});
+      },
+    };
+  })(),
   market: (() => {
     const name = 'security-headers';
     let added = false;

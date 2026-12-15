@@ -183,6 +183,41 @@ plonix bench lists
 
 More lists can be installed from the Market.
 
+### Your own lists
+
+Bring your own wordlist, or have Claude make one. Your lists are kept on this
+computer (in `~/.plonix/my-lists/`), so every project can use them, and they
+come first under **From a list**.
+
+- **⇪ Upload** on a position's card takes a text file with one value per line,
+  or drop the file on the card. It is saved to your lists under the file's name
+  and picked for that position. Empty lines are skipped; a list holds up to
+  50,000 values, and a longer file keeps its first 50,000.
+- **Type my own**, then **Save as a list**, keeps the values you typed under a
+  name.
+- **✦ Make with Claude**: say what the list should hold ("API paths a Rails
+  shop might have", "usernames for an HR app") and Claude Code writes it,
+  fitted to the request you are running. It can glance at the project's hosts,
+  endpoints and detected technology to make the list fit. The values land in an
+  editable box: check them, change what you like, then **Start fuzzing** or **Save
+  as a list**. Claude only writes the list; you start fuzzing. It uses Claude
+  Code on this computer, like Ask Claude, and needs agent access on in
+  Settings › AI agents.
+
+Pick one of your lists to **Rename**, **Download** or **Delete** it right
+there. **Settings › Payload lists** shows them all, takes uploads, and removes
+list packs installed from the Market.
+
+From the command line:
+
+```
+plonix bench save-list "Rails paths" rails-paths.txt   # or - for stdin
+plonix bench lists                                     # yours come first
+plonix bench run 'https://host/•admin•' --list list:my-rails-paths
+plonix bench rename-list my-rails-paths "Old Rails paths"
+plonix bench delete-list my-rails-paths
+```
+
 ### Running
 
 Every request is a scope-gated send, recorded in Traffic like any other (search
@@ -220,7 +255,7 @@ plonix bench run 'https://host/q?a=•x•' -X POST \
   --mode matrix --list values:1,2 --list builtin:http-methods
 ```
 
-Lists are given as `builtin:<id>`, `range:A-B[:step]`, `values:a,b,c`, `@file`
+Lists are given as `list:<id>` (any list `plonix bench lists` shows; `builtin:<id>` works too), `range:A-B[:step]`, `values:a,b,c`, `@file`
 (one value per line) or `-` for stdin. `builtin:<id>` names any list in the
 library — built-in or installed from the Market.
 

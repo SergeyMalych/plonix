@@ -11,12 +11,34 @@ use anyhow::{Context, Result, bail};
 use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 
+use plonix_core::listpack::ListLibrary;
+use plonix_core::mylists::{ListChange, MyLists, NewList};
+
 use crate::Ctx;
 
 #[derive(Subcommand)]
 pub enum BenchCmd {
-    /// List the built-in payload lists
+    /// List the payload lists: your own, built-in and installed
     Lists,
+    /// Save a list of your own from a file (one value per line) or '-' for stdin
+    SaveList {
+        /// What to call it, e.g. "Rails paths"
+        name: String,
+        /// The file to read, or '-' for stdin
+        file: String,
+    },
+    /// Rename one of your own lists
+    RenameList {
+        /// Its id, as `plonix bench lists` shows it (my-…)
+        id: String,
+        /// The new name
+        name: String,
+    },
+    /// Delete one of your own lists
+    DeleteList {
+        /// Its id, as `plonix bench lists` shows it (my-…)
+        id: String,
+    },
     /// Fuzz: run payloads through the marked positions of a request (accepted hosts only)
     #[command(visible_alias = "fuzz")]
     Run(RunArgs),
@@ -38,7 +60,7 @@ pub struct RunArgs {
     /// How to spread the values: sweep (one position at a time), parallel, matrix
     #[arg(long, default_value = "sweep")]
     pub mode: String,
-    /// A list for the positions (repeatable): builtin:<id>, range:A-B[:STEP],
+    /// A list for the positions (repeatable): list:<id> (see `bench lists`), range:A-B[:STEP],
     /// values:a,b,c, @file (one per line) or - for stdin
     #[arg(long = "list", value_name = "SPEC")]
     pub lists: Vec<String>,
@@ -56,25 +78,69 @@ pub struct RunArgs {
 pub fn bench_cmd(ctx: &Ctx, cmd: BenchCmd) -> Result<()> {
     match cmd {
         BenchCmd::Lists => lists(ctx),
+        BenchCmd::SaveList { name, file } => save_list(ctx, &name, &file),
+        BenchCmd::RenameList { id, name } => {
+            match MyLists::new(&ctx.home).update(&id, ListChange { title: Some(name), values: None })? {
+                Some(l) => println!("Renamed {id} to \"{}\".", l.title),
+                None => bail!("you have no list {id} (see `plonix bench lists`)"),
+            }
+            Ok(())
+        }
+        BenchCmd::DeleteList { id } => {
+            if !MyLists::new(&ctx.home).remove(&id)? {
+                bail!("you have no list {id} (see `plonix bench lists`)");
+            }
+            println!("Deleted {id}.");
+            Ok(())
+        }
         BenchCmd::Run(a) => run(ctx, a),
     }
 }
 
+/// Reads the lists straight from the Plonix home, so this works with or
+/// without a running engine.
 fn lists(ctx: &Ctx) -> Result<()> {
-    let c = ctx.client()?;
-    let v = c.get("/api/run/lists")?;
+    let set = ListLibrary::new(&ctx.home).load();
+    let catalog = set.catalog();
     if ctx.json {
-        return ctx.print_json(&v);
+        let lists: Vec<Value> = catalog
+            .iter()
+            .map(|l| json!({ "id": l.id, "title": l.title, "description": l.description, "count": l.count, "pack": l.pack, "builtin": l.builtin, "mine": l.mine }))
+            .collect();
+        return ctx.print_json(&json!({ "lists": lists, "problems": set.problems }));
     }
-    println!("Built-in payload lists (use with --list builtin:<id>):");
-    for l in v["lists"].as_array().cloned().unwrap_or_default() {
-        println!(
-            "  {:<18} {:>6}  {}",
-            l["id"].as_str().unwrap_or(""),
-            l["count"].as_u64().unwrap_or(0),
-            l["description"].as_str().unwrap_or("")
-        );
+    let print = |l: &&plonix_core::listpack::NamedList| {
+        let about = if l.description.is_empty() { l.title.as_str() } else { l.description.as_str() };
+        println!("  {:<24} {:>6}  {}", l.id, l.count, about);
+    };
+    let mine: Vec<_> = catalog.iter().filter(|l| l.mine).collect();
+    if !mine.is_empty() {
+        println!("Your lists:");
+        mine.iter().for_each(|l| print(l));
+        println!();
     }
+    println!("Payload lists (use with --list list:<id>):");
+    catalog.iter().filter(|l| !l.mine).for_each(|l| print(l));
+    if mine.is_empty() {
+        println!();
+        println!("Save your own with: plonix bench save-list \"My list\" words.txt");
+    }
+    for p in &set.problems {
+        eprintln!("warning: {p}");
+    }
+    Ok(())
+}
+
+fn save_list(ctx: &Ctx, name: &str, file: &str) -> Result<()> {
+    let text = if file == "-" { read_source("-")? } else { std::fs::read_to_string(file).with_context(|| format!("reading {file}"))? };
+    let values: Vec<String> = text.lines().map(str::to_string).collect();
+    ctx.home.ensure()?;
+    let id = MyLists::new(&ctx.home).create(NewList { title: name.to_string(), source: "file".into(), values, ..Default::default() })?;
+    let count = MyLists::new(&ctx.home).get(&id)?.map_or(0, |l| l.values.len());
+    if ctx.json {
+        return ctx.print_json(&json!({ "id": id, "count": count }));
+    }
+    println!("Saved \"{name}\" as {id} ({count} values). Use it with --list list:{id}, or pick it on the Bench.");
     Ok(())
 }
 
@@ -110,7 +176,7 @@ fn read_source(spec: &str) -> Result<String> {
 
 /// Parses one `--list` spec into the API's list shape.
 fn parse_list(spec: &str) -> Result<Value> {
-    if let Some(id) = spec.strip_prefix("builtin:") {
+    if let Some(id) = spec.strip_prefix("builtin:").or_else(|| spec.strip_prefix("list:")) {
         return Ok(json!({ "kind": "builtin", "id": id }));
     }
     if let Some(r) = spec.strip_prefix("range:") {

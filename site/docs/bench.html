@@ -174,6 +174,31 @@ path segment, usernames for a sign-in field — as one-click chips.</p>
 <p>The built-in lists ship with Plonix:</p>
 <pre><code>plonix bench lists</code></pre>
 <p>More lists can be installed from the Market.</p>
+<h3 id="your-own-lists">Your own lists<a class="anchor" href="#your-own-lists" aria-label="Link to this section">#</a></h3>
+<p>Bring your own wordlist, or have Claude make one. Your lists are kept on this
+computer (in <code>~/.plonix/my-lists/</code>), so every project can use them, and they
+come first under <strong>From a list</strong>.</p>
+<ul><li><strong>⇪ Upload</strong> on a position's card takes a text file with one value per line,
+or drop the file on the card. It is saved to your lists under the file's name
+and picked for that position. Empty lines are skipped; a list holds up to
+50,000 values, and a longer file keeps its first 50,000.</li><li><strong>Type my own</strong>, then <strong>Save as a list</strong>, keeps the values you typed under a
+name.</li><li><strong>✦ Make with Claude</strong>: say what the list should hold (&quot;API paths a Rails
+shop might have&quot;, &quot;usernames for an HR app&quot;) and Claude Code writes it,
+fitted to the request you are running. It can glance at the project's hosts,
+endpoints and detected technology to make the list fit. The values land in an
+editable box: check them, change what you like, then <strong>Start fuzzing</strong> or <strong>Save
+as a list</strong>. Claude only writes the list; you start fuzzing. It uses Claude
+Code on this computer, like Ask Claude, and needs agent access on in
+Settings › AI agents.</li></ul>
+<p>Pick one of your lists to <strong>Rename</strong>, <strong>Download</strong> or <strong>Delete</strong> it right
+there. <strong>Settings › Payload lists</strong> shows them all, takes uploads, and removes
+list packs installed from the Market.</p>
+<p>From the command line:</p>
+<pre><code>plonix bench save-list &quot;Rails paths&quot; rails-paths.txt   # or - for stdin
+plonix bench lists                                     # yours come first
+plonix bench run 'https://host/•admin•' --list list:my-rails-paths
+plonix bench rename-list my-rails-paths &quot;Old Rails paths&quot;
+plonix bench delete-list my-rails-paths</code></pre>
 <h3 id="running">Running<a class="anchor" href="#running" aria-label="Link to this section">#</a></h3>
 <p>Every request is a scope-gated send, recorded in Traffic like any other (search
 <code>source:replay</code>). A run is bounded by a <strong>request budget</strong> (default 1000, with a
@@ -199,7 +224,7 @@ plonix bench run 'https://host/item?id=•1•' --list range:1-5 --base
 plonix bench run 'https://host/q?a=•x•' -X POST \
   -H 'X-Mode: •m•' --body 'q=test' \
   --mode matrix --list values:1,2 --list builtin:http-methods</code></pre>
-<p>Lists are given as <code>builtin:&lt;id&gt;</code>, <code>range:A-B[:step]</code>, <code>values:a,b,c</code>, <code>@file</code>
+<p>Lists are given as <code>list:&lt;id&gt;</code> (any list <code>plonix bench lists</code> shows; <code>builtin:&lt;id&gt;</code> works too), <code>range:A-B[:step]</code>, <code>values:a,b,c</code>, <code>@file</code>
 (one value per line) or <code>-</code> for stdin. <code>builtin:&lt;id&gt;</code> names any list in the
 library — built-in or installed from the Market.</p>
 <h2 id="list-packs">List packs<a class="anchor" href="#list-packs" aria-label="Link to this section">#</a></h2>

@@ -652,6 +652,10 @@ mod tests {
             ("POST", "/api/bench/proposals/1/apply"),
             ("POST", "/api/run"),
             ("POST", "/api/agents/connect"),
+            ("POST", "/api/run/lists"),
+            ("PUT", "/api/run/lists/my-x"),
+            ("DELETE", "/api/run/lists/my-x"),
+            ("POST", "/api/run/lists/ask"),
         ] {
             assert!(!allowed(m, method, path), "{method} {path} should be refused");
         }

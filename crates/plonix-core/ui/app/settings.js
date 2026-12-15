@@ -15,7 +15,7 @@ async function renderSettings(main) {
     return;
   }
   if (S.view !== 'settings') return;
-  data.sections = [appearanceSection(), ...(data.sections || [])];
+  data.sections = [appearanceSection(), ...(data.sections || []), listsSection()];
   const host = h('div', { style: { flex: '1', minHeight: '0', display: 'flex' } });
   const back = backButton();
   clear(box, back ? h('div', { class: 'toolbar' }, back) : null, host);
@@ -56,6 +56,11 @@ async function renderSettings(main) {
       if (section.id === 'replace') el.append(replacePanel());
       if (section.id === 'client-certs') el.append(clientCertPanel());
       if (section.id === 'usage') el.append(usagePanel());
+      if (section.id === 'lists') {
+        // Nothing to Save here: the lists apply as they change.
+        el.querySelectorAll('.sfields, .sactions').forEach((x) => x.remove());
+        el.append(listsPanel());
+      }
     },
   });
 }

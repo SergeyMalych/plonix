@@ -40,6 +40,7 @@ pub mod listpack;
 pub mod intercept;
 pub mod market;
 pub mod mcp;
+pub mod mylists;
 pub mod extension;
 pub mod feedback;
 pub mod github;
