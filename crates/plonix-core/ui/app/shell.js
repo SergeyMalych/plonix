@@ -889,6 +889,7 @@ window.plonix = {
   openTarget: () => S.token && $('#main') && openTarget(),
   toggleSidebar: () => S.token && $('#main') && toggleSidebar(),
   toBench: () => benchKey(),
+  whatsNew: () => S.token && $('#main') && whatsNewFromMenu(),
   importHar: () => S.token && $('#main') && importHar(),
   exportHar: () => S.token && $('#main') && exportHar({ q: S.view === 'traffic' ? fullQuery() : '', ids: S.view === 'traffic' ? [...T.picked] : [] }),
 };

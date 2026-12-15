@@ -9,6 +9,7 @@ Something doesn't work, or you wish Plonix did something it doesn't? Tell us on 
   - **Suggest a feature** opens a new feature request.
   - **See what others reported** opens the list of open issues, so you can add to one that is already there.
 - **Help › Report a Bug…** and **Help › Suggest a Feature…** in the menu bar do the same from any window, the Start screen included.
+- **What's new in** *(your version)* in the Feedback menu, and **Help › What's New in Plonix…**, show the highlights of the version you have (see [Updates](updates.md#whats-new)).
 
 The form opens with only your Plonix version and your system (such as *macOS 15.1 (Apple silicon)* or *Windows 11 (build 22631, x86_64)*) filled in. Nothing from your projects goes with it: no traffic, hosts, cookies or tokens. You write the rest, and nothing is sent until you press **Submit** on GitHub. You need a GitHub account to submit.
 

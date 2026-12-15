@@ -39,7 +39,7 @@
 <aside class="side">
 <details class="side-menu" open>
 <summary>Documentation</summary>
-<nav aria-label="Documentation"><ul class="side-list"><li><a href="./">Overview</a></li><li class="side-head">Get started</li><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install and open Plonix</a></li><li><a href="app.html">The Plonix window</a></li><li><a href="projects.html">Projects, sessions and settings</a></li><li><a href="setup.html">Setting up capture on any computer</a></li><li class="side-head">Capture and explore</li><li><a href="traffic.html">Traffic and the Lens</a></li><li><a href="filters.html">Named filters and filter packs</a></li><li><a href="scope.html">Scope</a></li><li><a href="map.html">The Map</a></li><li><a href="rules.html">Rules</a></li><li class="side-head">Experiment and prove</li><li><a href="bench.html">The Bench</a></li><li><a href="users.html">Saved users and the Access check</a></li><li><a href="graphql.html">GraphQL</a></li><li><a href="callbacks.html">Callbacks</a></li><li><a href="scanning.html">Scanning</a></li><li><a href="findings.html">Findings</a></li><li><a href="programs.html">Programs</a></li><li class="side-head">AI and the Market</li><li><a href="agents.html">Agents and MCP</a></li><li><a href="market.html">The Market and skills</a></li><li><a href="detection-rules.html">Detection rules</a></li><li><a href="extensions.html">Extensions</a></li><li class="side-head">Your data</li><li class="here"><a href="updates.html" aria-current="page">Updates</a><ul class="toc"><li><a href="#what-the-user-sees">What the user sees</a></li><li><a href="#how-a-release-reaches-users">How a release reaches users</a></li></ul></li><li><a href="privacy.html">Privacy and usage statistics</a></li><li><a href="crash-reports.html">Crash reports</a></li><li><a href="code-signing.html">Code signing policy</a></li><li class="side-head">Contributing</li><li><a href="feedback.html">Report a bug or suggest a feature</a></li><li><a href="releasing.html">Releasing Plonix</a></li></ul></nav>
+<nav aria-label="Documentation"><ul class="side-list"><li><a href="./">Overview</a></li><li class="side-head">Get started</li><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install and open Plonix</a></li><li><a href="app.html">The Plonix window</a></li><li><a href="projects.html">Projects, sessions and settings</a></li><li><a href="setup.html">Setting up capture on any computer</a></li><li class="side-head">Capture and explore</li><li><a href="traffic.html">Traffic and the Lens</a></li><li><a href="filters.html">Named filters and filter packs</a></li><li><a href="scope.html">Scope</a></li><li><a href="map.html">The Map</a></li><li><a href="rules.html">Rules</a></li><li class="side-head">Experiment and prove</li><li><a href="bench.html">The Bench</a></li><li><a href="users.html">Saved users and the Access check</a></li><li><a href="graphql.html">GraphQL</a></li><li><a href="callbacks.html">Callbacks</a></li><li><a href="scanning.html">Scanning</a></li><li><a href="findings.html">Findings</a></li><li><a href="programs.html">Programs</a></li><li class="side-head">AI and the Market</li><li><a href="agents.html">Agents and MCP</a></li><li><a href="market.html">The Market and skills</a></li><li><a href="detection-rules.html">Detection rules</a></li><li><a href="extensions.html">Extensions</a></li><li class="side-head">Your data</li><li class="here"><a href="updates.html" aria-current="page">Updates</a><ul class="toc"><li><a href="#what-the-user-sees">What the user sees</a></li><li><a href="#whats-new">What's new</a></li><li><a href="#how-a-release-reaches-users">How a release reaches users</a></li></ul></li><li><a href="privacy.html">Privacy and usage statistics</a></li><li><a href="crash-reports.html">Crash reports</a></li><li><a href="code-signing.html">Code signing policy</a></li><li class="side-head">Contributing</li><li><a href="feedback.html">Report a bug or suggest a feature</a></li><li><a href="releasing.html">Releasing Plonix</a></li></ul></nav>
 </details>
 </aside>
 <main class="doc">
@@ -48,18 +48,23 @@
 <p>Plonix.app never installs anything on its own. Every step that changes the app
 on disk is the user's choice, and closing a dialog always means &quot;no&quot;.</p>
 <h2 id="what-the-user-sees">What the user sees<a class="anchor" href="#what-the-user-sees" aria-label="Link to this section">#</a></h2>
-<ol><li><strong>Whether to look at all.</strong> On first launch Plonix asks once: <em>Check Daily</em>
+<ol><li><p><strong>Whether to look at all.</strong> On first launch Plonix asks once: <em>Check Daily</em>
 or <em>Only When I Ask</em>. Until that is answered, nothing is checked. The choice
 can be changed any time in <strong>Plonix › Check for Updates Automatically</strong>:
 When Plonix Starts, Daily, Weekly, or Never (Only When I Ask).
-<strong>Plonix › Check for Updates…</strong> works whatever is picked.</li><li><strong>Whether to download.</strong> When a newer version is found, Plonix shows its
-version and release notes with <strong>Download…</strong>, <strong>Skip This Version</strong> and
+<strong>Plonix › Check for Updates…</strong> works whatever is picked.</p></li><li><p><strong>Whether to download.</strong> When a newer version is found, Plonix shows its
+version and highlights (the titles of its new and changed entries in
+<code>CHANGELOG.md</code>, from <code>latest.json</code>) with <strong>Download…</strong>, <strong>Skip This Version</strong> and
 <strong>Not Now</strong>. An automatic check stays quiet about a skipped version; a
 manual check still shows it. Downloading only fetches the package and
-checks its signature. Nothing on disk changes.</li><li><strong>Whether to install.</strong> Once the package is downloaded and verified, Plonix
+checks its signature. Nothing on disk changes.</p></li><li><p><strong>Whether to install.</strong> Once the package is downloaded and verified, Plonix
 asks again: <strong>Install and Restart</strong> or <strong>Not Now</strong>. Only then is the app
 replaced and restarted. Projects and captured traffic live in
-<code>~/.plonix</code> and are kept.</li></ol>
+<code>~/.plonix</code> and are kept.</p></li><li><p><strong>What's new.</strong> The first time a project window opens after the update, a
+card lists what changed since the version the user had before, with
+<strong>Try it</strong> to open the screen an entry is about. It shows once. A fresh
+install never shows it. <strong>Help › What's New in Plonix…</strong> and the Feedback
+menu show it again.</p></li></ol>
 <p>Automatic checks only speak up when there is something new. A manual check
 always reports its outcome, including errors.</p>
 <p>The choice is stored in <code>$PLONIX_HOME/updates.json</code> (default
@@ -69,6 +74,26 @@ always reports its outcome, including errors.</p>
 first-launch question is unanswered.</p>
 <p>The checks, downloads and installs run in the app itself, behind native
 dialogs. The pages shown in the Plonix window have no access to them.</p>
+<h2 id="whats-new">What's new<a class="anchor" href="#whats-new" aria-label="Link to this section">#</a></h2>
+<p>The What's new card reads <code>CHANGELOG.md</code>, which is built into the app
+(<code>crates/plonix-core/src/whatsnew.rs</code>), so it works offline and always matches
+the running version. Each entry's bold lead (<code>**Yolo mode.**</code>) is its title and
+the sentence after it the summary; entries under <code>### Fixed</code> are listed one
+line each. An entry may end with an HTML comment naming the screen its
+<strong>Try it</strong> button opens, which the changelog hides wherever it is shown:</p>
+<pre><code class="language-md">- **Found in scripts on the Map.** Endpoints found in captured JavaScript … &lt;!-- try: map --&gt;
+- **Yolo mode.** One switch in Settings › AI agents … &lt;!-- try: settings/agents --&gt;</code></pre>
+<p>A target is a screen name (<code>traffic</code>, <code>bench</code>, <code>scope</code>, <code>map</code>, <code>users</code>,
+<code>access</code>, <code>callbacks</code>, <code>findings</code>, <code>agents</code>, <code>graphql</code>, <code>market</code>, <code>scans</code>,
+<code>programs</code>, <code>rules</code>, <code>settings</code>), or <code>settings/&lt;section&gt;</code>; a test checks every
+target in the changelog. A screen that is switched off in the Market gets no
+button.</p>
+<p>What the user has seen is kept in <code>$PLONIX_HOME/whatsnew.json</code>
+(<code>{ &quot;seen&quot;: &quot;0.5.9&quot; }</code>). After a fresh install it holds the installed version,
+so the card waits for the next update. An update from a version older than
+0.5.9 (which kept no record) shows the new version's notes only, and only when
+Plonix was used on an earlier day. After a long gap the card shows the newest
+three releases. Nothing is sent anywhere.</p>
 <h2 id="how-a-release-reaches-users">How a release reaches users<a class="anchor" href="#how-a-release-reaches-users" aria-label="Link to this section">#</a></h2>
 <p>A check reads <code>latest.json</code> from the newest GitHub release:</p>
 <pre><code>https://github.com/SergeyMalych/plonix/releases/latest/download/latest.json</code></pre>

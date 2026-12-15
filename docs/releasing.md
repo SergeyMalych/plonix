@@ -108,7 +108,7 @@ Plonix.app only installs updates signed with its own update key, which is separa
 ## Cutting a release
 
 1. Make sure `main` is green.
-2. Bump the version in `crates/plonix-app/tauri.conf.json` (`version`), and in `Cargo.toml` files if you want the CLI to report the same version. Move the `Unreleased` entries in `CHANGELOG.md` under a heading for the new version (`## [0.2.0] - <date>`): that section becomes the release notes. Commit with a message like `Release 0.2.0`.
+2. Bump the version in `crates/plonix-app/tauri.conf.json` (`version`), and in `Cargo.toml` files if you want the CLI to report the same version. Move the `Unreleased` entries in `CHANGELOG.md` under a heading for the new version (`## [0.2.0] - <date>`): that section becomes the release notes, the highlights in the update prompt, and the **What's new** card the app shows once after it updates. So write each entry for users: a short bold title (`**Yolo mode.**`), then one sentence that says what it does, and add `<!-- try: <screen> -->` at the end of a new feature that lives on one screen, so the card offers **Try it** ([updates.md](updates.md#whats-new) has the targets). Commit with a message like `Release 0.2.0`.
 3. Tag the commit and push the tag:
 
    ```sh

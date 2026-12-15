@@ -114,6 +114,7 @@ async function boot() {
   poll();
   if (LENS_WINDOW) return openInspector(LENS_WINDOW);
   starOpen();
+  whatsNewOpen();
   if (S.status.demo && !pstore('plonix.demoTourSeen')) autoTour();
 }
 
