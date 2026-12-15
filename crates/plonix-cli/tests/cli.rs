@@ -440,6 +440,37 @@ fn market_installs_a_list_pack_and_the_bench_can_use_it() {
     assert!(!p.run(&["bench", "lists"]).ok().stdout().contains("id-formats"));
 }
 
+#[test]
+fn your_own_lists_are_saved_renamed_used_and_deleted() {
+    let p = Plonix::new();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("words.txt");
+    std::fs::write(&file, "admin\r\nbackup\n\nold\n").unwrap();
+
+    // Saving works without a running engine.
+    let out = p.run(&["bench", "save-list", "Rails paths", file.to_str().unwrap()]).ok().stdout();
+    assert!(out.contains("my-rails-paths") && out.contains("3 values"), "{out}");
+    let out = p.run(&["bench", "lists"]).ok().stdout();
+    assert!(out.contains("Your lists:") && out.contains("my-rails-paths") && out.contains("numbers-1-100"), "{out}");
+
+    p.run(&["bench", "rename-list", "my-rails-paths", "Old Rails paths"]).ok();
+    let v: serde_json::Value = serde_json::from_str(&p.run(&["bench", "lists", "--json"]).ok().stdout()).unwrap();
+    let mine = v["lists"].as_array().unwrap().iter().find(|l| l["id"] == "my-rails-paths").unwrap();
+    assert_eq!(mine["title"], "Old Rails paths");
+    assert_eq!(mine["mine"], true);
+    assert_eq!(mine["count"], 3);
+
+    // A running engine offers it to runs.
+    let _proxy = p.start();
+    p.run(&["scope", "accept", "localhost"]).ok();
+    let out = p.run(&["bench", "run", "http://localhost:1/\u{2022}x\u{2022}", "--list", "list:my-rails-paths", "--delay-ms", "0", "--json"]).ok().stdout();
+    assert!(out.contains("\"positions\": 1") || out.contains("\"positions\":1"), "{out}");
+
+    p.run(&["bench", "delete-list", "my-rails-paths"]).ok();
+    assert!(!p.run(&["bench", "lists"]).ok().stdout().contains("my-rails-paths"));
+    assert_ne!(p.run(&["bench", "delete-list", "my-rails-paths"]).code(), 0);
+}
+
 // The stand-in browser is a shell script.
 #[cfg(unix)]
 #[test]

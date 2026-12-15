@@ -677,6 +677,8 @@ pub const CLIENT_ENV: &str = "PLONIX_MCP_CLIENT";
 pub const ASK_CLIENT: &str = "plonix-ask";
 /// The client name of the background watcher's runs, before `/<run id>`.
 pub const WATCH_CLIENT: &str = "plonix-watch";
+/// The client name of runs that make a Bench list, before `/<run id>`.
+pub const LISTS_CLIENT: &str = "plonix-lists";
 
 /// The name this server starts under: [`CLIENT_ENV`] when set.
 fn fixed_name() -> Option<String> {

@@ -204,7 +204,7 @@ async fn agent_run_poll(State(s): State<AppState>, Path(id): Path<String>, Query
 }
 
 /// Waits for a run to finish and counts its tokens in the day's usage.
-async fn count_when_done(s: AppState, run: String) {
+pub(super) async fn count_when_done(s: AppState, run: String) {
     loop {
         tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
         match s.conversations.usage(&run) {

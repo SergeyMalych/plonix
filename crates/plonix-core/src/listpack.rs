@@ -14,6 +14,7 @@ use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::detect::{check_text, clean};
+use crate::mylists::MyLists;
 use crate::paths::Home;
 use crate::rulepack::{MAX_PACK_BYTES, check_pack_name, check_version, sha256_hex};
 use crate::shelf::Shelf;
@@ -66,7 +67,13 @@ pub struct NamedList {
     pub count: usize,
     pub pack: String,
     pub builtin: bool,
+    /// One of the person's own saved lists (see [`crate::mylists`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
 }
+
+/// What the picker shows as the "pack" of a saved list.
+pub const MY_LISTS_PACK: &str = "Your lists";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ListPackInfo {
@@ -205,12 +212,28 @@ impl ListSet {
         self.values.get(id).cloned()
     }
 
-    /// The lists clients can choose, built-in first then installed, each in the
-    /// order its pack lists them.
+    /// The lists clients can choose: the person's own first (by name), then
+    /// built-in, then installed.
     pub fn catalog(&self) -> Vec<&NamedList> {
         let mut out: Vec<&NamedList> = self.lists.values().collect();
-        out.sort_by(|a, b| b.builtin.cmp(&a.builtin).then(a.id.cmp(&b.id)));
+        out.sort_by(|a, b| {
+            b.mine
+                .cmp(&a.mine)
+                .then(b.builtin.cmp(&a.builtin))
+                .then_with(|| if a.mine { a.title.to_lowercase().cmp(&b.title.to_lowercase()) } else { std::cmp::Ordering::Equal })
+                .then(a.id.cmp(&b.id))
+        });
         out
+    }
+
+    fn add_mine(&mut self, mine: &MyLists) {
+        let (lists, problems) = mine.all();
+        self.problems.extend(problems);
+        for (id, l) in lists {
+            let count = l.values.len();
+            self.lists.insert(id.clone(), NamedList { id: id.clone(), title: l.title, description: l.description, count, pack: MY_LISTS_PACK.into(), builtin: false, mine: true });
+            self.values.insert(id, l.values);
+        }
     }
 
     fn add(&mut self, pack: &ListPack, info: ListPackInfo) {
@@ -222,7 +245,7 @@ impl ListSet {
             }
             self.lists.insert(
                 l.id.clone(),
-                NamedList { id: l.id.clone(), title: l.title.clone(), description: l.description.clone(), count: l.values.len(), pack: pack.doc.name.clone(), builtin: info.builtin },
+                NamedList { id: l.id.clone(), title: l.title.clone(), description: l.description.clone(), count: l.values.len(), pack: pack.doc.name.clone(), builtin: info.builtin, mine: false },
             );
             self.values.insert(l.id.clone(), l.values.clone());
         }
@@ -233,19 +256,23 @@ impl ListSet {
 /// List packs installed in a Plonix home, plus the built-in ones.
 pub struct ListLibrary {
     shelf: Shelf,
+    /// The person's own saved lists, when this library belongs to a home.
+    mine: Option<MyLists>,
 }
 
 impl ListLibrary {
     pub fn new(home: &Home) -> Self {
-        Self::at(&home.root.join("lists"))
+        Self { mine: Some(MyLists::new(home)), ..Self::at(&home.root.join("lists")) }
     }
 
     pub fn at(dir: &Path) -> Self {
-        Self { shelf: Shelf::new(dir, "list pack", "market", MAX_INSTALLED_PACKS) }
+        Self { shelf: Shelf::new(dir, "list pack", "market", MAX_INSTALLED_PACKS), mine: None }
     }
 
+    /// Changes when an installed pack or a saved list does.
     pub fn stamp(&self) -> Option<std::time::SystemTime> {
-        self.shelf.stamp()
+        let mine = self.mine.as_ref().and_then(MyLists::stamp);
+        self.shelf.stamp().max(mine)
     }
 
     pub fn install(&self, bytes: &[u8], source: &str, expected_sha256: Option<&str>) -> Result<(ListPack, Option<String>)> {
@@ -275,6 +302,10 @@ impl ListLibrary {
 
     pub fn load(&self) -> ListSet {
         let mut set = ListSet::default();
+        // Saved lists have their own `my-` ids, so no pack can shadow them.
+        if let Some(mine) = &self.mine {
+            set.add_mine(mine);
+        }
         for (name, text) in BUILTIN {
             match parse(text.as_bytes()) {
                 Ok(p) => {

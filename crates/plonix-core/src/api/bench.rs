@@ -8,7 +8,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/send", post(send))
         .route("/api/replay", post(replay))
         .route("/api/run", post(run))
-        .route("/api/run/lists", get(run_lists))
+        .route("/api/run/lists", get(run_lists).post(save_list))
+        .route("/api/run/lists/ask", post(ask_for_list))
+        .route("/api/run/lists/ask/{run}", get(ask_for_list_poll))
+        .route("/api/run/lists/{id}", get(list_values).put(change_list).delete(delete_list))
         .route("/api/users", get(saved_users).put(set_saved_users))
         .route("/api/users/acting", put(set_acting_user))
         .route("/api/users/found", get(found_users))
@@ -40,6 +43,10 @@ async fn send(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderMap
     // Claude's background look at new traffic only reads, even in Yolo mode.
     if agent && initiator(&headers).starts_with(crate::mcp::WATCH_CLIENT) {
         return err(StatusCode::FORBIDDEN, "agent_not_allowed", "the background watcher only reads; ask Claude in a conversation to send requests");
+    }
+    // Making a list only reads too.
+    if agent && initiator(&headers).starts_with(crate::mcp::LISTS_CLIENT) {
+        return err(StatusCode::FORBIDDEN, "agent_not_allowed", "making a list only reads; ask Claude in a conversation to send requests");
     }
     crate::usage::record("bench_send");
     let r = s.engine.send(req, &initiator(&headers)).await;
@@ -75,13 +82,117 @@ async fn run_lists(State(s): State<AppState>) -> Response {
                 .into_iter()
                 .map(|l| {
                     let sample: Vec<&String> = set.values.get(&l.id).map(|v| v.iter().take(6).collect()).unwrap_or_default();
-                    json!({ "id": l.id, "title": l.title, "description": l.description, "count": l.count, "pack": l.pack, "builtin": l.builtin, "sample": sample })
+                    json!({ "id": l.id, "title": l.title, "description": l.description, "count": l.count, "pack": l.pack, "builtin": l.builtin, "mine": l.mine, "sample": sample })
                 })
                 .collect();
             Json(json!({ "lists": lists, "packs": set.packs, "problems": set.problems })).into_response()
         }
         Err(e) => internal(e.into()),
     }
+}
+
+// ---- your own lists ----------------------------------------------------------
+// User-only: none of these routes is in any agent mode's capabilities.
+
+fn my_lists(s: &AppState) -> crate::mylists::MyLists {
+    crate::mylists::MyLists::new(&s.home)
+}
+
+/// Saves a list the person uploaded, typed or made with Claude, so every
+/// project's Bench can use it.
+async fn save_list(State(s): State<AppState>, Json(new): Json<crate::mylists::NewList>) -> Response {
+    let lists = my_lists(&s);
+    match tokio::task::spawn_blocking(move || lists.create(new)).await {
+        Ok(Ok(id)) => {
+            s.engine.lists_changed();
+            let count = s.engine.lists().lists.get(&id).map_or(0, |l| l.count);
+            Json(json!({ "id": id, "count": count })).into_response()
+        }
+        Ok(Err(e)) => err(StatusCode::BAD_REQUEST, "bad_request", &e.to_string()),
+        Err(e) => internal(e.into()),
+    }
+}
+
+/// Every value of one list, for editing or downloading it.
+async fn list_values(State(s): State<AppState>, Path(id): Path<String>) -> Response {
+    let set = s.engine.lists();
+    match (set.lists.get(&id), set.values.get(&id)) {
+        (Some(l), Some(v)) => Json(json!({ "id": l.id, "title": l.title, "mine": l.mine, "pack": l.pack, "values": v })).into_response(),
+        _ => err(StatusCode::NOT_FOUND, "not_found", "no such list"),
+    }
+}
+
+/// Renames a saved list or replaces its values.
+async fn change_list(State(s): State<AppState>, Path(id): Path<String>, Json(change): Json<crate::mylists::ListChange>) -> Response {
+    let lists = my_lists(&s);
+    match tokio::task::spawn_blocking(move || lists.update(&id, change)).await {
+        Ok(Ok(Some(l))) => {
+            s.engine.lists_changed();
+            Json(json!({ "title": l.title, "count": l.values.len() })).into_response()
+        }
+        Ok(Ok(None)) => err(StatusCode::NOT_FOUND, "not_found", "no such list"),
+        Ok(Err(e)) => err(StatusCode::BAD_REQUEST, "bad_request", &e.to_string()),
+        Err(e) => internal(e.into()),
+    }
+}
+
+async fn delete_list(State(s): State<AppState>, Path(id): Path<String>) -> Response {
+    let lists = my_lists(&s);
+    match tokio::task::spawn_blocking(move || lists.remove(&id)).await {
+        Ok(Ok(true)) => {
+            s.engine.lists_changed();
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(Ok(false)) => err(StatusCode::NOT_FOUND, "not_found", "no such list"),
+        Ok(Err(e)) => err(StatusCode::BAD_REQUEST, "bad_request", &e.to_string()),
+        Err(e) => internal(e.into()),
+    }
+}
+
+/// Asks Claude Code for a list, the way Ask Claude runs: on this machine,
+/// with read-only access to the project. Returns a run id to poll.
+async fn ask_for_list(State(s): State<AppState>, Json(ask): Json<crate::mylists::ListAsk>) -> Response {
+    if !s.agent_settings.get().enabled {
+        return err(StatusCode::FORBIDDEN, "agents_disabled", "agent access is turned off in Settings › AI agents");
+    }
+    let prompt = match crate::mylists::ask_prompt(&ask) {
+        Ok(p) => p,
+        Err(e) => return err(StatusCode::BAD_REQUEST, "bad_request", &e.to_string()),
+    };
+    match s.conversations.start_as(&s.home, prompt, None, crate::mcp::LISTS_CLIENT) {
+        Ok(id) => {
+            tokio::spawn(super::agents::count_when_done(s.clone(), id.clone()));
+            Json(json!({ "id": id })).into_response()
+        }
+        Err(crate::assistant::StartError::NoCli) => err(
+            StatusCode::NOT_IMPLEMENTED,
+            "no_cli",
+            "Claude Code is not installed on this machine. Install it from claude.com/claude-code, then try again.",
+        ),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct AskPollQuery {
+    #[serde(default)]
+    count: Option<usize>,
+}
+
+/// How a list from Claude is coming along; once Claude is done, the values
+/// it wrote.
+async fn ask_for_list_poll(State(s): State<AppState>, Path(run): Path<String>, Query(q): Query<AskPollQuery>) -> Response {
+    let Some(snap) = s.conversations.poll(&run, usize::MAX) else { return err(StatusCode::NOT_FOUND, "not_found", "no such run") };
+    let mut out = json!({ "status": snap.status, "progress": snap.progress });
+    if let Some(Some(done)) = s.conversations.outcome(&run) {
+        if done.ok {
+            let max = q.count.unwrap_or(crate::mylists::MAX_ASK_COUNT).clamp(1, crate::mylists::MAX_ASK_COUNT) * 2;
+            out["values"] = json!(crate::mylists::values_from_answer(&done.answer, max.min(crate::listpack::MAX_VALUES_PER_LIST)));
+            out["answer"] = json!(done.answer);
+        } else {
+            out["error"] = json!(if done.error.is_empty() { "Claude Code stopped before it finished." } else { done.error.as_str() });
+        }
+    }
+    Json(out).into_response()
 }
 
 #[derive(serde::Deserialize)]
