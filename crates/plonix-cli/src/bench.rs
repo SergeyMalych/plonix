@@ -34,10 +34,15 @@ pub enum BenchCmd {
         /// The new name
         name: String,
     },
-    /// Delete one of your own lists
+    /// Delete one of your own lists, or remove a built-in or Market list (restorable)
     DeleteList {
-        /// Its id, as `plonix bench lists` shows it (my-…)
+        /// Its id, as `plonix bench lists` shows it
         id: String,
+    },
+    /// Bring back removed built-in or Market lists (all of them, or one)
+    RestoreLists {
+        /// One list's id; all when left out
+        id: Option<String>,
     },
     /// Run payloads through the marked positions of a request (accepted hosts only)
     Run(RunArgs),
@@ -86,10 +91,25 @@ pub fn bench_cmd(ctx: &Ctx, cmd: BenchCmd) -> Result<()> {
             Ok(())
         }
         BenchCmd::DeleteList { id } => {
-            if !MyLists::new(&ctx.home).remove(&id)? {
+            let my = MyLists::new(&ctx.home);
+            if !id.starts_with(plonix_core::mylists::ID_PREFIX) {
+                if !ListLibrary::new(&ctx.home).load().lists.contains_key(&id) {
+                    bail!("there is no list {id} (see `plonix bench lists`)");
+                }
+                ctx.home.ensure()?;
+                my.hide(&id)?;
+                println!("Removed {id}. Bring it back with `plonix bench restore-lists {id}`.");
+                return Ok(());
+            }
+            if !my.remove(&id)? {
                 bail!("you have no list {id} (see `plonix bench lists`)");
             }
             println!("Deleted {id}.");
+            Ok(())
+        }
+        BenchCmd::RestoreLists { id } => {
+            let n = MyLists::new(&ctx.home).restore(id.as_deref())?;
+            println!("Restored {n} list{}.", if n == 1 { "" } else { "s" });
             Ok(())
         }
         BenchCmd::Run(a) => run(ctx, a),
@@ -123,6 +143,10 @@ fn lists(ctx: &Ctx) -> Result<()> {
     if mine.is_empty() {
         println!();
         println!("Save your own with: plonix bench save-list \"My list\" words.txt");
+    }
+    if !set.hidden.is_empty() {
+        println!();
+        println!("Removed ({}): {}. Bring them back with `plonix bench restore-lists`.", set.hidden.len(), set.hidden.iter().map(|l| l.id.as_str()).collect::<Vec<_>>().join(", "));
     }
     for p in &set.problems {
         eprintln!("warning: {p}");

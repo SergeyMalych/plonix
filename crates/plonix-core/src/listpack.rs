@@ -204,6 +204,8 @@ pub struct ListSet {
     pub lists: BTreeMap<String, NamedList>,
     pub packs: Vec<ListPackInfo>,
     pub problems: Vec<String>,
+    /// Built-in and Market lists the person removed, so they can be restored.
+    pub hidden: Vec<NamedList>,
 }
 
 impl ListSet {
@@ -327,6 +329,16 @@ impl ListLibrary {
                 Err(e) => set.problems.push(format!("list pack {}: {e}", v.name)),
             }
         }
+        // Lists the person removed leave the picker (their own lists are
+        // deleted instead, so they are never in this set).
+        if let Some(mine) = &self.mine {
+            for id in mine.hidden() {
+                if set.lists.get(&id).is_some_and(|l| !l.mine) {
+                    set.values.remove(&id);
+                    set.hidden.extend(set.lists.remove(&id));
+                }
+            }
+        }
         set
     }
 }
@@ -391,5 +403,19 @@ mod tests {
         let set = lib.load();
         assert_eq!(set.lists["digits"].pack, "starter-lists");
         assert!(set.problems.iter().any(|p| p.contains("list digits from acme is ignored")));
+    }
+
+    #[test]
+    fn removed_lists_leave_the_catalog_until_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home { root: dir.path().to_path_buf() };
+        let lib = ListLibrary::new(&home);
+        let mine = MyLists::new(&home);
+        mine.hide("digits").unwrap();
+        let set = lib.load();
+        assert!(!set.lists.contains_key("digits") && set.values_of("digits").is_none());
+        assert_eq!(set.hidden.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["digits"]);
+        mine.restore(None).unwrap();
+        assert!(lib.load().lists.contains_key("digits"));
     }
 }

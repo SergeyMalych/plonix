@@ -92,6 +92,18 @@ async fn your_lists_are_saved_used_renamed_made_with_claude_and_deleted() {
         }
         assert_eq!(got["values"], json!(["/admin", "/rails/info"]), "{got}");
 
+        // A built-in list is removed, then restored.
+        let (st, _) = api("DELETE", "/api/run/lists/digits", None);
+        assert_eq!(st, 200);
+        let (_, v) = api("GET", "/api/run/lists", None);
+        assert!(v["lists"].as_array().unwrap().iter().all(|l| l["id"] != "digits"), "{v}");
+        assert_eq!(v["hidden"][0]["id"], "digits");
+        assert_eq!(api("DELETE", "/api/run/lists/nope", None).0, 404);
+        let (_, r) = api("POST", "/api/run/lists/restore", Some(json!({})));
+        assert_eq!(r["restored"], 1);
+        let (_, v) = api("GET", "/api/run/lists", None);
+        assert!(v["lists"].as_array().unwrap().iter().any(|l| l["id"] == "digits"));
+
         // Delete.
         let (st, _) = api("DELETE", &format!("/api/run/lists/{id}"), None);
         assert_eq!(st, 200);
