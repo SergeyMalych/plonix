@@ -10,6 +10,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/run", post(run))
         .route("/api/run/lists", get(run_lists).post(save_list))
         .route("/api/run/lists/ask", post(ask_for_list))
+        .route("/api/run/lists/restore", post(restore_lists))
         .route("/api/run/lists/ask/{run}", get(ask_for_list_poll))
         .route("/api/run/lists/{id}", get(list_values).put(change_list).delete(delete_list))
         .route("/api/users", get(saved_users).put(set_saved_users))
@@ -85,7 +86,8 @@ async fn run_lists(State(s): State<AppState>) -> Response {
                     json!({ "id": l.id, "title": l.title, "description": l.description, "count": l.count, "pack": l.pack, "builtin": l.builtin, "mine": l.mine, "sample": sample })
                 })
                 .collect();
-            Json(json!({ "lists": lists, "packs": set.packs, "problems": set.problems })).into_response()
+            let hidden: Vec<_> = set.hidden.iter().map(|l| json!({ "id": l.id, "title": l.title, "count": l.count, "pack": l.pack, "builtin": l.builtin })).collect();
+            Json(json!({ "lists": lists, "packs": set.packs, "problems": set.problems, "hidden": hidden })).into_response()
         }
         Err(e) => internal(e.into()),
     }
@@ -136,8 +138,23 @@ async fn change_list(State(s): State<AppState>, Path(id): Path<String>, Json(cha
     }
 }
 
+/// Deletes one of your lists. A built-in or Market list is removed from the
+/// picker instead, and can be restored.
 async fn delete_list(State(s): State<AppState>, Path(id): Path<String>) -> Response {
     let lists = my_lists(&s);
+    if !id.starts_with(crate::mylists::ID_PREFIX) {
+        if !s.engine.lists().lists.contains_key(&id) {
+            return err(StatusCode::NOT_FOUND, "not_found", "no such list");
+        }
+        return match tokio::task::spawn_blocking(move || lists.hide(&id)).await {
+            Ok(Ok(())) => {
+                s.engine.lists_changed();
+                Json(json!({ "ok": true, "restorable": true })).into_response()
+            }
+            Ok(Err(e)) => internal(e),
+            Err(e) => internal(e.into()),
+        };
+    }
     match tokio::task::spawn_blocking(move || lists.remove(&id)).await {
         Ok(Ok(true)) => {
             s.engine.lists_changed();
@@ -145,6 +162,27 @@ async fn delete_list(State(s): State<AppState>, Path(id): Path<String>) -> Respo
         }
         Ok(Ok(false)) => err(StatusCode::NOT_FOUND, "not_found", "no such list"),
         Ok(Err(e)) => err(StatusCode::BAD_REQUEST, "bad_request", &e.to_string()),
+        Err(e) => internal(e.into()),
+    }
+}
+
+#[derive(serde::Deserialize, Default)]
+struct RestoreBody {
+    /// One list to bring back; all of them when left out.
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// Brings back built-in or Market lists that were removed.
+async fn restore_lists(State(s): State<AppState>, body: Option<Json<RestoreBody>>) -> Response {
+    let lists = my_lists(&s);
+    let id = body.and_then(|b| b.0.id);
+    match tokio::task::spawn_blocking(move || lists.restore(id.as_deref())).await {
+        Ok(Ok(n)) => {
+            s.engine.lists_changed();
+            Json(json!({ "restored": n })).into_response()
+        }
+        Ok(Err(e)) => internal(e),
         Err(e) => internal(e.into()),
     }
 }

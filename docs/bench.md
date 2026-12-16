@@ -205,8 +205,9 @@ come first under **From a list**.
   Settings › AI agents.
 
 Pick one of your lists to **Rename**, **Download** or **Delete** it right
-there. **Settings › Payload lists** shows them all, takes uploads, and removes
-list packs installed from the Market.
+there. Built-in and Market lists can be **Removed** the same way when you don't
+use them; **Settings › Payload lists** shows every list, takes uploads, removes
+list packs installed from the Market, and **Restores** removed lists.
 
 From the command line:
 
@@ -216,6 +217,8 @@ plonix bench lists                                     # yours come first
 plonix bench run 'https://host/•admin•' --list list:my-rails-paths
 plonix bench rename-list my-rails-paths "Old Rails paths"
 plonix bench delete-list my-rails-paths
+plonix bench delete-list digits        # removes a built-in list from the picker
+plonix bench restore-lists             # brings removed lists back
 ```
 
 ### Running

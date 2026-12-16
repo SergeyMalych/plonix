@@ -284,10 +284,25 @@ jobs:
         if: env.UPDATER == 'true'
         run: |
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          # The update prompt in installed copies shows these notes: the titles
+          # of the new and changed entries in CHANGELOG.md, and how many fixes.
+          highlights=$(awk -v v="$VERSION" '
+            /^## / { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
+            /^\[[^]]*\]: / { if (found) exit }
+            found && /^### / { sec = $2; next }
+            found && /^- / {
+              if (sec == "Fixed") { fixes++; next }
+              t = $0; sub(/^- /, "", t)
+              if (t ~ /^\*\*/) { sub(/^\*\*/, "", t); sub(/\*\*.*/, "", t) } else { sub(/\. .*/, "", t) }
+              sub(/[.:]$/, "", t); print "• " t
+            }
+            END { if (fixes == 1) print "• 1 fix"; else if (fixes) print "• " fixes " fixes" }
+          ' CHANGELOG.md)
+          notes=$(printf "What's new:\n%s\n\nFull notes: https://github.com/%s/releases/tag/%s" "$highlights" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME")
           jq -n --arg v "$VERSION" --arg mac "$base/Plonix-macOS.app.tar.gz" --rawfile macsig Plonix-macOS.app.tar.gz.sig \
             --arg win "$base/Plonix-Windows-setup.exe" --rawfile winsig Plonix-Windows-setup.exe.sig \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg notes "See https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
+            --arg notes "$notes" \
             '{version: $v, notes: $notes, pub_date: $date, platforms: {
                "darwin-aarch64": {url: $mac, signature: $macsig},
                "darwin-x86_64": {url: $mac, signature: $macsig},

@@ -88,6 +88,12 @@ fn read(home: &Home) -> State {
     std::fs::read(path(home)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+/// The day (days since 1970, UTC) Plonix was first used on this computer,
+/// as far as the star card has counted: any project window that opened.
+pub fn first_day(home: &Home) -> Option<i64> {
+    Some(read(home).first_day).filter(|d| *d > 0)
+}
+
 static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Records `event` and says whether the card should show now. Blocks for a
