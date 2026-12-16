@@ -1130,7 +1130,7 @@ export async function api(path, opts = {{}}) {{
     // ids queued. Pressing Start walks the ids and shows how each one returns a
     // different customer's order.
     let order_run = json!({
-        "name": "Order IDs — run",
+        "name": "Order IDs — fuzz",
         "from": own_order,
         "method": "GET",
         "url": format!("https://{API}/v1/orders/\u{2022}1042\u{2022}"),

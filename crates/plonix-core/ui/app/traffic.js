@@ -1251,7 +1251,7 @@ function rowMenu(e, ex) {
     { label: 'Hide ' + what, run: () => addFilter(term, 'exclude') },
   ];
   const idT = idTargetOf(ex);
-  const actions = [{ label: 'Send to Bench', key: MOD_KEY + 'B', run: () => sendToBench(ex.id) }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
+  const actions = [{ label: 'Send to Bench', key: MOD_KEY + 'B', run: () => sendToBench(ex.id) }, { label: 'Fuzz on the Bench…', run: () => sendToBench(ex.id, 'run') }, { label: 'Copy as curl', run: () => copyCurl(ex.id) }];
   if (ex.status != null) actions.push({ label: 'Show response in browser', run: () => showInBrowser(ex.id) });
   if (sessionGrant(ex)) actions.push({ label: 'Save login as a user', run: () => saveLoginAsUser(ex) });
   if (decide(ex.host) === 'accepted' && authHeadersOf(ex.req_headers || []).length) {
