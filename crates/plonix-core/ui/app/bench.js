@@ -1,4 +1,4 @@
-// Plonix window: Bench: edit and send requests, the editable Lens, payload runs.
+// Plonix window: Bench: edit and send requests, the editable Lens, Fuzz (payload runs).
 // Part of the project window's scripts (see index.html for the load order).
 'use strict';
 
@@ -52,7 +52,7 @@ function rawFromExchange(ex) {
   return head + '\n\n' + (ex.req_text != null ? ex.req_text : '');
 }
 
-async function sendToBench(id) {
+async function sendToBench(id, panel) {
   let ex;
   try {
     ex = await getExchange(id);
@@ -70,6 +70,7 @@ async function sendToBench(id) {
     history: [],
     cur: null,
     picks: [],
+    panel: panel || undefined,
   });
   R.active = R.tabs.length - 1;
   saveBench();
@@ -77,7 +78,7 @@ async function sendToBench(id) {
 }
 
 /** Sends a request to the Bench and shows a one-line note about why — used by the Mind Reader chips.
- * With `param`, that query parameter's value is marked as a position, ready to vary or Run. */
+ * With `param`, that query parameter's value is marked as a position, ready to vary or Fuzz. */
 async function benchWithNote(id, note, param) {
   const before = R.tabs.length;
   await sendToBench(id);
@@ -138,7 +139,7 @@ function requestTarget(url) {
   return !rest ? '/' : rest[0] === '?' ? '/' + rest : rest;
 }
 
-/** The request line for a tab. Run's • marks stay in the URL bar. */
+/** The request line for a tab. Fuzz's • marks stay in the URL bar. */
 function requestLine(tab) {
   return `${(tab.method || 'GET').trim().toUpperCase() || 'GET'} ${requestTarget(withoutMarks(tab.url))} HTTP/1.1`;
 }
@@ -437,7 +438,7 @@ function renderBench(main) {
     const first = splitRequestLine(editor.value);
     if (first.line != null && !first.method) return toast('Not a request line: ' + first.line + ' (use "METHOD /path HTTP/1.1")', 'err');
     editorToTab(tab, editor.value);
-    // The • marks only say where Run varies a value; Send sends the request without them.
+    // The • marks only say where Fuzz varies a value; Send sends the request without them.
     const { headers, body, bad } = parseRaw(withoutMarks(tab.raw));
     if (bad.length) return toast('Not a header line: ' + bad[0] + ' (use "Name: value", then a blank line before the body)', 'err');
     const req = { method: tab.method, url: withoutMarks(tab.url), headers };
@@ -527,7 +528,7 @@ function renderBench(main) {
         );
   // Lens on the Bench: reads the request being edited and lets its encoded
   // values (JWTs, URL-encoding, Base64) be edited in decoded form, plus quick
-  // actions on any selected text. Send mode only, to stay clear of the Run
+  // actions on any selected text. Send mode only, to stay clear of the Fuzz
   // panel's position markers.
   const lensStrip = runMode ? null : h('div', { class: 'benchlens' });
   // Tidy reads the request for you (tokens as "JWT of Maya", noise folded);
@@ -552,13 +553,13 @@ function renderBench(main) {
     'span',
     { class: 'seg benchpanel' },
     [
-      ['send', 'Send'],
-      ['run', 'Run'],
+      ['send', 'Send once'],
+      ['run', 'Fuzz'],
     ].map(([id, lbl]) =>
       h('button', {
         class: (tab.panel || 'send') === id ? 'on' : '',
         text: lbl,
-        title: id === 'send' ? 'Send one request and inspect it' : 'Run lists of payloads through marked positions',
+        title: id === 'send' ? 'Send this request once and read the response' : 'Fuzz: send this request once per value in a list (paths, ids, words, numbers) and compare the responses',
         onclick: () => {
           tab.panel = id;
           saveBench();
@@ -1863,7 +1864,7 @@ async function renderRunPanel(tab, main, col) {
   // there is at least one position.
   const lead =
     n === 0
-      ? h('div', { class: 'runlead' }, h('b', { text: 'Point at a value to vary it.' }), ' Click any highlighted value in the request below. Plonix picks a fitting list, so the run is ready to start.')
+      ? h('div', { class: 'runlead' }, h('b', { text: 'Point at a value to vary it.' }), ' Click any highlighted value in the request below. Plonix picks a fitting list, so it is ready to fuzz.')
       : h('div', { class: 'runlead on', text: runSummary(positions, cfg, lists) });
 
   // The list controls under the canvas.
@@ -1955,7 +1956,7 @@ async function renderRunPanel(tab, main, col) {
       )
     : null;
 
-  const startBtn = h('button', { class: 'btn primary runstart', disabled: n === 0, text: n === 0 ? 'Pick a value to run' : 'Start run', onclick: () => startRun(tab, main) });
+  const startBtn = h('button', { class: 'btn primary runstart', disabled: n === 0, text: n === 0 ? 'Pick a value to fuzz' : 'Start fuzzing', onclick: () => startRun(tab, main) });
 
   const manualHint = n === 0 ? h('div', { class: 'runmanual' }, 'Varying something the highlights missed? Select it in the request on the left and press ', h('b', { text: '+ Mark position' }), '.') : null;
 
@@ -1964,7 +1965,7 @@ async function renderRunPanel(tab, main, col) {
   const keep = oldConf ? oldConf.scrollTop : 0;
   clear(
     col,
-    h('div', { class: 'lbl', text: 'Run' }),
+    h('div', { class: 'lbl', text: 'Fuzz' }),
     h('div', { class: 'runconf' }, lead, runCanvas(tab, main), modeSeg, cards, h('div', { class: 'runactions' }, startBtn, optsBtn), opts, manualHint),
   );
   if (keep) col.querySelector('.runconf').scrollTop = keep;
@@ -2015,8 +2016,8 @@ function drawRunResults(tab, main) {
   if (!slot) return;
   const st = tab.runState;
   if (!st) return clear(slot);
-  if (st.busy) return clear(slot, h('div', { class: 'runbusy', text: 'Running… sending requests through scope.' }));
-  if (st.error) return clear(slot, h('div', { class: 'rerr' }, h('b', { text: 'Run failed. ' }), st.error));
+  if (st.busy) return clear(slot, h('div', { class: 'runbusy', text: 'Fuzzing… sending requests through scope.' }));
+  if (st.error) return clear(slot, h('div', { class: 'rerr' }, h('b', { text: 'Fuzzing failed. ' }), st.error));
   const rep = st.report;
   if (!rep) return clear(slot);
 

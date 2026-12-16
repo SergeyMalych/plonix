@@ -33,7 +33,7 @@ Not allowed:
   ✗ Open browsers, sign in to the window or stop the engine
   ✗ Install, update or remove anything from the Market
   ✗ See, edit, forward or drop requests held in Intercept
-  ✗ Apply a suggested edit to a Bench draft, or start a payload run
+  ✗ Apply a suggested edit to a Bench draft, or start fuzzing (a payload run)
 ```
 
 `plonix connect claude` runs `claude mcp add-json` for you. Options:
@@ -168,7 +168,7 @@ With Yolo mode on:
 - **Claude can send requests.** The `send_request` tool appears, and the engine accepts `POST /api/send` from the agent token. Every request still goes through scope: a host you have not accepted into scope is refused before anything leaves (`out_of_scope`). What Claude sends shows in Traffic like any Bench send.
 - **Suggestions open by themselves.** A request Claude suggests opens in a new Bench tab, and a suggested edit goes straight into the draft with **Undo** to put yours back. Nothing is sent by this: sending a suggestion stays your click.
 
-What stays with you in every mode: changing scope, recording or editing findings, payload runs, Intercept, the Market, the browsers and the engine. Agents never send as a saved user (their cookies and tokens would come back in the request), and Claude's background look at new traffic only reads, even in Yolo mode. The daily token limit for Claude's background look still applies.
+What stays with you in every mode: changing scope, recording or editing findings, fuzzing (payload runs), Intercept, the Market, the browsers and the engine. Agents never send as a saved user (their cookies and tokens would come back in the request), and Claude's background look at new traffic only reads, even in Yolo mode. The daily token limit for Claude's background look still applies.
 
 Claude Code reads its tool list when a conversation starts, so start a new conversation after turning Yolo mode on or off.
 

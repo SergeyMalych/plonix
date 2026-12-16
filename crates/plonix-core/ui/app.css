@@ -1426,6 +1426,7 @@ button.agfhit:hover { background: var(--surface-2); color: var(--accent); }
 
 /* ---------- Bench payload runs ---------- */
 .seg.benchpanel { flex: 0 0 auto; }
+.seg.benchpanel button { white-space: nowrap; }
 .seg button.on { background: var(--accent-soft); color: var(--accent); }
 .runcol { min-width: 0; display: flex; flex-direction: column; }
 .runconf { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
