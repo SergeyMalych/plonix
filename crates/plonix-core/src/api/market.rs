@@ -154,6 +154,9 @@ async fn market_list(State(s): State<AppState>, Query(p): Query<MarketParams>) -
             "community": cat.community.len(),
             "community_note": cat.community_note,
             "packages": m.listing(&cat),
+            // Topics for the filter chips: what each tag means, and each item's tags and noise.
+            "topics": profile::data().tags,
+            "item_topics": profile::data().items,
         }))
     })
     .await;

@@ -22,12 +22,38 @@ const kindInfo = (k) => KIND_INFO[k] || { label: k.charAt(0).toUpperCase() + k.s
 const GROUP_LABELS = { traffic: 'Traffic', insights: 'Insights', map: 'Map', scope: 'Scope', findings: 'Findings', scan: 'Scans' };
 const groupLabel = (g) => GROUP_LABELS[g] || g;
 
-const MK = { data: null, kind: 'all', q: '', sel: null, busy: null, ext: {}, rec: null, peek: '', added: {} };
+/** Short names for the topics items are tagged with (store/profiles.json). */
+const TOPIC_LABELS = {
+  recon: 'Recon',
+  fingerprint: 'Fingerprinting',
+  scope: 'Scope',
+  exposure: 'Exposure',
+  api: 'APIs',
+  auth: 'Sign-in',
+  access: 'Access',
+  secrets: 'Secrets',
+  payloads: 'Payloads',
+  scanning: 'Scanning',
+  'deep-dive': 'Deep dive',
+  decoding: 'Decoding',
+  reporting: 'Reporting',
+  analysis: 'Analysis',
+  cloud: 'Cloud',
+};
+const topicLabel = (t) => TOPIC_LABELS[t] || t.charAt(0).toUpperCase() + t.slice(1).replace(/-/g, ' ');
+/** Each topic keeps one of the four colors, so the same topic looks the same everywhere. */
+const topicHue = (t) => ['r', 'b', 'y', 'g'][[...t].reduce((n, c) => n + c.charCodeAt(0), 0) % 4];
+/** How many topic chips show before "+N". */
+const TOPICS_SHOWN = 5;
+/** How many recommended items show before "Show N more". */
+const REC_SHOWN = 3;
+
+const MK = { data: null, kind: 'all', topic: 'all', allTopics: false, q: '', sel: null, busy: null, ext: {}, rec: null, peek: '', added: {} };
 
 function renderMarket(main) {
   const q = h('input', {
     id: 'mq',
-    placeholder: 'Search skills, rules, filters, tools, platforms, bundles and extensions',
+    placeholder: 'Search the Market',
     spellcheck: 'false',
     autocomplete: 'off',
     value: MK.q,
@@ -46,14 +72,30 @@ function renderMarket(main) {
         'div',
         { class: 'toolbar' },
         h('h2', { text: 'Market' }),
-        h('div', { class: 'search' }, h('span', { class: 'mg', text: '⌕' }), q),
+        h('span', { class: 'grow' }),
         h('button', { class: 'btn sm', id: 'mupdate', hidden: true, onclick: updateAll }),
-        h('button', { class: 'btn sm', text: 'Add your own', title: 'Add a skill, pack or extension from a GitHub repository, a folder, a file or a link. It is marked Your own.', onclick: () => addExternal() }),
+        h('button', { class: 'btn sm primary', text: '↑ Add your own', title: 'Add a skill, pack or extension from a GitHub repository, a folder, a file or a link. It is marked Your own.', onclick: () => addExternal() }),
         h('button', { class: 'iconbtn', title: 'Check the Market again', text: '↻', onclick: () => loadMarket(true) }),
       ),
-      h('div', { class: 'mtrust', id: 'mtrust' }),
-      h('div', { class: 'filterchips mkinds', id: 'mkinds' }),
-      h('div', { class: 'mbody', id: 'mbody' }, h('div', { class: 'pane' }, h('div', { class: 'mrec', id: 'mrec', hidden: true }), h('div', { class: 'mgrid', id: 'mgrid' }, h('div', { class: 'muted', text: 'Loading the Market…' }))), h('div', { id: 'mdetail' })),
+      h(
+        'div',
+        { class: 'mbody', id: 'mbody' },
+        h(
+          'div',
+          { class: 'pane mpane' },
+          h(
+            'div',
+            { class: 'mhero' },
+            h('div', { class: 'mherot' }, h('h3', { text: 'Skills, tools and packs for your testing' }), h('div', { class: 'mtrust', id: 'mtrust' })),
+            h('div', { class: 'mheroart', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')),
+          ),
+          h('div', { class: 'mrec', id: 'mrec', hidden: true }),
+          h('div', { class: 'mfilter', id: 'mkinds' }, h('div', { class: 'mtypes', id: 'mtypes' }), h('div', { class: 'mtopics filterchips', id: 'mtopics' }), h('div', { class: 'search msearch' }, h('span', { class: 'mg', text: '⌕' }), q)),
+          h('div', { class: 'msech', id: 'msech' }),
+          h('div', { class: 'mgrid', id: 'mgrid' }, h('div', { class: 'muted', text: 'Loading the Market…' })),
+        ),
+        h('div', { id: 'mdetail' }),
+      ),
     ),
   );
   loadMarket(false);
@@ -115,35 +157,90 @@ function marketStatus(p) {
   return { text: 'Available', cls: 'tag out', action: 'install' };
 }
 
+/** The topics of one item, from store/profiles.json. */
+const itemTopics = (p) => ((MK.data && MK.data.item_topics && MK.data.item_topics[p.name]) || {}).tags || [];
+
+/** A small topic tag with its color dot. */
+const topicTag = (t) => h('span', { class: 'mtopic', title: (MK.data.topics || {})[t] || '' }, h('i', { class: 'tdot ' + topicHue(t) }), topicLabel(t));
+
+/** A small kind icon; the four-color bundle mark stands for everything. */
+const kindMark = (kind) => (kind in KIND_INFO ? h('span', { class: 'mico tiny k-' + kind, text: KIND_INFO[kind].ico }) : h('span', { class: 'mico tiny k-bundle', text: KIND_INFO.bundle.ico }));
+
+
 function drawMarket() {
   const d = MK.data;
   if (!d) return;
   const trust = $('#mtrust');
   if (trust) {
     const ok = d.trust && d.trust.state === 'verified';
-    clear(
-      trust,
-      h('span', { class: 'mshield' + (ok ? ' ok' : ' bad'), text: ok ? '✓' : '!' }),
-      h('b', { text: ok ? 'Signed by ' + d.trust.publisher : 'Not signed' }),
-      h('span', { class: 'muted', text: ok ? ' · every package is checked against the signed list before it installs' : ' · nobody vouches for this list' }),
-      d.offline_reason ? h('span', { class: 'muted', title: d.offline_reason, text: ' · showing the copy built into Plonix' }) : null,
-      d.community ? h('span', { class: 'muted', text: ` · ${d.community} from the community, checked but not reviewed` }) : null,
-      d.community_note ? h('span', { class: 'muted', title: d.community_note, text: ' · the community Market is not available right now' }) : null,
-    );
+    // One short line; the details stay in the tooltip.
+    const more = [ok ? 'Every package is checked against the signed list before it installs.' : 'Nobody vouches for this list.', d.offline_reason ? 'Showing the copy built into Plonix.' : '', d.community ? `${d.community} from the community, checked but not reviewed.` : '', d.community_note ? 'The community Market is not available right now.' : ''].filter(Boolean).join(' ');
+    trust.title = more;
+    clear(trust, h('span', { class: 'mshield' + (ok ? ' ok' : ' bad'), text: ok ? '✓' : '!' }), h('span', { text: ok ? 'Signed by ' + d.trust.publisher : 'Not signed' }));
   }
+  const inKind = (p, kind) => kind === 'all' || p.kind === kind || (kind === 'installed' && ['installed', 'update'].includes(p.status.state)) || (kind === 'unverified' && isUnverified(p)) || (kind === 'community' && isCommunity(p));
   const counts = { all: d.packages.length };
   for (const p of d.packages) counts[p.kind] = (counts[p.kind] || 0) + 1;
-  counts.installed = d.packages.filter((p) => ['installed', 'update'].includes(p.status.state)).length;
+  counts.installed = d.packages.filter((p) => inKind(p, 'installed')).length;
   counts.unverified = d.packages.filter(isUnverified).length;
   counts.community = d.packages.filter(isCommunity).length;
-  const kinds = $('#mkinds');
   const order = (k) => (k in KIND_INFO ? Object.keys(KIND_INFO).indexOf(k) : 99);
-  if (kinds) {
-    const chip = (key, label) =>
-      h('button', { class: 'chip' + (MK.kind === key ? ' on' : ''), onclick: () => ((MK.kind = key), drawMarket()) }, h('span', { text: label }), h('span', { class: 'n', text: counts[key] || 0 }));
-    // One chip per kind the catalog actually has, known kinds first, so a new kind shows up on its own.
+  const types = $('#mtypes');
+  if (types) {
+    // One entry per kind the catalog actually has, known kinds first, so a new kind shows up on its own.
     const present = [...new Set(d.packages.map((p) => p.kind))].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
-    clear(kinds, chip('all', 'All'), present.map((k) => chip(k, kindInfo(k).label)), h('span', { class: 'fsep' }), chip('installed', 'Installed'), counts.community ? chip('community', 'Community') : null, counts.unverified ? chip('unverified', 'Your own') : null);
+    const opt = (key, label) => h('option', { value: key, text: `${label} (${counts[key] || 0})`, selected: MK.kind === key });
+    clear(
+      types,
+      kindMark(MK.kind),
+      h(
+        'select',
+        {
+          id: 'mtype',
+          title: 'What kind of item',
+          onchange: (e) => {
+            MK.kind = e.target.value;
+            closePackage();
+            drawMarket();
+          },
+        },
+        opt('all', 'All types'),
+        present.map((k) => opt(k, kindInfo(k).label)),
+        h('optgroup', { label: 'Where from' }, opt('installed', 'Installed'), counts.community ? opt('community', 'Community') : null, counts.unverified ? opt('unverified', 'Your own') : null),
+      ),
+    );
+  }
+  // Topics: the ones the items of the chosen type have, most used first.
+  const tc = {};
+  for (const p of d.packages) if (inKind(p, MK.kind)) for (const t of itemTopics(p)) tc[t] = (tc[t] || 0) + 1;
+  const topics = Object.keys(tc).sort((a, b) => tc[b] - tc[a] || topicLabel(a).localeCompare(topicLabel(b)));
+  if (MK.topic !== 'all' && !tc[MK.topic]) MK.topic = 'all';
+  const chips = $('#mtopics');
+  if (chips) {
+    let shown = MK.allTopics ? topics : topics.slice(0, TOPICS_SHOWN);
+    if (MK.topic !== 'all' && !shown.includes(MK.topic)) shown = [...shown, MK.topic];
+    const more = topics.length - shown.length;
+    const chip = (key, label, extra) =>
+      h(
+        'button',
+        {
+          class: 'chip mtchip' + (MK.topic === key ? ' on' : ''),
+          title: key === 'all' ? '' : (d.topics || {})[key] || '',
+          onclick: () => {
+            MK.topic = MK.topic === key && key !== 'all' ? 'all' : key;
+            closePackage();
+            drawMarket();
+          },
+        },
+        extra,
+        h('span', { text: label }),
+      );
+    clear(
+      chips,
+      chip('all', 'All topics'),
+      shown.map((t) => chip(t, topicLabel(t), h('i', { class: 'tdot ' + topicHue(t) }))),
+      more > 0 || MK.allTopics ? h('button', { class: 'chip mtmore', title: MK.allTopics ? 'Show fewer topics' : 'Show every topic', text: MK.allTopics ? 'Fewer' : '+' + more, onclick: () => ((MK.allTopics = !MK.allTopics), drawMarket()) }) : null,
+    );
   }
   drawRecommended();
   const updates = d.packages.filter((p) => p.status.state === 'update');
@@ -155,29 +252,35 @@ function drawMarket() {
   const q = MK.q.trim().toLowerCase();
   const list = d.packages.filter(
     (p) =>
-      (MK.kind === 'all' || p.kind === MK.kind || (MK.kind === 'installed' && ['installed', 'update'].includes(p.status.state)) || (MK.kind === 'unverified' && isUnverified(p)) || (MK.kind === 'community' && isCommunity(p))) &&
-      (!q || p.name.includes(q) || p.description.toLowerCase().includes(q) || kindInfo(p.kind).one.toLowerCase().includes(q)),
+      inKind(p, MK.kind) &&
+      (MK.topic === 'all' || itemTopics(p).includes(MK.topic)) &&
+      (!q || p.name.includes(q) || p.description.toLowerCase().includes(q) || kindInfo(p.kind).one.toLowerCase().includes(q) || itemTopics(p).some((t) => topicLabel(t).toLowerCase().includes(q))),
   );
+  const sech = $('#msech');
+  if (sech) {
+    const what = { all: 'Everything', installed: 'Installed', community: 'Community', unverified: 'Your own' }[MK.kind] || kindInfo(MK.kind).label;
+    clear(sech, kindMark(MK.kind), h('b', { text: what + (MK.topic === 'all' ? '' : ' · ' + topicLabel(MK.topic)) }), h('span', { class: 'n', text: list.length }));
+  }
   const grid = $('#mgrid');
   if (!grid) return;
-  if (!list.length) return clear(grid, h('div', { class: 'empty', text: MK.kind === 'installed' ? 'Nothing installed from the Market yet.' : 'Nothing matches.' }));
+  if (!list.length) return clear(grid, h('div', { class: 'empty', text: MK.kind === 'installed' && !q && MK.topic === 'all' ? 'Nothing installed from the Market yet.' : 'Nothing matches.' }));
   clear(
     grid,
     list.map((p) => {
       const st = marketStatus(p);
       const k = kindInfo(p.kind);
+      const tags = itemTopics(p);
+      // Removing is on the item's page; the card offers only what moves you forward.
+      const act = st.action && st.action !== 'remove' ? marketButton(p, st.action, true) : st.text === 'Built in' ? null : h('span', { class: st.cls, text: st.text });
+      // Only what is unusual gets a badge: Plonix's own items need none.
+      const v = p.verification;
+      const unusual = v && !(v.level === 'built_in' || (v.level === 'verified' && ['official', 'publisher'].includes(v.shelf)));
       return h(
         'div',
-        { class: 'mpkg' + (MK.sel === p.name ? ' sel' : '') + (isUnverified(p) ? ' unv' : ''), tabindex: 0, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
-        h('div', { class: 'mph' }, h('span', { class: 'mico k-' + p.kind, text: k.ico }), h('div', { class: 'mpn' }, h('b', { text: p.name }), h('span', { class: 'muted', text: k.one + ' · ' + p.version + (p.local ? ' · added by you' : '') })), h('span', { class: st.cls, text: st.text })),
+        { class: 'mpkg' + (MK.sel === p.name ? ' sel' : '') + (isUnverified(p) ? ' unv' : ''), tabindex: 0, title: p.description, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
+        h('div', { class: 'mph' }, h('span', { class: 'mico big k-' + p.kind, text: k.ico }), h('div', { class: 'mpn' }, h('b', { text: p.name }), h('span', { class: 'mpv' }, k.one, ' · v' + p.version)), unusual ? trustBadge(v, false) : null),
         h('div', { class: 'mpd', text: p.description }),
-        p.includes && p.includes.length ? h('div', { class: 'mpinc muted', text: 'Includes ' + p.includes.join(', ') }) : null,
-        h(
-          'div',
-          { class: 'mpf' },
-          trustBadge(p.verification, false),
-          st.action ? marketButton(p, st.action, true) : null,
-        ),
+        h('div', { class: 'mpf' }, tags.length ? topicTag(tags[0]) : null, p.local ? h('span', { class: 'mby muted', text: 'Added by you' }) : null, act || h('span', { class: 'mbuilt muted', text: '✓ ' + st.text })),
       );
     }),
   );
@@ -188,7 +291,7 @@ function drawRecommended() {
   const box = $('#mrec');
   const r = MK.rec;
   if (!box) return;
-  box.hidden = !r || MK.kind !== 'all' || !!MK.q.trim();
+  box.hidden = !r || MK.kind !== 'all' || MK.topic !== 'all' || !!MK.q.trim();
   if (box.hidden) return;
   const pick = (id) => {
     MK.peek = '';
@@ -199,7 +302,7 @@ function drawRecommended() {
   if (!r.shown) {
     return clear(
       box,
-      h('div', { class: 'mrech' }, h('b', { text: 'Get suggestions for your work' }), h('span', { class: 'muted', text: 'Plonix picks Market items that suit it, and says why.' })),
+      h('div', { class: 'mrech' }, h('b', { text: 'Recommended for you' }), h('span', { class: 'muted', text: 'What kind of work do you do?' })),
       h('div', { class: 'mrecprofiles' }, r.profiles.map((p) => h('button', { class: 'chip', title: p.line, text: p.title, onclick: () => pick(p.id) }))),
     );
   }
@@ -219,17 +322,17 @@ function drawRecommended() {
   );
   const rec = r.recommendation || { starter: [], included: [], also: [] };
   const byName = Object.fromEntries((MK.data ? MK.data.packages : []).map((p) => [p.name, p]));
-  const card = (k) => {
+  const item = (k) => {
     const p = byName[k.name];
     if (!p) return null;
     const st = marketStatus(p);
     const ki = kindInfo(p.kind);
     return h(
       'div',
-      { class: 'mpkg mrecpkg', tabindex: 0, onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
-      h('div', { class: 'mph' }, h('span', { class: 'mico k-' + p.kind, text: ki.ico }), h('div', { class: 'mpn' }, h('b', { text: p.name }), h('span', { class: 'muted', text: ki.one })), h('span', { class: st.cls, text: st.text })),
-      h('div', { class: 'mpd', text: k.why }),
-      h('div', { class: 'mpf' }, k.noise !== 'passive' ? h('span', { class: 'muted small', text: k.noise === 'active' ? 'Sends many requests' : 'Sends a few requests' }) : h('span'), st.action ? marketButton(p, st.action, true) : null),
+      { class: 'mrecpkg', tabindex: 0, title: k.why + (k.noise === 'active' ? ' Sends many requests.' : k.noise === 'light' ? ' Sends a few requests.' : ''), onclick: () => showPackage(p.name), onkeydown: (e) => e.key === 'Enter' && showPackage(p.name) },
+      h('span', { class: 'mico big k-' + p.kind, text: ki.ico }),
+      h('div', { class: 'mrecn' }, h('span', { class: 'mreck', text: ki.one }), h('b', { text: p.name })),
+      st.action ? marketButton(p, st.action, true) : h('span', { class: st.cls, text: st.text }),
     );
   };
   const peeking = r.shown.id !== r.profile;
@@ -241,19 +344,15 @@ function drawRecommended() {
       h('b', { text: 'Recommended for you' }),
       select,
       peeking ? h('button', { class: 'btn sm ghost', text: 'Make this my work', onclick: () => pick(r.shown.id) }) : null,
-      h('span', { class: 'muted mrecline', text: r.shown.line }),
     ),
     rec.starter.length
-      ? h('div', { class: 'mgrid mrecgrid' }, rec.starter.map(card))
-      : h('div', { class: 'muted mrecdone', text: 'You have everything picked for this work. More shows up here as the Market grows.' }),
-    rec.included.length || rec.also.length
       ? h(
           'div',
-          { class: 'mrecmore muted' },
-          rec.included.length ? h('span', null, 'You already have ', rec.included.map((k, i) => [i ? ', ' : '', h('a', { href: '#', text: k.name, onclick: (e) => (e.preventDefault(), showPackage(k.name)) })]), '. ') : null,
-          rec.also.length ? h('span', null, 'Also for you: ', rec.also.map((k, i) => [i ? ', ' : '', h('a', { href: '#', text: k.name, title: k.why, onclick: (e) => (e.preventDefault(), showPackage(k.name)) })]), '.') : null,
+          { class: 'mrecgrid' },
+          (MK.recAll ? rec.starter : rec.starter.slice(0, REC_SHOWN)).map(item),
+          rec.starter.length > REC_SHOWN ? h('button', { class: 'btn sm ghost mrecall', text: MK.recAll ? 'Show fewer' : `Show ${rec.starter.length - REC_SHOWN} more`, onclick: () => ((MK.recAll = !MK.recAll), drawRecommended()) }) : null,
         )
-      : null,
+      : h('div', { class: 'muted mrecdone', text: 'You have everything picked for this work. More shows up here as the Market grows.' }),
   );
 }
 

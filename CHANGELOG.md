@@ -5,6 +5,7 @@ What changed in each Plonix release. The newest release is at the top.
 ## [Unreleased]
 
 ### Added
+- **A new look for the Market.** A calmer layout: **Recommended for you** as a short row of picks for your kind of work (hover one to see why). Below, a type menu and topic chips (Recon, APIs, Secrets, Sign-in and more) narrow the list, and each card is just a name, two lines and Install. Installing still shows what an item may do first. <!-- try: market -->
 - **What's new after an update.** The first time Plonix opens after an update, a card lists what changed since your last version, with **Try it** to open the screen a feature is on. It shows once, never after a fresh install, and Help › What's New in Plonix… or the Feedback menu shows it again. The update prompt now lists the highlights too.
 
 ## [0.5.8] - 2026-12-13
