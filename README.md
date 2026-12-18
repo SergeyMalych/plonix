@@ -5,32 +5,30 @@
   <img src="docs/images/plonix-banner-light.webp" alt="Plonix: the web hacking toolkit for the AI era">
 </picture>
 
-[![Website](https://img.shields.io/badge/website-plonix.io-e5401f)](https://plonix.io)
-[![CI](https://github.com/SergeyMalych/plonix/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SergeyMalych/plonix/actions/workflows/ci.yml)
+### A new era of web assessments.
+**Capture traffic, map the target and prove what you find, with Claude Code as your partner.**<br>
+Free and open source, for Mac and Windows.
+
+**[Download for Mac or Windows](https://github.com/SergeyMalych/plonix/releases/latest)** · **[Website](https://plonix.io)** · **[Docs](https://plonix.io/docs/)** · **[Discussions](https://github.com/SergeyMalych/plonix/discussions)**
+
 [![Latest release](https://img.shields.io/github/v/release/SergeyMalych/plonix)](https://github.com/SergeyMalych/plonix/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/SergeyMalych/plonix/total)](https://github.com/SergeyMalych/plonix/releases)
+[![CI](https://github.com/SergeyMalych/plonix/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SergeyMalych/plonix/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/github/license/SergeyMalych/plonix)](LICENSE)
 [![Platform: macOS and Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1d4fc4)](https://github.com/SergeyMalych/plonix/releases/latest)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange?logo=rust)](https://www.rust-lang.org)
-[![Docs](https://img.shields.io/badge/docs-plonix.io%2Fdocs-16875a)](https://plonix.io/docs/)
-[![Last commit](https://img.shields.io/github/last-commit/SergeyMalych/plonix)](https://github.com/SergeyMalych/plonix/commits/main)
-[![Stars](https://img.shields.io/github/stars/SergeyMalych/plonix?style=flat)](https://github.com/SergeyMalych/plonix/stargazers)
-
-**A new era of web assessments. AI-first with Claude Code, driven by you, fast and open source. Runs on macOS and Windows.**
-
-**[Website](https://plonix.io)** · **[Documentation](https://plonix.io/docs/)** · **[Download for Mac or Windows](https://github.com/SergeyMalych/plonix/releases/latest)** · **[How to open it the first time](docs/install.md)**
-
-</div>
-
-Plonix captures everything your browser does, learns the real shape of the target as you explore it, and lets you search, replay and prove what you find, from a GUI, a terminal, or an AI agent.
-
-Plonix is an assistant, not an automatic vulnerability finder. It analyzes what you captured and suggests what to look at next; you decide what to send and when. Nothing scans, crawls or fires on its own.
 
 <img src="docs/images/plonix-tour.gif" width="960" alt="Plonix in action: typing a host filter narrows the captured traffic, the Lens decodes a request's token, and a one-click suggestion saves a finding">
 
-> **Status: early, and usable today.** [v0.5.9](https://github.com/SergeyMalych/plonix/releases/latest) is out for Mac and Windows. The core engine (proxy, traffic store, search, adaptive scope, local API), the `plonix` CLI, the Plonix app, the Bench with Fuzz (payload runs), the Market, Programs, saved users, Callbacks, scope-gated crawl and scans, and read-only MCP access for AI agents work today and are covered by tests. See [Roadmap](#roadmap).
->
-> **New in 0.5.9:** your own payload lists on the Bench (upload, save, or have Claude make one), built-in lists you can remove and restore, Bench modes named Send once and Fuzz, a What's new card after each update, and a new look for the Market. 0.5.8 brought Yolo mode, which lets Claude act without asking (in scope only); endpoints found in scripts on the Map; and an app that stays quick with large JavaScript files. 0.5.7 brought a GraphQL screen with the schema, a Bench editor, an access check per saved user and GraphQL scan checks; Show in browser opens a recorded response as a real page in the capture browser, and a ⇄ button on the Bench moves parameters between the URL and the body (GET ⇄ POST). 0.5.6 brought Traffic columns you choose with a right-click, and a server IP column with an `ip:` filter. 0.5.5 brought an Attempts row on the Bench to jump between sends, ⌘B to send a request to the Bench or copy it into a new tab, Delete project on the Start screen, and search in Settings. 0.5.4 brought a first-run card that asks once about anonymous usage statistics, with live numbers from plonix.io/analytics, and Appearance settings that apply on click. 0.5.3 brought a Mac app signed and notarized by Apple, one-click Connect Claude Code, `plonix` on PATH on Windows, Ask Claude that stays on your project, and bigger text by default. 0.5.2 brought a Tidy view of the Bench request that names whose each token is, Claude suggesting requests to try, the Access check and saved users in the terminal, one-click Callbacks setup, reports that mask credentials, every endpoint on the Map, and an install guide with pictures. 0.5.1 brought each person's session found in captured traffic on the Users screen, Users, Access check and Callbacks on from the start, Pretty | Raw for requests as well as responses, a resizable sidebar, and a docs page for every tool. 0.1.5 brought text size in every window, a reworked Agents screen, a Map that lists only in-scope hosts, and Ask Claude that works when Plonix is opened from the Dock. 0.1.4 made the Studio look the default (Classic is one click away in Settings) and fit the app to small windows. 0.1.3 brought Plonix for Windows, with an installer and in-app updates, plus passive checks and Quick or Thorough presets in Scans. 0.1.2 brought **Test now!** on the demo walkthrough, acting as a saved user with a browser window of their own, a community Market, a short-path view in Traffic and scans aimed at a path or a group of paths. Everything is in [CHANGELOG.md](CHANGELOG.md).
+</div>
+
+- **Capture in one click.** Plonix opens a browser that routes through it. Nothing to install in your system trust store.
+- **Claude Code built in.** Ask about any request, get leads while you browse, and let Claude suggest the next request to try. You approve every send.
+- **Prove it fast.** Replay, branch and compare on the Bench, check access as each saved user, and turn what's real into a report.
+- **Scriptable everywhere.** The app, the `plonix` CLI, a local API and MCP all drive the same Rust engine.
+
+> **If Plonix saves you time, please [⭐ star the repo](https://github.com/SergeyMalych/plonix).** It is the single best way to help more researchers find it.
+
+**Status:** early and usable today. [v0.5.9](https://github.com/SergeyMalych/plonix/releases/latest) brought your own payload lists on the Bench (upload, save, or have Claude make one), Bench modes named Send once and Fuzz, a What's new card after each update, and a new look for the Market. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -330,7 +328,7 @@ claude                       # then ask:
 - **Pick the target:** scan the whole host, **a path** (one discovered endpoint) or **a path group** (every endpoint under a shared prefix such as `/v1/`, with a live count). A quick action in the Lens or Traffic opens Scans focused on that endpoint, with the checks that fit it picked. Crawl results name the host they came from. You review and press Run.
 - **Active scans** run checks chosen from the target's fingerprint: a check only runs where its detector found something it applies to, so checks that cannot apply are never sent. `plonix scan suggest example.com` shows the suggested profile without sending anything, and `plonix scan run example.com` runs it.
 - The built-in checks are benign, each a read-only request that flags an exposure only when it is there: exposed `.git/config`, `.git/HEAD` and `.env`, `server-status`, OpenAPI and Swagger descriptions, directory listings, `phpinfo()` pages, enumerable WordPress users and XML-RPC, an enumerable GraphQL schema, and a harmless reflection marker. Intrusive checks are off unless you turn them on for a scan, and every scan is capped by a request budget.
-- Every scan and crawl request goes through the same scope choke point as a replay, so it can only reach hosts you accepted, and it is recorded in Traffic. Nothing scans on its own: a person starts every scan, and agents cannot. Findings land in Findings with the requests that prove them. See [docs/scanning.md](docs/scanning.md).
+- Every scan and crawl request goes through the same scope choke point as a replay, so it can only reach hosts you accepted, and it is recorded in Traffic. A person starts every scan; agents cannot. Findings land in Findings with the requests that prove them. See [docs/scanning.md](docs/scanning.md).
 
 ### Local API
 - An HTTP API on loopback only, protected by a bearer token stored at `~/.plonix/api-token` (mode `0600`).

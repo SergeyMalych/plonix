@@ -434,7 +434,7 @@ ${THEME_HEAD}
     </nav>
     <button type="button" class="theme-btn" id="theme" aria-label="Switch theme" title="Switch theme"></button>
     <button type="button" class="style-btn" id="style" aria-pressed="true">${STYLE_ICON}<span>Try classic</span></button>
-    <a class="btn small" href="${REPO}">${GITHUB}GitHub</a>
+    <a class="btn small" href="${REPO}" title="Star Plonix on GitHub">${GITHUB}Star</a>
   </div>
 </header>
 <div class="wrap docs">
