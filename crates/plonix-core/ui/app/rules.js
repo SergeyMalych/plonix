@@ -242,7 +242,7 @@ function ruleDialog(seed = {}) {
     clear(
       reachBox,
       chip('browser', 'Browser', 'Traffic from your browser, through the proxy'),
-      chip('bench', 'Bench', 'Requests you send from the Bench, Run and Access check'),
+      chip('bench', 'Bench', 'Requests you send from the Bench, Fuzz and Access check'),
       chip('scans', 'Scans', 'Requests sent by Scans, crawls and extensions'),
       chip('scoped', 'In-scope hosts only', 'Leave hosts outside your scope alone'),
     );

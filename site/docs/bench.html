@@ -5,9 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Bench · Plonix docs</title>
-<meta name="description" content="The Bench is where you work on one request at a time and where you run many at once. Each tab is an experiment. A tab has two panels:">
+<meta name="description" content="The Bench is where you work on one request at a time and where you fuzz it with many values at once. Each tab is an experiment. The switch at the top of a tab picks one of two…">
 <meta property="og:title" content="The Bench · Plonix docs">
-<meta property="og:description" content="The Bench is where you work on one request at a time and where you run many at once. Each tab is an experiment. A tab has two panels:">
+<meta property="og:description" content="The Bench is where you work on one request at a time and where you fuzz it with many values at once. Each tab is an experiment. The switch at the top of a tab picks one of two…">
 <meta property="og:url" content="https://plonix.io/docs/bench">
 <meta property="og:image" content="https://plonix.io/assets/studio-window-light.webp">
 <link rel="canonical" href="https://plonix.io/docs/bench">
@@ -39,15 +39,18 @@
 <aside class="side">
 <details class="side-menu" open>
 <summary>Documentation</summary>
-<nav aria-label="Documentation"><ul class="side-list"><li><a href="./">Overview</a></li><li class="side-head">Get started</li><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install and open Plonix</a></li><li><a href="app.html">The Plonix window</a></li><li><a href="projects.html">Projects, sessions and settings</a></li><li><a href="setup.html">Setting up capture on any computer</a></li><li class="side-head">Capture and explore</li><li><a href="traffic.html">Traffic and the Lens</a></li><li><a href="filters.html">Named filters and filter packs</a></li><li><a href="scope.html">Scope</a></li><li><a href="map.html">The Map</a></li><li><a href="rules.html">Rules</a></li><li class="side-head">Experiment and prove</li><li class="here"><a href="bench.html" aria-current="page">The Bench</a><ul class="toc"><li><a href="#tidy-and-raw">Tidy and Raw</a></li><li><a href="#get--post">GET ⇄ POST</a></li><li><a href="#attempts">Attempts</a></li><li><a href="#comparing-sends">Comparing sends</a></li><li><a href="#claudes-suggested-edits">Claude's suggested edits</a></li><li><a href="#payload-runs">Payload runs</a></li><li><a href="#list-packs">List packs</a></li></ul></li><li><a href="users.html">Saved users and the Access check</a></li><li><a href="graphql.html">GraphQL</a></li><li><a href="callbacks.html">Callbacks</a></li><li><a href="scanning.html">Scanning</a></li><li><a href="findings.html">Findings</a></li><li><a href="programs.html">Programs</a></li><li class="side-head">AI and the Market</li><li><a href="agents.html">Agents and MCP</a></li><li><a href="market.html">The Market and skills</a></li><li><a href="detection-rules.html">Detection rules</a></li><li><a href="extensions.html">Extensions</a></li><li class="side-head">Your data</li><li><a href="updates.html">Updates</a></li><li><a href="privacy.html">Privacy and usage statistics</a></li><li><a href="crash-reports.html">Crash reports</a></li><li><a href="code-signing.html">Code signing policy</a></li><li class="side-head">Contributing</li><li><a href="feedback.html">Report a bug or suggest a feature</a></li><li><a href="releasing.html">Releasing Plonix</a></li></ul></nav>
+<nav aria-label="Documentation"><ul class="side-list"><li><a href="./">Overview</a></li><li class="side-head">Get started</li><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install and open Plonix</a></li><li><a href="app.html">The Plonix window</a></li><li><a href="projects.html">Projects, sessions and settings</a></li><li><a href="setup.html">Setting up capture on any computer</a></li><li class="side-head">Capture and explore</li><li><a href="traffic.html">Traffic and the Lens</a></li><li><a href="filters.html">Named filters and filter packs</a></li><li><a href="scope.html">Scope</a></li><li><a href="map.html">The Map</a></li><li><a href="rules.html">Rules</a></li><li class="side-head">Experiment and prove</li><li class="here"><a href="bench.html" aria-current="page">The Bench</a><ul class="toc"><li><a href="#tidy-and-raw">Tidy and Raw</a></li><li><a href="#get--post">GET ⇄ POST</a></li><li><a href="#attempts">Attempts</a></li><li><a href="#comparing-sends">Comparing sends</a></li><li><a href="#claudes-suggested-edits">Claude's suggested edits</a></li><li><a href="#fuzz">Fuzz</a></li><li><a href="#list-packs">List packs</a></li></ul></li><li><a href="users.html">Saved users and the Access check</a></li><li><a href="graphql.html">GraphQL</a></li><li><a href="callbacks.html">Callbacks</a></li><li><a href="scanning.html">Scanning</a></li><li><a href="findings.html">Findings</a></li><li><a href="programs.html">Programs</a></li><li class="side-head">AI and the Market</li><li><a href="agents.html">Agents and MCP</a></li><li><a href="market.html">The Market and skills</a></li><li><a href="detection-rules.html">Detection rules</a></li><li><a href="extensions.html">Extensions</a></li><li class="side-head">Your data</li><li><a href="updates.html">Updates</a></li><li><a href="privacy.html">Privacy and usage statistics</a></li><li><a href="crash-reports.html">Crash reports</a></li><li><a href="code-signing.html">Code signing policy</a></li><li class="side-head">Contributing</li><li><a href="feedback.html">Report a bug or suggest a feature</a></li><li><a href="releasing.html">Releasing Plonix</a></li></ul></nav>
 </details>
 </aside>
 <main class="doc">
 <article>
 <h1 id="the-bench">The Bench</h1>
-<p>The Bench is where you work on one request at a time and where you run many at
-once. Each tab is an experiment. A tab has two panels:</p>
-<ul><li><strong>Send</strong> — edit a request, send it, branch it, and compare responses.</li><li><strong>Run</strong> — mark positions in the request and feed lists of values through them.</li></ul>
+<p>The Bench is where you work on one request at a time and where you fuzz it with
+many values at once. Each tab is an experiment. The switch at the top of a tab
+picks one of two modes:</p>
+<ul><li><strong>Send once</strong> — edit a request, send it, branch it, and compare responses.</li><li><strong>Fuzz</strong> — mark positions in the request and feed lists of values through them:
+paths to find hidden endpoints, ids to walk, words, numbers. To start, pick
+<strong>Fuzz on the Bench…</strong> on a Traffic row, or switch an open tab to <strong>Fuzz</strong>.</li></ul>
 <p>Everything the Bench sends goes through the engine's single send path, so it can
 only ever reach a host that is <strong>accepted into scope</strong>, exactly like a manual
 send. When the host has a <a href="projects.html#client-certificates">client certificate</a>,
@@ -81,7 +84,7 @@ JSON in place.</li></ul>
 <p>Press <strong>⇄</strong> again, or ⇧⌘M, and the request is back exactly as it was, JSON
 numbers and header order included. If you edited it in between, the parameters
 move over as they now are. Each switch you send shows up in Attempts as <code>POST</code>
-or <code>GET</code>, and the Run panel's • marks move with their values.</p>
+or <code>GET</code>, and the Fuzz panel's • marks move with their values.</p>
 <h2 id="attempts">Attempts<a class="anchor" href="#attempts" aria-label="Link to this section">#</a></h2>
 <p>Every send in a tab is an attempt. The <strong>Attempts</strong> row above the request lists
 them oldest first, each with its number, status and what it changed from the one
@@ -139,10 +142,10 @@ order id it saw in another user's traffic. It waits in a strip above the Bench
 tabs, <strong>Claude suggests trying</strong>, with the method, URL and why. <strong>Open on the
 Bench</strong> puts it in a new tab (named with a ✦) for you to read, edit and send;
 <strong>Discard</strong> drops it.</p>
-<p>Claude can only <em>propose</em>. It cannot apply a proposal, send it, or start a
-run; see <a href="agents.html#suggested-bench-edits">agents.md</a>.</p>
-<h2 id="payload-runs">Payload runs<a class="anchor" href="#payload-runs" aria-label="Link to this section">#</a></h2>
-<p>A <em>run</em> sends a batch of requests built from one base request. You mark the
+<p>Claude can only <em>propose</em>. It cannot apply a proposal, send it, or start
+fuzzing; see <a href="agents.html#suggested-bench-edits">agents.md</a>.</p>
+<h2 id="fuzz">Fuzz<a class="anchor" href="#fuzz" aria-label="Link to this section">#</a></h2>
+<p>Fuzzing (a <em>payload run</em>) sends a batch of requests built from one base request. You mark the
 spots that should change (the <em>positions</em>) and point one or more <em>lists</em> of
 values at them.</p>
 <h3 id="marking-positions">Marking positions<a class="anchor" href="#marking-positions" aria-label="Link to this section">#</a></h3>
@@ -151,7 +154,7 @@ the URL) or <strong>+ Mark position</strong> (in the request body/headers). The 
 wrapped in <code>•…•</code>. You can mark several positions. From the command line, type
 the markers yourself:</p>
 <pre><code>plonix bench run 'https://host/api?id=•1•' --list range:1-100</code></pre>
-<p>The Run panel shows the request with each marked position highlighted, so it is
+<p>The Fuzz panel shows the request with each marked position highlighted, so it is
 always clear where the values go. Below it, each position gets a card naming
 what it is (a number, an identifier, a path segment, a username, a JWT, and so
 on) and where it sits, with its own list picker when a mode needs one.</p>
@@ -183,8 +186,8 @@ name.</li><li><strong>✦ Make with Claude</strong>: say what the list should ho
 shop might have&quot;, &quot;usernames for an HR app&quot;) and Claude Code writes it,
 fitted to the request you are running. It can glance at the project's hosts,
 endpoints and detected technology to make the list fit. The values land in an
-editable box: check them, change what you like, then <strong>Start run</strong> or <strong>Save
-as a list</strong>. Claude only writes the list; you start the run. It uses Claude
+editable box: check them, change what you like, then <strong>Start fuzzing</strong> or <strong>Save
+as a list</strong>. Claude only writes the list; you start fuzzing. It uses Claude
 Code on this computer, like Ask Claude, and needs agent access on in
 Settings › AI agents.</li></ul>
 <p>Pick one of your lists to <strong>Rename</strong>, <strong>Download</strong> or <strong>Delete</strong> it right
@@ -203,13 +206,21 @@ plonix bench restore-lists             # brings removed lists back</code></pre>
 <p>Every request is a scope-gated send, recorded in Traffic like any other (search
 <code>source:replay</code>). A run is bounded by a <strong>request budget</strong> (default 1000, with a
 hard ceiling) and paced by a small <strong>delay</strong> between requests. Tick <strong>Send
-original first</strong> to include an unmodified baseline to compare against. In the
+the original first, as a baseline</strong> to include an unmodified baseline to compare against. In the
 results table, sort by status, length or time to spot the response that stands
 out, open a row to read its response, and turn any row into a finding.</p>
-<p>Runs never start on their own, and AI agents cannot start one — the run route is
+<p>Fuzzing never starts on its own, and AI agents cannot start it — the run route is
 in no agent mode's capabilities.</p>
+<h3 id="finding-hidden-endpoints">Finding hidden endpoints<a class="anchor" href="#finding-hidden-endpoints" aria-label="Link to this section">#</a></h3>
+<ol><li>Open a request to the host on the Bench and switch it to <strong>Fuzz</strong> (or pick
+<strong>Fuzz on the Bench…</strong> on its row in Traffic).</li><li>Click the last path segment in the request. It becomes a position, and Plonix
+picks <strong>Common paths</strong> for it.</li><li>For a bigger search, open <strong>More options › Type my own</strong> and paste a wordlist,
+one path per line, with no leading slash.</li><li>Open <strong>Options</strong>, tick <strong>Send the original first, as a baseline</strong>, and press
+<strong>Start fuzzing</strong> (⌘↵). Sort the results by status or length: the rows that
+differ from the baseline are the paths worth a look.</li></ol>
 <h3 id="from-the-command-line">From the command line<a class="anchor" href="#from-the-command-line" aria-label="Link to this section">#</a></h3>
 <pre><code># single-position sweep over a range, with a baseline
+# (plonix bench fuzz is the same command)
 plonix bench run 'https://host/item?id=•1•' --list range:1-5 --base
 
 # all combinations of two lists, with a header position and a body

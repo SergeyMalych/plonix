@@ -28,7 +28,7 @@ Free and open source, for Mac and Windows.
 
 > **If Plonix saves you time, please [⭐ star the repo](https://github.com/SergeyMalych/plonix).** It is the single best way to help more researchers find it.
 
-**Status:** early and usable today. [v0.5.8](https://github.com/SergeyMalych/plonix/releases/latest) brought Yolo mode (Claude acts in scope without asking), endpoints found in scripts on the Map, and a faster app with big JavaScript files. Every release is in [CHANGELOG.md](CHANGELOG.md).
+**Status:** early and usable today. [v0.5.9](https://github.com/SergeyMalych/plonix/releases/latest) brought your own payload lists on the Bench (upload, save, or have Claude make one), Bench modes named Send once and Fuzz, a What's new card after each update, and a new look for the Market. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -152,7 +152,7 @@ These are from the demo project that ships with Plonix (Start screen › Try the
 
 ### Rules
 - Rules change traffic as it passes, in plain steps: **Add header** (send a header on every request, such as your bug bounty handle), **Change header**, **Remove header**, or **Replace text** in the request line, headers or body, or in the response headers or body. Use them to send an identity header, swap a token, strip `Content-Security-Policy`, or flip a feature flag in a JSON response.
-- Each rule says where it applies: traffic from your browser, requests you send from the Bench (and Run and Access check), and requests Scans send. A rule can be limited to in-scope hosts and can have a condition, written as a Traffic search (`host:api.example.com method:POST`): it only changes what matches.
+- Each rule says where it applies: traffic from your browser, requests you send from the Bench (and Fuzz and Access check), and requests Scans send. A rule can be limited to in-scope hosts and can have a condition, written as a Traffic search (`host:api.example.com method:POST`): it only changes what matches.
 - The **Rules** screen lists every rule in plain words, with a switch per rule and one switch that pauses them all; **+ Add rule** opens a short form with a preview of what every request will carry. Right-click any header in the Lens to start a rule from it, filled in. A pill in Traffic shows how many rules are on and pauses them in one click.
 - Text rules match literal text or a regular expression (`$1` puts back what a group matched). Body rules apply to bodies within the body limit; longer, streaming and event-stream bodies pass unchanged. Compressed response bodies are matched decoded and sent uncompressed when changed. WebSocket handshakes and messages are not changed.
 - Each exchange records which rules changed it and the request as it was: Traffic and the Lens mark it **changed**, and the Lens shows it as sent, as it was, or side by side. Also with `plonix replace` (`plonix replace header add X-Bug-Bounty me --bench --scans`) or `/api/replace`. Agents cannot read or change rules.

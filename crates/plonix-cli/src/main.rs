@@ -208,7 +208,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: Option<findings::FindingsCmd>,
     },
-    /// Bench: run payloads through marked positions of a request
+    /// Bench: fuzz a request with payload lists through marked positions
     Bench {
         #[command(subcommand)]
         cmd: bench::BenchCmd,

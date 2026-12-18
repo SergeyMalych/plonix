@@ -1,4 +1,4 @@
-//! `plonix bench`: payload runs from the command line.
+//! `plonix bench`: Fuzz (payload runs) from the command line.
 //!
 //! Mark positions in the URL, a header or the body with `•…•`, point one or
 //! more lists at them, and `bench run` sends the whole set through the engine.
@@ -44,7 +44,8 @@ pub enum BenchCmd {
         /// One list's id; all when left out
         id: Option<String>,
     },
-    /// Run payloads through the marked positions of a request (accepted hosts only)
+    /// Fuzz: run payloads through the marked positions of a request (accepted hosts only)
+    #[command(visible_alias = "fuzz")]
     Run(RunArgs),
 }
 
