@@ -266,6 +266,9 @@ code, .mono { font-family: var(--mono); }
 .ttable tbody tr.sel { background: var(--sel); }
 .ttable tbody tr.picked td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .ttable tbody tr.picked { background: var(--accent-soft); }
+.ttable tbody tr.tmore { cursor: default; }
+.ttable tbody tr.tmore:hover { background: none; }
+.ttable tr.tmore td { height: 44px; text-align: center; border-bottom: 0; }
 .ttable td.url { font-family: var(--mono); font-size: 11.5px; }
 .ttable td.host { color: var(--fg-2); }
 .ttable .num { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 11px; }

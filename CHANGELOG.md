@@ -4,6 +4,9 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+### Fixed
+- **Traffic lists every request, not just the newest 500.** More rows load as you scroll to the bottom (or click **Show 500 more**), and the counter shows how many are loaded out of how many match. <!-- try: traffic -->
+
 ## [0.5.9] - 2026-12-16
 
 ### Added
