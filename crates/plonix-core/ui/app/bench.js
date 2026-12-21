@@ -301,6 +301,79 @@ function colorEditor(editor) {
   return stack;
 }
 
+function closeBenchTab(i) {
+  R.tabs.splice(i, 1);
+  // Closing a tab left of the open one keeps the same experiment open.
+  R.active = Math.max(0, Math.min(i < R.active ? R.active - 1 : R.active, R.tabs.length - 1));
+  saveBench();
+  renderBench($('#main'));
+  updateChrome();
+}
+
+/** Names tab `i` in place: Enter or a click elsewhere keeps the name, Esc leaves it as it was. */
+function renameBenchTab(i) {
+  const t = R.tabs[i];
+  if (!t || S.view !== 'bench') return;
+  if (i !== R.active) {
+    R.active = i;
+    saveBench();
+    renderBench($('#main'));
+  }
+  const el = document.querySelectorAll('.rtabs .rtab')[i];
+  const nm = el && el.querySelector('.nm');
+  if (!nm) return;
+  let done = false;
+  const input = h('input', { class: 'nmedit', value: t.name, maxlength: 60, spellcheck: 'false', 'aria-label': 'Tab name' });
+  const finish = (keep) => {
+    if (done) return;
+    done = true;
+    const name = input.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (keep && name && name !== t.name) {
+      t.name = name;
+      saveBench();
+    }
+    renderBench($('#main'));
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') e.preventDefault(), finish(true);
+    else if (e.key === 'Escape') e.preventDefault(), finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+  // Fits the box to the name as it is typed.
+  const fit = () => (input.style.width = Math.min(220, Math.max(60, input.value.length * 7 + 16)) + 'px');
+  input.addEventListener('input', fit);
+  fit();
+  nm.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+/** Right-click on a Bench tab. */
+function benchTabMenu(e, i) {
+  e.preventDefault();
+  closePopover();
+  const item = (label, run, key) =>
+    h('button', { role: 'menuitem', class: key ? 'haskey' : null, onclick: () => (closePopover(), run()) }, h('span', { text: label }), key ? h('span', { class: 'mkey', text: key }) : null);
+  const menu = h(
+    'div',
+    { class: 'ctxmenu', role: 'menu', 'aria-label': 'Tab' },
+    item('Rename…', () => renameBenchTab(i), 'F2'),
+    item(
+      'Duplicate',
+      () => {
+        if (i !== R.active) R.active = i;
+        duplicateBenchTab();
+      },
+      MOD_KEY + 'B',
+    ),
+    h('div', { class: 'msep' }),
+    item('Close', () => closeBenchTab(i)),
+  );
+  showPopover(menu, { left: e.clientX, bottom: e.clientY });
+  menu.querySelector('button').focus();
+}
+
 /** Splits the editor text into headers and body, past its request line. */
 function parseRaw(raw) {
   const text = splitRequestLine(raw).rest;
@@ -336,7 +409,13 @@ function renderBench(main) {
     R.tabs.map((t, i) =>
       h(
         'div',
-        { class: 'rtab' + (i === R.active ? ' on' : ''), title: t.url, onclick: () => ((R.active = i), saveBench(), renderBench(main)) },
+        {
+          class: 'rtab' + (i === R.active ? ' on' : ''),
+          title: t.url + '\nDouble-click to rename',
+          onclick: () => i !== R.active && ((R.active = i), saveBench(), renderBench(main)),
+          ondblclick: (e) => !e.target.closest('.x, input') && renameBenchTab(i),
+          oncontextmenu: (e) => benchTabMenu(e, i),
+        },
         tabDot(t),
         h('span', { class: 'nm', text: t.name }),
         t.history && t.history.length ? h('span', { class: 'cnt', text: String(t.history.length), title: `${t.history.length} send${t.history.length === 1 ? '' : 's'} in this experiment` }) : null,
@@ -346,11 +425,7 @@ function renderBench(main) {
           title: 'Close tab',
           onclick: (e) => {
             e.stopPropagation();
-            R.tabs.splice(i, 1);
-            R.active = Math.max(0, Math.min(R.active, R.tabs.length - 1));
-            saveBench();
-            renderBench(main);
-            updateChrome();
+            closeBenchTab(i);
           },
         }),
       ),

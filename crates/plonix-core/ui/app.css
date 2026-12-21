@@ -498,6 +498,7 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .rtab { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; border-bottom: 0; background: transparent; border-radius: 7px 7px 0 0; padding: 6px 8px 6px 11px; font-size: 12px; color: var(--fg-2); white-space: nowrap; max-width: 240px; }
 .rtab .nm { overflow: hidden; text-overflow: ellipsis; }
 .rtab.on { background: var(--surface); border-color: var(--line); color: var(--fg); margin-bottom: -1px; font-weight: 600; }
+.rtab .nmedit { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; margin: -2px 0; height: 20px; min-width: 0; outline: 0; }
 .rtab .x { border: 0; background: none; color: var(--fg-3); padding: 0 2px; font-size: 11px; }
 .rtab .x:hover { color: var(--crit); }
 .rtab .cnt { font-size: 10.5px; font-weight: 600; color: var(--fg-3); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 0 6px; line-height: 15px; }

@@ -833,6 +833,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return R.swap();
   }
+  // Bench: F2 renames the open experiment tab.
+  if (S.view === 'bench' && e.key === 'F2' && !typing && !$('.modal') && R.tabs[R.active]) {
+    e.preventDefault();
+    return renameBenchTab(R.active);
+  }
   // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
   // e.code, so it works whatever the keyboard layout.
   if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
