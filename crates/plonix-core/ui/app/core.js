@@ -435,6 +435,17 @@ const TOUR_STEPS = [
   {
     view: 'bench',
     prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i >= 0) R.active = i;
+    },
+    target: ['.rtabs', '#main .view'],
+    title: 'Name your tabs',
+    test: 'renameTab',
+    text: 'Double-click a tab to give it a name of your own, like IDOR test, or press F2. Right-click a tab to rename, duplicate or close it.',
+  },
+  {
+    view: 'bench',
+    prep: () => {
       const i = R.tabs.findIndex((x) => x.name === 'Unsigned admin token');
       if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
     },
@@ -1350,6 +1361,33 @@ const TOUR_TESTS = {
       if (k < 0) return 'There is no earlier attempt to go back to yet. Send once more, then try again.';
       const e = tab.history[k];
       return `Attempt #${attemptNo(tab, k)} is back: ${e.req.method} ${e.req.url.replace(/^[a-z]+:\/\/[^/]+/i, '')} in the editor and its ${e.status == null ? 'error' : e.status} response beside it. Press › or ${MOD_KEY}] to step forward again.`;
+    },
+  },
+  renameTab: {
+    run: async (t) => {
+      // Names a copy of the order lookup, so the demo's own tabs keep their names.
+      let i = R.tabs.findIndex((x) => x.name === 'IDOR test');
+      if (i < 0) {
+        const o = R.tabs.findIndex((x) => x.name === 'Order lookup');
+        if (o < 0) return 'The order lookup experiment is gone; start the demo over to get it back.';
+        R.active = o;
+        renderBench($('#main'));
+        const n = R.tabs.length;
+        await t.press($('.rtabs .iconbtn[aria-label="Duplicate this request"]'));
+        await t.until(() => R.tabs.length > n && $('.rtab.on'));
+        i = R.active;
+      } else if (i !== R.active) {
+        R.active = i;
+        saveBench();
+        renderBench($('#main'));
+      }
+      await t.point($('.rtab.on .nm'));
+      renameBenchTab(i);
+      const box = await t.until(() => $('.rtab .nmedit'));
+      await t.type(box, 'IDOR test');
+      await t.until(() => $('.rtab.on .nm') && R.tabs[i].name === 'IDOR test');
+      t.ring('.rtab.on');
+      return 'This tab is now called IDOR test, and the name stays with the project. Double-click it to change it again.';
     },
   },
   swap: {

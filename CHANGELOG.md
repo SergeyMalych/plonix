@@ -4,6 +4,9 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+### Added
+- **Name your Bench tabs.** Double-click a tab (or press F2) and call it what you are testing, like IDOR test. Right-click a tab to rename, duplicate or close it. <!-- try: bench -->
+
 ### Fixed
 - **Traffic lists every request, not just the newest 500.** More rows load as you scroll to the bottom (or click **Show 500 more**), and the counter shows how many are loaded out of how many match. <!-- try: traffic -->
 

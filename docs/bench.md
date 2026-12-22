@@ -90,6 +90,11 @@ on Windows) or **⧉** next to the tabs: the open request, edits and all, opens 
 a new tab with an empty history. Anywhere else, ⌘B sends the selected request to
 the Bench.
 
+Tabs are named after their request. To give one a name of your own, like
+`IDOR test`, double-click it or press **F2**, type, and press Enter (Esc keeps
+the old name). Right-click a tab to rename, duplicate or close it. Names are
+kept with the project.
+
 ![Compare view on the Bench: two order lookups side by side, with the changed lines highlighted](../site/assets/studio-compare-light.webp)
 
 ## Claude's suggested edits
