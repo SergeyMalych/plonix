@@ -4,6 +4,8 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-22
+
 ### Added
 - **Name your Bench tabs.** Double-click a tab (or press F2) and call it what you are testing, like IDOR test. Right-click a tab to rename, duplicate or close it. <!-- try: bench -->
 

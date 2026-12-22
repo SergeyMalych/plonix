@@ -28,7 +28,7 @@ Free and open source, for Mac and Windows.
 
 > **If Plonix saves you time, please [⭐ star the repo](https://github.com/SergeyMalych/plonix).** It is the single best way to help more researchers find it.
 
-**Status:** early and usable today. [v0.5.9](https://github.com/SergeyMalych/plonix/releases/latest) brought your own payload lists on the Bench (upload, save, or have Claude make one), Bench modes named Send once and Fuzz, a What's new card after each update, and a new look for the Market. Every release is in [CHANGELOG.md](CHANGELOG.md).
+**Status:** early and usable today. [v0.5.10](https://github.com/SergeyMalych/plonix/releases/latest) brought names for your Bench tabs, and Traffic now lists every request instead of only the newest 500. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
