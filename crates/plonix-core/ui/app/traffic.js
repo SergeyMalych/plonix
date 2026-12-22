@@ -474,7 +474,7 @@ function renderTraffic(main) {
 
   const tbody = h('tbody', { id: 'rows' });
   const table = h('table', { class: 'ttable' }, trafficColumns(), tbody);
-  const wrap = h('div', { class: 'tablewrap', id: 'tablewrap' }, table);
+  const wrap = h('div', { class: 'tablewrap', id: 'tablewrap', onscroll: () => fillTraffic() }, table);
   append(main, [
     h(
       'div',
@@ -1321,13 +1321,24 @@ async function setQuery(q) {
   leaveTo('traffic');
 }
 
+/** Rows fetched per page; more load as you scroll to the bottom of the list. */
+const TPAGE = 500;
+/** The engine returns at most this many rows per call. */
+const TMAX = 5000;
+
+function trafficUrl(limit, offset) {
+  return `/api/traffic?limit=${limit}${offset ? '&offset=' + offset : ''}&q=` + encodeURIComponent(fullQuery()) + (T.sort ? '&sort=' + encodeURIComponent(T.sort) : '');
+}
+
 async function refreshTraffic(userAction) {
   if (!userAction && !T.live) return;
   if (S.view !== 'traffic') return;
   const seq = (T.seq = (T.seq || 0) + 1);
+  // A new search or sort starts from the first page; a live update keeps what was already loaded.
+  const kept = userAction ? 0 : T.items.length;
   let data;
   try {
-    data = await api('/api/traffic?limit=500&q=' + encodeURIComponent(fullQuery()) + (T.sort ? '&sort=' + encodeURIComponent(T.sort) : ''));
+    data = await api(trafficUrl(Math.min(Math.max(kept, TPAGE), TMAX), 0));
   } catch (e) {
     if (seq !== T.seq) return;
     if (e.code === 'bad_query') {
@@ -1342,11 +1353,64 @@ async function refreshTraffic(userAction) {
   $('#searchbox').classList.remove('bad');
   $('#qerr').hidden = true;
   const prevMax = T.maxId;
-  T.items = data.items;
+  let items = data.items;
+  // Rows loaded past what one call returns stay, below the fresh ones.
+  if (kept > items.length && items.length >= TMAX) {
+    const ids = new Set(items.map((i) => i.id));
+    items = items.concat(T.items.filter((i) => !ids.has(i.id)));
+  }
+  T.items = items;
   T.total = data.total;
   T.maxId = Math.max(prevMax, ...data.items.map((i) => i.id), 0);
-  $('#tcount').textContent = data.total > data.items.length ? `${data.items.length} of ${data.total}` : `${data.total} request${data.total === 1 ? '' : 's'}`;
+  if (userAction) {
+    const wrap = $('#tablewrap');
+    if (wrap) wrap.scrollTop = 0;
+  }
   drawRows(userAction ? Infinity : prevMax);
+}
+
+/** Loads the next page of matching requests under the ones already listed. */
+async function loadMoreTraffic() {
+  if (T.loadingMore || S.view !== 'traffic' || T.items.length >= T.total) return;
+  T.loadingMore = true;
+  const seq = T.seq;
+  try {
+    const data = await api(trafficUrl(TPAGE, T.items.length));
+    // A new search started meanwhile: these rows belong to the old one.
+    if (seq !== T.seq || S.view !== 'traffic') return;
+    const ids = new Set(T.items.map((i) => i.id));
+    const add = data.items.filter((i) => !ids.has(i.id));
+    T.total = data.total;
+    if (!add.length) {
+      // New requests pushed the page down onto rows we have: everything is loaded.
+      T.total = Math.min(T.total, T.items.length);
+      drawRows(Infinity);
+      return;
+    }
+    T.items = T.items.concat(add);
+    drawRows(Infinity);
+  } catch (_) {
+    /* engine busy: the next scroll tries again */
+  } finally {
+    T.loadingMore = false;
+    drawCount();
+  }
+  fillTraffic();
+}
+
+/** When the rows do not fill the list yet (folded repeats, a tall window), load more without waiting for a scroll. */
+function fillTraffic() {
+  const wrap = $('#tablewrap');
+  if (!wrap || T.loadingMore || T.items.length >= T.total || T.items.length >= TMAX) return;
+  if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) loadMoreTraffic();
+}
+
+function drawCount() {
+  const c = $('#tcount');
+  if (!c) return;
+  const n = (x) => x.toLocaleString();
+  c.textContent = T.total > T.items.length ? `${n(T.items.length)} of ${n(T.total)}` : `${n(T.total)} request${T.total === 1 ? '' : 's'}`;
+  c.title = T.total > T.items.length ? 'Scroll down to load the rest' : '';
 }
 
 function emptyTraffic(st) {
@@ -1375,6 +1439,7 @@ function emptyTraffic(st) {
 function drawRows(freshAbove) {
   const tbody = $('#rows');
   if (!tbody) return;
+  drawCount();
   if (!T.items.length) {
     const st = S.status || {};
     const msg = fullQuery()
@@ -1460,7 +1525,27 @@ function drawRows(freshAbove) {
     );
     return tr;
   });
+  const left = T.total - T.items.length;
+  if (left > 0) {
+    rows.push(
+      h(
+        'tr',
+        { class: 'tmore' },
+        h(
+          'td',
+          { colspan: vis.length },
+          h('button', {
+            class: 'btn sm',
+            text: T.loadingMore ? 'Loading…' : `Show ${Math.min(left, TPAGE).toLocaleString()} more`,
+            title: `${left.toLocaleString()} more request${left === 1 ? '' : 's'} match`,
+            onclick: loadMoreTraffic,
+          }),
+        ),
+      ),
+    );
+  }
   clear(tbody, rows);
+  requestAnimationFrame(fillTraffic);
 }
 
 function selectRow(delta) {
@@ -1468,6 +1553,7 @@ function selectRow(delta) {
   if (!ids.length) return;
   let i = ids.indexOf(T.sel);
   i = i < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, i + delta));
+  if (i >= ids.length - 20) loadMoreTraffic();
   openInspector(ids[i]);
   const tr = document.querySelector(`#rows tr[data-id="${ids[i]}"]`);
   if (tr) tr.scrollIntoView({ block: 'nearest' });
