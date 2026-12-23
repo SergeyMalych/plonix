@@ -170,12 +170,14 @@ pub fn range(n: u64) -> &'static str {
     }
 }
 
-/// Every domain a report may name: the built-in exclusion groups and the
-/// scope noise list. Anything else is [`OTHER`].
+/// Every domain a report may name: the first built-in exclusion groups and the
+/// scope noise list. Anything else is [`OTHER`]. The list stays this size on
+/// purpose: a report has to fit in a few kilobytes, and every domain added to
+/// the exclusion groups later is excluded in every project.
 pub fn known_domains() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     LIST.get_or_init(|| {
-        let mut v: Vec<String> = crate::exclude::builtin_groups().into_iter().flat_map(|g| g.domains).chain(crate::scope::NOISE.iter().map(|d| d.to_string())).collect();
+        let mut v: Vec<String> = crate::exclude::seen_before_tracking().into_iter().chain(crate::scope::NOISE.iter().map(|d| d.to_string())).collect();
         v.sort();
         v.dedup();
         v

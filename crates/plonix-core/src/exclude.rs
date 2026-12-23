@@ -39,6 +39,38 @@ pub fn builtin_groups() -> Vec<Group> {
     groups
 }
 
+/// The built-in domains Plonix shipped before it remembered, per project,
+/// which ones it had already offered (up to 0.5.10). Used once, to tell the
+/// domains added since then from ones the user switched off.
+pub fn seen_before_tracking() -> Vec<String> {
+    include_str!("exclude_seen_v1.txt").lines().map(normalize_host).filter(|d| !d.is_empty()).collect()
+}
+
+/// Every domain in the built-in groups.
+pub fn builtin_domains() -> Vec<String> {
+    builtin_groups().into_iter().flat_map(|g| g.domains).collect()
+}
+
+/// The exclusions to add when Plonix ships more built-in domains than a
+/// project has seen: `(host, group id)` pairs. A new domain joins a group the
+/// user keeps on (even partly); a whole new group is switched on when the
+/// project keeps any built-in group on. Groups the user switched off, and
+/// domains the user unticked, stay as they are.
+pub fn top_up(rules: &ScopeRules, groups: &[Group], seen: &std::collections::HashSet<String>) -> Vec<(String, String)> {
+    let any_on = groups.iter().any(|g| g.builtin && group_state(rules, g) != State::Off);
+    let mut out = vec![];
+    for g in groups.iter().filter(|g| g.builtin) {
+        let known = g.domains.iter().any(|d| seen.contains(d));
+        let add = if known { group_state(rules, g) != State::Off } else { any_on };
+        if add {
+            for d in g.domains.iter().filter(|d| !seen.contains(*d) && !is_excluded(rules, d)) {
+                out.push((d.clone(), g.id.clone()));
+            }
+        }
+    }
+    out
+}
+
 /// The note stored on a rule created for group `id`.
 pub fn group_note(id: &str) -> String {
     format!("{NOTE_PREFIX}{id}")
@@ -146,6 +178,32 @@ mod tests {
         assert!(analytics.domains.iter().any(|d| d == "google-analytics.com"));
         let tools = groups.iter().find(|g| g.id == "tools").unwrap();
         assert!(tools.domains.iter().any(|d| d == "retool.com"));
+    }
+
+    #[test]
+    fn builtin_domains_are_unique_and_cover_the_old_list() {
+        let all = builtin_domains();
+        let set: std::collections::HashSet<_> = all.iter().collect();
+        assert_eq!(set.len(), all.len(), "a domain is listed in two built-in groups");
+        assert!(all.len() >= 400);
+        for d in seen_before_tracking() {
+            assert!(set.contains(&d), "{d} was dropped from the built-in groups");
+        }
+    }
+
+    #[test]
+    fn top_up_adds_new_domains_only_where_the_user_kept_exclusions_on() {
+        let g = |id: &str, d: &[&str]| Group { id: id.into(), name: id.into(), description: String::new(), domains: d.iter().map(|s| s.to_string()).collect(), builtin: true };
+        let groups = vec![g("ads", &["a.com", "b.com", "new-ad.com"]), g("pay", &["p.com", "new-pay.com"]), g("fresh", &["f.com"])];
+        let seen: std::collections::HashSet<String> = ["a.com", "b.com", "p.com"].iter().map(|s| s.to_string()).collect();
+        let mut rules = ScopeRules::default();
+        // Ads kept on, but b.com unticked by the user; payments switched off.
+        rules.rules.push(exclusion_rule("a.com", "ads", 1));
+        let mut add = top_up(&rules, &groups, &seen);
+        add.sort();
+        assert_eq!(add, vec![("f.com".to_string(), "fresh".to_string()), ("new-ad.com".to_string(), "ads".to_string())]);
+        // Nothing on at all (the user turned every group off): nothing comes back.
+        assert!(top_up(&ScopeRules::default(), &groups, &seen).is_empty());
     }
 
     #[test]

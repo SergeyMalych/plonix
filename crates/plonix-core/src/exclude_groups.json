@@ -4,10 +4,22 @@
     "name": "Analytics",
     "description": "Usage and product analytics.",
     "domains": [
-      "google-analytics.com", "analytics.google.com", "googletagmanager.com",
-      "segment.io", "segment.com", "mixpanel.com", "amplitude.com",
-      "hotjar.com", "fullstory.com", "heap.io", "mouseflow.com",
-      "statcounter.com", "plausible.io", "matomo.cloud"
+      "google-analytics.com", "analytics.google.com", "googletagmanager.com", "segment.io", "segment.com",
+      "mixpanel.com", "mxpnl.com", "amplitude.com", "hotjar.com", "hotjar.io", "fullstory.com", "heap.io",
+      "heapanalytics.com", "mouseflow.com", "statcounter.com", "plausible.io", "matomo.cloud", "clarity.ms",
+      "c.bing.com", "bat.bing.com", "kissmetrics.io", "kissmetrics.com", "chartbeat.com", "chartbeat.net",
+      "parsely.com", "parse.ly", "quantserve.com", "quantcount.com", "comscore.com", "mparticle.com",
+      "rudderstack.com", "rudderlabs.com", "posthog.com", "pendo.io", "woopra.com", "crazyegg.com",
+      "luckyorange.com", "luckyorange.net", "inspectlet.com", "smartlook.com", "smartlook.cloud",
+      "contentsquare.net", "contentsquare.com", "glassboxdigital.io", "quantummetric.com", "clicky.com",
+      "getclicky.com", "histats.com", "mc.yandex.ru", "metrika.yandex.ru", "gauges.com", "usefathom.com",
+      "simpleanalytics.com", "simpleanalyticscdn.com", "counter.dev", "goatcounter.com", "umami.is",
+      "cloudflareinsights.com", "omtrdc.net", "2o7.net", "demdex.net", "everesttech.net", "adobedtm.com",
+      "webtrends.com", "webtrendslive.com", "snowplowanalytics.com", "keen.io", "loggly.com", "freshmarketer.com",
+      "vwo.com", "visualwebsiteoptimizer.com", "appsflyer.com", "onelink.me", "branch.io", "app.link",
+      "adjust.com", "kochava.com", "singular.net", "dynatrace.com", "ruxit.com", "bc0a.com",
+      "siteimproveanalytics.com", "siteimproveanalytics.io", "siteimprove.com", "openreplay.com", "highlight.io",
+      "userpilot.io", "userpilot.com", "appcues.com", "whatfix.com", "walkme.com", "chameleon.io"
     ]
   },
   {
@@ -15,20 +27,56 @@
     "name": "Ads",
     "description": "Advertising and tracking networks.",
     "domains": [
-      "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-      "adservice.google.com", "adsrvr.org", "criteo.com", "taboola.com",
-      "outbrain.com", "scorecardresearch.com", "adnxs.com", "pubmatic.com",
-      "rubiconproject.com"
+      "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+      "google-analytics.l.google.com", "googletagservices.com", "2mdn.net", "admob.com", "adsrvr.org",
+      "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "outbrainimg.com", "scorecardresearch.com",
+      "adnxs.com", "adnxs-simple.com", "pubmatic.com", "rubiconproject.com", "casalemedia.com", "openx.net",
+      "openx.com", "indexww.com", "amazon-adsystem.com", "media.net", "moatads.com", "moat.com",
+      "doubleverify.com", "adsafeprotected.com", "integralads.com", "serving-sys.com", "sizmek.com",
+      "flashtalking.com", "bidswitch.net", "smartadserver.com", "sharethrough.com", "triplelift.com", "3lift.com",
+      "yieldmo.com", "teads.tv", "teads.com", "contextweb.com", "gumgum.com", "sovrn.com", "lijit.com",
+      "districtm.io", "spotxchange.com", "spotx.tv", "springserve.com", "adform.net", "adformdn.com",
+      "mathtag.com", "mediamath.com", "turn.com", "rlcdn.com", "liveramp.com", "bluekai.com", "krxd.net",
+      "exelator.com", "eyeota.net", "tapad.com", "agkn.com", "crwdcntrl.net", "lotame.com", "addthis.com",
+      "addthisedge.com", "quantcast.com", "tremorhub.com", "yahoo.net", "ads.yahoo.com", "analytics.yahoo.com",
+      "advertising.com", "adtechus.com", "zemanta.com", "revcontent.com", "mgid.com", "propellerads.com",
+      "popads.net", "adcash.com", "exoclick.com", "ads-twitter.com", "analytics.twitter.com", "ads.linkedin.com",
+      "snap.licdn.com", "sc-static.net", "tr.snapchat.com", "ads.tiktok.com", "analytics.tiktok.com",
+      "business-api.tiktok.com", "ct.pinterest.com", "ads.pinterest.com", "redditstatic.com",
+      "events.redditmedia.com", "alb.reddit.com", "ads.reddit.com", "q.quora.com", "bat.r.msn.com",
+      "adsymptotic.com", "id5-sync.com", "33across.com", "connatix.com", "primis.tech", "undertone.com",
+      "nativo.com", "yieldlab.net", "adition.com", "stroeer.io", "emxdgt.com", "rtbhouse.com", "creativecdn.com",
+      "outbrain.org", "adroll.com", "perfectaudience.com", "steelhousemedia.com"
     ]
   },
   {
-    "id": "payments",
-    "name": "Payments",
-    "description": "Payment processors and billing widgets.",
+    "id": "marketing",
+    "name": "Marketing & tag managers",
+    "description": "Marketing automation, tag managers, pixels and attribution.",
     "domains": [
-      "stripe.com", "js.stripe.com", "paypal.com", "paypalobjects.com",
-      "braintreegateway.com", "checkout.com", "adyen.com", "squareup.com",
-      "klarna.com"
+      "tealiumiq.com", "tiqcdn.com", "ensighten.com", "signal.co", "commandersact.com", "tagcommander.com",
+      "hs-analytics.net", "hs-banner.com", "hsadspixel.net", "hscollectedforms.net", "hsforms.com", "hsforms.net",
+      "hubapi.com", "usemessages.com", "marketo.net", "mktoresp.com", "mktoweb.com", "pardot.com", "eloqua.com",
+      "en25.com", "mailchimp.com", "list-manage.com", "chimpstatic.com", "klaviyo.com", "braze.com", "braze.eu",
+      "appboy.com", "iterable.com", "customer.io", "sendgrid.net", "sparkpostmail.com", "exponea.com",
+      "bloomreach.com", "salesforce-marketingcloud.com", "exacttarget.com", "evergage.com", "cquotient.com",
+      "optimizely.com", "optimizelyapis.com", "abtasty.com", "convertexperiments.com", "kameleoon.com",
+      "kameleoon.eu", "dynamicyield.com", "monetate.net", "launchdarkly.com", "split.io", "statsig.com",
+      "growthbook.io", "unbounce.com", "zoominfo.com", "clearbit.com", "clearbitjs.com", "6sc.co", "6sense.com",
+      "demandbase.com", "bombora.com", "leadfeeder.com", "lfeeder.com", "albacross.com", "impactradius.com",
+      "cj.com", "emjcd.com", "awin1.com", "dwin1.com", "shareasale.com", "linksynergy.com", "partnerize.com",
+      "prf.hn", "pepperjam.com", "refersion.com", "fbcdn.net"
+    ]
+  },
+  {
+    "id": "consent",
+    "name": "Cookie consent",
+    "description": "Cookie banners and consent managers.",
+    "domains": [
+      "cookielaw.org", "onetrust.com", "onetrust.io", "cookiebot.com", "usercentrics.eu", "usercentrics.com",
+      "trustarc.com", "truste.com", "consensu.org", "didomi.io", "privacy-mgmt.com", "sourcepoint.com",
+      "termly.io", "iubenda.com", "cookieyes.com", "osano.com", "consentmanager.net", "cookiepro.com",
+      "cookie-script.com", "civiccomputing.com", "ketch.com", "ketchcdn.com", "securiti.ai", "transcend.io"
     ]
   },
   {
@@ -36,9 +84,13 @@
     "name": "Telemetry & crash reporting",
     "description": "Error, crash and performance telemetry.",
     "domains": [
-      "sentry.io", "bugsnag.com", "datadoghq.com",
-      "browser-intake-datadoghq.com", "newrelic.com", "nr-data.net",
-      "rollbar.com", "raygun.io", "honeycomb.io", "logrocket.com"
+      "sentry.io", "sentry-cdn.com", "bugsnag.com", "datadoghq.com", "datadoghq.eu",
+      "browser-intake-datadoghq.com", "browser-intake-datadoghq.eu", "newrelic.com", "nr-data.net", "rollbar.com",
+      "raygun.io", "raygun.com", "honeycomb.io", "logrocket.com", "logrocket.io", "lr-ingest.io", "lr-in.com",
+      "lr-in-prod.com", "trackjs.com", "errorception.com", "airbrake.io", "honeybadger.io", "instana.io",
+      "elastic-cloud.com", "appdynamics.com", "eum-appdynamics.com", "speedcurve.com", "lr-intake.com",
+      "akstat.io", "go-mpulse.net", "mpulse.net", "perfops.net", "requestmetrics.com", "splunkcloud.com",
+      "signalfx.com", "sumologic.com", "bugherd.com", "usersnap.com"
     ]
   },
   {
@@ -46,8 +98,11 @@
     "name": "Social widgets",
     "description": "Social share buttons and embeds.",
     "domains": [
-      "connect.facebook.net", "facebook.net", "platform.twitter.com",
-      "platform.linkedin.com", "youtube.com", "ytimg.com", "instagram.com"
+      "connect.facebook.net", "facebook.net", "platform.twitter.com", "syndication.twitter.com",
+      "platform.linkedin.com", "youtube.com", "ytimg.com", "youtube-nocookie.com", "instagram.com",
+      "cdninstagram.com", "assets.pinterest.com", "widgets.pinimg.com", "sharethis.com", "sharethis-api.com",
+      "addtoany.com", "disqus.com", "disquscdn.com", "embed.tiktok.com", "player.vimeo.com", "vimeocdn.com",
+      "embed.reddit.com"
     ]
   },
   {
@@ -55,9 +110,19 @@
     "name": "CDNs & asset hosts",
     "description": "Shared content-delivery and library hosts.",
     "domains": [
-      "cdnjs.cloudflare.com", "jsdelivr.net", "cdn.jsdelivr.net", "unpkg.com",
-      "gstatic.com", "fonts.googleapis.com", "fonts.gstatic.com",
-      "ajax.googleapis.com", "bootstrapcdn.com", "cloudfront.net", "akamaihd.net"
+      "cdnjs.cloudflare.com", "jsdelivr.net", "cdn.jsdelivr.net", "unpkg.com", "gstatic.com",
+      "fonts.googleapis.com", "fonts.gstatic.com", "ajax.googleapis.com", "bootstrapcdn.com", "cloudfront.net",
+      "akamaihd.net", "jquery.com", "fontawesome.com", "typekit.net", "fonts.bunny.net", "fonts.cdnfonts.com",
+      "polyfill.io", "polyfill-fastly.io", "maxcdn.com", "ampproject.org"
+    ]
+  },
+  {
+    "id": "payments",
+    "name": "Payments",
+    "description": "Payment processors and billing widgets.",
+    "domains": [
+      "stripe.com", "js.stripe.com", "stripe.network", "paypal.com", "paypalobjects.com", "braintreegateway.com",
+      "checkout.com", "adyen.com", "squareup.com", "klarna.com"
     ]
   },
   {
@@ -65,18 +130,38 @@
     "name": "Auth & SSO providers",
     "description": "Identity and single-sign-on providers.",
     "domains": [
-      "accounts.google.com", "apis.google.com", "login.microsoftonline.com",
-      "okta.com", "auth0.com", "onelogin.com", "pingidentity.com",
-      "duosecurity.com"
+      "accounts.google.com", "apis.google.com", "login.microsoftonline.com", "okta.com", "auth0.com",
+      "onelogin.com", "pingidentity.com", "duosecurity.com"
     ]
   },
   {
     "id": "tools",
-    "name": "Internal tools & SaaS",
-    "description": "Common dashboards, support and SaaS widgets.",
+    "name": "Chat, support & SaaS widgets",
+    "description": "Live chat, help desks, surveys and common SaaS widgets.",
     "domains": [
-      "retool.com", "tryretool.com", "intercom.io", "intercomcdn.com",
-      "zendesk.com", "zdassets.com", "drift.com", "hubspot.com", "hs-scripts.com"
+      "retool.com", "tryretool.com", "intercom.io", "intercomcdn.com", "intercomassets.com", "zendesk.com",
+      "zdassets.com", "zopim.com", "drift.com", "driftt.com", "hubspot.com", "hs-scripts.com", "livechatinc.com",
+      "livechat.com", "tawk.to", "crisp.chat", "olark.com", "freshchat.com", "freshworks.com", "helpscout.net",
+      "gorgias.chat", "tidio.co", "tidiochat.com", "uservoice.com", "qualtrics.com", "medallia.com", "kampyle.com",
+      "usabilla.com", "survicate.com", "typeform.com", "getfeedback.com", "delighted.com", "wootric.com",
+      "satismeter.com", "statuspage.io", "ada.support", "kustomerapp.com", "gladly.com"
+    ]
+  },
+  {
+    "id": "browser",
+    "name": "Browser background traffic",
+    "description": "Calls the browser makes on its own: updates, safe browsing, sync.",
+    "domains": [
+      "safebrowsing.googleapis.com", "update.googleapis.com", "clients1.google.com", "clients2.google.com",
+      "clients4.google.com", "clientservices.googleapis.com", "optimizationguide-pa.googleapis.com",
+      "content-autofill.googleapis.com", "android.clients.google.com", "accounts.youtube.com", "gvt1.com",
+      "gvt2.com", "chromewebstore.googleapis.com", "passwordsleakcheck-pa.googleapis.com",
+      "safebrowsing.google.com", "sb-ssl.google.com", "edge.microsoft.com", "msedge.net", "config.edge.skype.com",
+      "smartscreen.microsoft.com", "incoming.telemetry.mozilla.org", "firefox.settings.services.mozilla.com",
+      "push.services.mozilla.com", "detectportal.firefox.com", "aus5.mozilla.org",
+      "content-signature-2.cdn.mozilla.net", "shavar.services.mozilla.com", "ocsp.digicert.com", "ocsp.pki.goog",
+      "ocsp.sectigo.com", "ocsp.globalsign.com", "ocsp.usertrust.com", "crl.pki.goog", "crl3.digicert.com",
+      "crl4.digicert.com"
     ]
   }
 ]

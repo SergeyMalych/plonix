@@ -319,6 +319,9 @@ impl Engine {
             shows: Default::default(),
         });
         engine.reload_client_certs()?;
+        if let Err(e) = engine.top_up_exclusions() {
+            tracing::warn!("could not add the new built-in exclusions: {e}");
+        }
         Ok(engine)
     }
 
@@ -993,10 +996,42 @@ impl Engine {
             .unwrap_or(false))
     }
 
-    /// Records that the one-time prompt has been answered, so it is not shown again.
+    /// Records that the one-time prompt has been answered, so it is not shown
+    /// again, and that every built-in domain there is now has been offered.
     pub fn mark_exclusions_asked(&self) -> Result<()> {
-        self.store.set_view_state("exclusions", &serde_json::json!({ "asked": true }))?;
+        self.store.set_view_state("exclusions", &serde_json::json!({ "asked": true, "seen": exclude::builtin_domains() }))?;
         Ok(())
+    }
+
+    /// When Plonix ships more built-in exclusions, adds them to a project that
+    /// keeps its exclusions on, without undoing what the user switched off.
+    /// Returns how many domains it excluded.
+    pub fn top_up_exclusions(&self) -> Result<usize> {
+        if !self.exclusions_asked()? {
+            return Ok(0);
+        }
+        let state = self.store.view_state("exclusions")?;
+        let seen: std::collections::HashSet<String> = match state.as_ref().and_then(|v| v.get("seen")).and_then(|s| s.as_array()) {
+            Some(list) => list.iter().filter_map(|d| d.as_str().map(String::from)).collect(),
+            None => exclude::seen_before_tracking().into_iter().collect(),
+        };
+        let all = exclude::builtin_domains();
+        if all.iter().all(|d| seen.contains(d)) {
+            return Ok(0);
+        }
+        let add = exclude::top_up(&self.rules(), &exclude::builtin_groups(), &seen);
+        if !add.is_empty() {
+            let now = now_ms();
+            let rules: Vec<Rule> = add.iter().map(|(d, g)| exclude::exclusion_rule(d, g, now)).collect();
+            self.store.put_rules(&rules)?;
+            *self.rules.write().unwrap() = self.store.rules()?;
+            self.store.prune_decided(&self.rules())?;
+        }
+        let mut seen: Vec<String> = seen.into_iter().chain(all).collect();
+        seen.sort();
+        seen.dedup();
+        self.store.set_view_state("exclusions", &serde_json::json!({ "asked": true, "seen": seen }))?;
+        Ok(add.len())
     }
 
     pub fn remove_rule(&self, domain: &str) -> Result<bool> {
