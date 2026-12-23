@@ -204,7 +204,7 @@ function drawScans() {
     scanScopeRow(),
     scanScopeNote(),
   );
-  clear(box, targetCard, scanSuggestSection(), scanCrawlSection());
+  clear(box, targetCard, scanCrawlSection(), scanSuggestSection());
 }
 
 /** The current scan scope: 'host', 'path' or 'group'. */
@@ -353,7 +353,7 @@ function scanSuggestSection() {
       h('div', { class: 'sechead' }, h('h3', { text: `What Plonix sees (${sug.signals.length})` })),
       sug.signals.length
         ? h('div', { class: 'stack scansigs' }, sug.signals.map(scanSignalRow))
-        : h('div', { class: 'empty', text: 'No technology signals yet. Browse the target a little more, or crawl it below, so Plonix has traffic to fingerprint.' }),
+        : h('div', { class: 'empty', text: 'No technology signals yet. Browse the target a little more, or crawl it above, so Plonix has traffic to fingerprint.' }),
     ),
   );
 
@@ -582,7 +582,7 @@ function scanCrawlSection() {
   return h(
     'div',
     { class: 'card' },
-    h('div', { class: 'sechead' }, h('h3', { text: 'Crawl' }), h('span', { class: 'muted', text: 'Walk the in-scope site to discover endpoints and forms. Bounded and read-only.' })),
+    h('div', { class: 'sechead' }, h('h3', { text: 'Crawl' }), h('span', { class: 'muted', text: 'Run this first so the checks below cover every page it finds. Bounded and read-only.' })),
     h(
       'div',
       { class: 'scanrow' },
