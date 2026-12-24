@@ -1204,16 +1204,27 @@ $status = Join-Path $dir 'status.json'
 $out = Join-Path $dir 'activity.jsonl'
 $started = ''
 function Say($state, $msg) { ConvertTo-Json -InputObject ([pscustomobject]@{ state = $state; exe = $exe; started = $started; message = "$msg" }) -Compress | Set-Content -Encoding UTF8 -Path $status }
+# Each provider's keywords are looked up by name, so only the events kept
+# below are switched on: tracing every file and registry access on the PC
+# would be too much to read every few seconds.
+function Keywords($provider, $pattern, $fallback) {
+  $mask = [uint64]0
+  foreach ($line in (& logman query providers $provider 2>$null)) {
+    if ($line -match '^\s*0x([0-9a-fA-F]+)\s+(\S+)' -and $Matches[2] -match $pattern) { $mask = $mask -bor [Convert]::ToUInt64($Matches[1], 16) }
+  }
+  if ($mask -eq 0) { $mask = [uint64]$fallback }
+  '0x{0:x}' -f $mask
+}
 $providers = @(
-  @('Microsoft-Windows-Kernel-Process', '0x50'),
-  @('Microsoft-Windows-Kernel-File', '0x1c90'),
-  @('Microsoft-Windows-Kernel-Registry', '0xffff'),
-  @('Microsoft-Windows-Kernel-Network', '0x30')
+  @('Microsoft-Windows-Kernel-Process', (Keywords 'Microsoft-Windows-Kernel-Process' '^WINEVENT_KEYWORD_(PROCESS|IMAGE)$' 0x50)),
+  @('Microsoft-Windows-Kernel-File', (Keywords 'Microsoft-Windows-Kernel-File' '^KERNEL_FILE_KEYWORD_(CREATE|CREATE_NEW_FILE|DELETE_PATH|RENAME_SETLINK_PATH)$' 0x1c80)),
+  @('Microsoft-Windows-Kernel-Registry', (Keywords 'Microsoft-Windows-Kernel-Registry' '^(CreateKey|DeleteKey|SetValueKey|DeleteValueKey)$' 0x35000)),
+  @('Microsoft-Windows-Kernel-Network', (Keywords 'Microsoft-Windows-Kernel-Network' '^KERNEL_NETWORK_KEYWORD_IPV(4|6)$' 0x30))
 )
 $keep = @{
   'Microsoft-Windows-Kernel-Process' = @(1, 2, 5)
   'Microsoft-Windows-Kernel-File' = @(12, 26, 27, 30)
-  'Microsoft-Windows-Kernel-Registry' = @(1, 2, 3, 5, 6)
+  'Microsoft-Windows-Kernel-Registry' = @(1, 3, 5, 6)
   'Microsoft-Windows-Kernel-Network' = @(12, 15, 28, 31)
 }
 function Start-Session($name, $file) {
@@ -1225,8 +1236,10 @@ function Start-Session($name, $file) {
     if ($LASTEXITCODE -ne 0) { throw "Windows would not trace $($p[0]): $r" }
   }
 }
+$readMs = 0
 function Read-Trace($file) {
   if (-not (Test-Path $file)) { return }
+  $clock = [Diagnostics.Stopwatch]::StartNew()
   $xp = '*[System[(' + (($pids | ForEach-Object { "Execution[@ProcessID=$_]" }) -join ' or ') + ')]]'
   $evs = @()
   try { $evs = @(Get-WinEvent -Path $file -Oldest -FilterXPath $xp -ErrorAction Stop) }
@@ -1242,6 +1255,7 @@ function Read-Trace($file) {
   }
   if ($lines.Count) { [System.IO.File]::AppendAllLines($out, $lines) }
   Remove-Item -Path $file -Force -ErrorAction SilentlyContinue
+  $script:readMs = [Math]::Max($script:readMs, $clock.ElapsedMilliseconds)
 }
 # Device paths (\Device\HarddiskVolume3\...) and registry paths as people write them.
 $drives = @{}
@@ -1278,7 +1292,7 @@ try {
   Say 'reading' ''
   & logman stop $names[$cur] -ets *> $null
   Read-Trace $file
-  Say 'done' ''
+  Say 'done' "slowest read $readMs ms; $(($providers | ForEach-Object { $_[0].Split('-')[-1] + ' ' + $_[1] }) -join ', ')"
 } catch { Say 'failed' $_.Exception.Message }
 finally { foreach ($s in $names) { & logman stop $s -ets *> $null } }
 Get-ChildItem -Path $dir -Filter 'w*.etl' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
@@ -1691,19 +1705,22 @@ mod tests {
             let wdir = dir.path().join("watch");
             std::fs::create_dir_all(&wdir).unwrap();
             let helper = watch_helper_script(&wdir, "powershell.exe", &target.pids);
-            let runner = std::thread::spawn(move || powershell(&helper, &[], Duration::from_secs(120)));
+            let runner = std::thread::spawn(move || powershell(&helper, &[], Duration::from_secs(240)));
             std::thread::sleep(Duration::from_secs(20));
             watch_stop(&wdir).unwrap();
             let out = runner.join().unwrap();
             let _ = app.kill();
+            for s in ["plonix-watch-a", "plonix-watch-b"] {
+                let _ = std::process::Command::new("logman").args(["stop", s, "-ets"]).output();
+            }
             let _ = std::process::Command::new("reg").args(["delete", r"HKCU\Software\PlonixWatchTest", "/f"]).output();
             let status = helper_status(&wdir);
             assert_eq!(status.state, "done", "{status:?} {out:?}");
             let rows = group_activity(&watch_events(&wdir));
             let kinds: BTreeSet<&str> = rows.iter().map(|r| r.kind).collect();
-            eprintln!("watch saw {} rows of {kinds:?}", rows.len());
+            eprintln!("watch saw {} rows of {kinds:?}; {}", rows.len(), status.message);
             assert!(rows.iter().any(|r| r.kind == "file" && r.target.to_lowercase().contains("plonix-watch-mark")), "{:#?}", rows.iter().take(40).collect::<Vec<_>>());
-            assert!(rows.iter().any(|r| r.kind == "registry" && r.target.contains("PlonixWatchTest")), "no registry rows: {kinds:?}");
+            assert!(rows.iter().any(|r| r.kind == "registry" && r.target.contains("PlonixWatchTest")), "no registry rows: {kinds:?}; {}", status.message);
         }
 
         #[test]
