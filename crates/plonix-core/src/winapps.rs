@@ -111,6 +111,22 @@ fn powershell(_script: &str, _env: &[(&str, String)], _timeout: Duration) -> Res
 
 /// The first useful line of a PowerShell error, without its position notes.
 pub fn ps_error(stderr: &str) -> String {
+    // PowerShell run from another process may write its errors as CLIXML.
+    let plain;
+    let stderr = if stderr.trim_start().starts_with("#< CLIXML") {
+        plain = stderr
+            .split("<S S=\"Error\">")
+            .skip(1)
+            .filter_map(|p| p.split("</S>").next())
+            .collect::<String>()
+            .replace("_x000D__x000A_", "\n")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&");
+        plain.as_str()
+    } else {
+        stderr
+    };
     let line = stderr
         .lines()
         .map(str::trim)
@@ -899,7 +915,7 @@ pub struct LdapSearch {
 /// The helper that runs with administrator rights. Its two values are
 /// base64 inside the script, so no text can break out of them.
 const LDAP_ELEVATED_PS: &str = r#"
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 $dir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DIR__'))
 $exe = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__EXE__'))
 $status = Join-Path $dir 'status.json'
@@ -909,9 +925,9 @@ $started = ''
 function Say($state, $msg) { ConvertTo-Json -InputObject ([pscustomobject]@{ state = $state; exe = $exe; started = $started; message = "$msg" }) -Compress | Set-Content -Encoding UTF8 -Path $status }
 $ok = $true
 try {
-  New-Item -Path $key -Force | Out-Null
+  New-Item -Path $key -Force -ErrorAction Stop | Out-Null
   & logman stop plonix-ldap -ets *> $null
-  $r = & logman create trace plonix-ldap -ow -o $etl -p Microsoft-Windows-LDAP-Client 0x1a59afa3 0xff -nb 16 16 -bs 1024 -mode Circular -f bincirc -max 64 -ets 2>&1
+  $r = & logman create trace plonix-ldap -ow -o $etl -p Microsoft-Windows-LDAP-Client 0x1a59afa3 0xff -nb 16 16 -bs 1024 -mode Circular -f bincirc -max 64 -ets 2>&1 | Out-String
   if ($LASTEXITCODE -ne 0) { throw "Windows would not start the trace: $r" }
   $started = (Get-Date).ToUniversalTime().ToString('o')
   Say 'recording' ''
@@ -1194,7 +1210,9 @@ pub fn watch_dir(home: &crate::paths::Home) -> PathBuf {
 /// app's processes and their children did, and appends it to
 /// `activity.jsonl`. Its values are base64 inside the script.
 const WATCH_ELEVATED_PS: &str = r#"
-$ErrorActionPreference = 'Stop'
+# logman writes to stderr when there is nothing to stop; under 'Stop' that
+# would end the script, so failures are checked one by one instead.
+$ErrorActionPreference = 'Continue'
 $dir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DIR__'))
 $exe = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__EXE__'))
 $pidText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__PIDS__'))
@@ -1215,12 +1233,7 @@ function Keywords($provider, $pattern, $fallback) {
   if ($mask -eq 0) { $mask = [uint64]$fallback }
   '0x{0:x}' -f $mask
 }
-$providers = @(
-  @('Microsoft-Windows-Kernel-Process', (Keywords 'Microsoft-Windows-Kernel-Process' '^WINEVENT_KEYWORD_(PROCESS|IMAGE)$' 0x50)),
-  @('Microsoft-Windows-Kernel-File', (Keywords 'Microsoft-Windows-Kernel-File' '^KERNEL_FILE_KEYWORD_(CREATE|CREATE_NEW_FILE|DELETE_PATH|RENAME_SETLINK_PATH)$' 0x1c80)),
-  @('Microsoft-Windows-Kernel-Registry', (Keywords 'Microsoft-Windows-Kernel-Registry' '^(CreateKey|DeleteKey|SetValueKey|DeleteValueKey)$' 0x35000)),
-  @('Microsoft-Windows-Kernel-Network', (Keywords 'Microsoft-Windows-Kernel-Network' '^KERNEL_NETWORK_KEYWORD_IPV(4|6)$' 0x30))
-)
+$providers = @()
 $keep = @{
   'Microsoft-Windows-Kernel-Process' = @(1, 2, 5)
   'Microsoft-Windows-Kernel-File' = @(12, 26, 27, 30)
@@ -1229,10 +1242,10 @@ $keep = @{
 }
 function Start-Session($name, $file) {
   & logman stop $name -ets *> $null
-  $r = & logman create trace $name -ow -o $file -nb 64 256 -bs 1024 -mode Sequential -max 512 -ets 2>&1
+  $r = & logman create trace $name -ow -o $file -nb 64 256 -bs 1024 -mode Sequential -max 512 -ets 2>&1 | Out-String
   if ($LASTEXITCODE -ne 0) { throw "Windows would not start the trace: $r" }
   foreach ($p in $providers) {
-    $r = & logman update trace $name -p $p[0] $p[1] 0x5 -ets 2>&1
+    $r = & logman update trace $name -p $p[0] $p[1] 0x5 -ets 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { throw "Windows would not trace $($p[0]): $r" }
   }
 }
@@ -1276,6 +1289,12 @@ function Plain($v) {
 }
 $names = @('plonix-watch-a', 'plonix-watch-b')
 try {
+  $providers = @(
+    @('Microsoft-Windows-Kernel-Process', (Keywords 'Microsoft-Windows-Kernel-Process' '^WINEVENT_KEYWORD_(PROCESS|IMAGE)$' 0x50)),
+    @('Microsoft-Windows-Kernel-File', (Keywords 'Microsoft-Windows-Kernel-File' '^KERNEL_FILE_KEYWORD_(CREATE|CREATE_NEW_FILE|DELETE_PATH|RENAME_SETLINK_PATH)$' 0x1c80)),
+    @('Microsoft-Windows-Kernel-Registry', (Keywords 'Microsoft-Windows-Kernel-Registry' '^(CreateKey|DeleteKey|SetValueKey|DeleteValueKey)$' 0x35000)),
+    @('Microsoft-Windows-Kernel-Network', (Keywords 'Microsoft-Windows-Kernel-Network' '^KERNEL_NETWORK_KEYWORD_IPV(4|6)$' 0x30))
+  )
   $n = 0; $cur = 0; $file = Join-Path $dir "w$n.etl"
   Start-Session $names[$cur] $file
   $started = (Get-Date).ToUniversalTime().ToString('o')
@@ -1481,6 +1500,12 @@ mod tests {
     fn powershell_errors_lose_their_position_notes() {
         let e = "Get-Certificate : CertEnroll::CX509Enrollment::_CreateRequest: The requested certificate template is not supported by this CA.\r\nAt line:2 char:6\r\n+ $r = Get-Certificate -Template $env:PLONIX_TEMPLATE\r\n";
         assert_eq!(ps_error(e), "CertEnroll::CX509Enrollment::_CreateRequest: The requested certificate template is not supported by this CA.");
+    }
+
+    #[test]
+    fn reads_clixml_errors() {
+        let e = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\"><S S=\"Error\">logman : Data Collector Set was not found._x000D__x000A_</S><S S=\"Error\">At line:1 char:1_x000D__x000A_</S></Objs>";
+        assert_eq!(ps_error(e), "Data Collector Set was not found.");
     }
 
     #[test]
