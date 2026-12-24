@@ -1230,6 +1230,12 @@ button.agfhit:hover { background: var(--surface-2); color: var(--accent); }
 
 /* ---- exclusions: grouped out-of-scope domains ---- */
 .excluded { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.scfind { flex: 0 1 260px; }
+.rulelist { display: flex; flex-direction: column; gap: 8px; }
+.rulelist .empty { padding: 10px 14px; text-align: left; font-size: 12.5px; }
+.sechead .disclose { display: flex; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; padding: 0; color: var(--fg-3); }
+.sechead .disclose .caret { width: 10px; font-size: 11px; }
+.sechead .disclose:hover h3, .sechead .disclose:hover .caret { color: var(--fg); }
 .card.group .top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
 .card.group .disclose { display: flex; align-items: center; gap: 8px; background: none; border: 0; cursor: pointer; color: var(--fg); padding: 0; }
 .card.group .caret { color: var(--fg-3); width: 12px; }

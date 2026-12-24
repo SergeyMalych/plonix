@@ -6,14 +6,66 @@
    Scope
    ====================================================================== */
 
+/** Scope screen state that outlives a redraw. The screen redraws whenever new
+ * traffic arrives (about once a second while browsing), so the text fields
+ * are made once and put back each time: what the user is typing survives.
+ * `fold` remembers which rule lists are folded; both start open. */
+const SCP = { q: '', fields: null, fold: store('plonix.scopeFold') || {} };
+
+function scopeFields() {
+  if (SCP.fields) return SCP.fields;
+  const f = {
+    domain: h('input', { type: 'text', placeholder: 'example.com or *.example.com', spellcheck: 'false' }),
+    subs: h('input', { type: 'checkbox' }),
+    gname: h('input', { type: 'text', placeholder: 'Group name, e.g. Vendor widgets', spellcheck: 'false' }),
+    gdomains: h('textarea', { placeholder: 'One domain per line, or comma-separated', rows: '3', spellcheck: 'false' }),
+  };
+  f.domain.addEventListener('keydown', (e) => e.key === 'Enter' && addScopeRule('accept'));
+  return (SCP.fields = f);
+}
+
+async function addScopeRule(action) {
+  const { domain, subs } = scopeFields();
+  const d = domain.value.trim();
+  if (!d) return domain.focus();
+  if (await decideDomain(action, d, subs.checked)) {
+    domain.value = '';
+    renderScopeBody();
+  }
+}
+
 function renderScope(main) {
+  const find = h('input', {
+    type: 'search',
+    id: 'scopefind',
+    placeholder: 'Search this page',
+    value: SCP.q,
+    spellcheck: 'false',
+    oninput: (e) => {
+      SCP.q = e.target.value;
+      renderScopeBody();
+    },
+    onkeydown: (e) => {
+      if (e.key === 'Escape' && find.value) {
+        e.stopPropagation();
+        find.value = SCP.q = '';
+        renderScopeBody();
+      }
+    },
+  });
   clear(
     main,
     h(
       'div',
       { class: 'view' },
-      h('div', { class: 'toolbar' }, h('h2', { text: 'Scope' }), h('span', { class: 'hint', text: 'Plonix learns which domains belong to your target as you browse. You decide.' })),
-      h('div', { class: 'pane' }, h('div', { class: 'stack', id: 'scopebody' })),
+      h(
+        'div',
+        { class: 'toolbar' },
+        h('h2', { text: 'Scope' }),
+        h('span', { class: 'hint', text: 'Plonix learns which domains belong to your target as you browse. You decide.' }),
+        h('label', { class: 'search scfind', title: 'Find a domain, rule, note or exclusion group' }, h('span', { class: 'mg', text: '⌕' }), find),
+      ),
+      h('div', { class: 'pane', id: 'scopepane' }, h('div', { class: 'stack', id: 'scopebody' })),
     ),
   );
   renderScopeBody();
@@ -40,61 +92,119 @@ function findSubdomainsButton(name) {
   return b;
 }
 
+/** Whether any of `texts` contains the search. */
+function scopeHit(...texts) {
+  const q = SCP.q.trim().toLowerCase();
+  return !q || texts.some((t) => String(t || '').toLowerCase().includes(q));
+}
+
+/** A section heading with a caret that folds what is under it. */
+function foldHead(key, title) {
+  const open = !SCP.fold[key] || !!SCP.q.trim();
+  return h(
+    'div',
+    { class: 'sechead' },
+    h(
+      'button',
+      {
+        class: 'disclose',
+        title: open ? 'Hide' : 'Show',
+        onclick: () => {
+          SCP.fold[key] = !SCP.fold[key];
+          store('plonix.scopeFold', SCP.fold);
+          renderScopeBody();
+        },
+      },
+      h('span', { class: 'caret', text: open ? '▾' : '▸' }),
+      h('h3', { text: title }),
+    ),
+  );
+}
+
+function ruleTable(rules) {
+  return h(
+    'table',
+    { class: 'grid' },
+    h('thead', null, h('tr', null, h('th', { text: 'Domain' }), h('th', { text: 'Note' }), h('th', { text: 'Since' }), h('th'))),
+    h(
+      'tbody',
+      null,
+      rules.map((r) =>
+        h(
+          'tr',
+          null,
+          h('td', { class: 'mono', text: (r.include_subdomains ? '*.' : '') + r.pattern }),
+          h('td', { class: 'muted', text: r.note || '' }),
+          h('td', { class: 'muted', text: fmtDate(r.created_at) }),
+          h(
+            'td',
+            { style: { textAlign: 'right' } },
+            h('button', {
+              class: 'btn sm',
+              text: 'Remove',
+              onclick: async () => {
+                try {
+                  await api('/api/scope/remove', { method: 'POST', body: { domain: r.pattern } });
+                  toast('Removed the rule for ' + r.pattern);
+                  await loadScope();
+                  renderScopeBody();
+                } catch (e) {
+                  toast(e.message, 'err');
+                }
+              },
+            }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** "12" or, while searching, "3 of 12". */
+function ofCount(shown, all) {
+  return SCP.q.trim() && shown !== all ? `${shown} of ${all}` : String(all);
+}
+
 function renderScopeBody() {
   const box = $('#scopebody');
   if (!box) return;
-  const domain = h('input', { type: 'text', placeholder: 'example.com or *.example.com', spellcheck: 'false' });
-  const subs = h('input', { type: 'checkbox' });
-  const add = async (action) => {
-    const d = domain.value.trim();
-    if (!d) return domain.focus();
-    if (await decideDomain(action, d, subs.checked)) {
-      domain.value = '';
-      renderScopeBody();
-    }
-  };
-  domain.addEventListener('keydown', (e) => e.key === 'Enter' && add('accept'));
-  const sugg = stillPending(S.scope.suggestions);
-  const rules = (S.scope.rules || [])
+  // Keep the caret and the scroll position across the redraw.
+  const pane = $('#scopepane');
+  const top = pane ? pane.scrollTop : 0;
+  const act = document.activeElement;
+  const sel = act && box.contains(act) && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
+  const { domain, subs } = scopeFields();
+  const searching = !!SCP.q.trim();
+
+  const allSugg = stillPending(S.scope.suggestions);
+  const sugg = allSugg.filter((s) => scopeHit(s.domain, ...(s.evidence || []).flatMap((e) => [e.summary, e.detail, EV[e.kind] || e.kind])));
+  const allRules = (S.scope.rules || [])
     .filter((r) => !(r.note || '').startsWith('group:'))
     .slice()
-    .sort((x, y) => x.decision.localeCompare(y.decision) || x.pattern.localeCompare(y.pattern));
+    .sort((x, y) => x.pattern.localeCompare(y.pattern));
+  const rules = allRules.filter((r) => scopeHit(r.pattern, '*.' + r.pattern, r.note, r.decision));
+  const lists = [
+    ['accepted', 'Allowed', 'No allowed domains yet. Accept a suggestion or add one above.'],
+    ['rejected', 'Rejected', 'No rejected domains.'],
+  ].map(([decision, label, empty]) => {
+    const all = allRules.filter((r) => r.decision === decision);
+    const shown = rules.filter((r) => r.decision === decision);
+    if (searching && !shown.length) return null;
+    const open = !SCP.fold[decision] || searching;
+    return h(
+      'div',
+      { class: 'rulelist ' + decision },
+      foldHead(decision, `${label} (${ofCount(shown.length, all.length)})`),
+      open ? h('div', { class: 'card' }, shown.length ? ruleTable(shown) : h('div', { class: 'empty', text: empty })) : null,
+    );
+  });
+
+  const ex = excludedSection();
+  const nothing = searching && !rules.length && !sugg.length && !ex.hits;
   clear(
     box,
-    h(
-      'div',
-      { class: 'sechead' },
-      h('h3', { text: `Suggested domains (${sugg.length})` }),
-      h(
-        'span',
-        { class: 'shacts' },
-        extsThat('enumerate').map((name) => findSubdomainsButton(name)),
-        sugg.length > 1 ? [h('button', { class: 'btn sm', text: 'Accept all', title: 'Accept every suggested host on its own', onclick: () => decideAll('accept') }), h('button', { class: 'btn sm danger', text: 'Reject all', onclick: () => decideAll('reject') })] : null,
-      ),
-    ),
-    sugg.length
-      ? sugg.map((s) =>
-          h(
-            'div',
-            { class: 'card sugg' },
-            h(
-              'div',
-              { class: 'top' },
-              h('span', { class: 'dom', text: s.domain }),
-              h('span', { class: 'meta', text: `${s.requests} request${s.requests === 1 ? '' : 's'} · score ${s.score}` }),
-              h(
-                'span',
-                { class: 'acts' },
-                askButton({ kind: 'host', host: suggestionBase(s.domain) }, 'Ask whether this host belongs to your target'),
-                h('button', { class: 'btn sm', text: 'Traffic', onclick: () => setQuery('host:' + s.domain) }),
-                scopeButtons(s, 'sm', renderScopeBody),
-              ),
-            ),
-            evidenceList(s.evidence),
-          ),
-        )
-      : h('div', { class: 'card' }, h('div', { class: 'empty', text: 'Nothing to review. Suggestions appear when in-scope pages call, redirect to, link to or share a session with another domain.' })),
-    h('div', { class: 'sechead' }, h('h3', { text: `Rules (${rules.length})` })),
+    nothing ? h('div', { class: 'card' }, h('div', { class: 'empty', text: `Nothing on this page matches “${SCP.q.trim()}”.` })) : null,
+    h('div', { class: 'sechead' }, h('h3', { text: 'Add a rule' })),
     h(
       'div',
       { class: 'card' },
@@ -103,51 +213,59 @@ function renderScopeBody() {
         { class: 'addrule' },
         domain,
         h('label', null, subs, 'include subdomains'),
-        h('button', { class: 'btn danger', text: 'Reject', onclick: () => add('reject') }),
-        h('button', { class: 'btn primary', text: 'Accept', onclick: () => add('accept') }),
+        h('button', { class: 'btn danger', text: 'Reject', onclick: () => addScopeRule('reject') }),
+        h('button', { class: 'btn primary', text: 'Accept', onclick: () => addScopeRule('accept') }),
       ),
-      rules.length
-        ? h(
-            'table',
-            { class: 'grid' },
-            h('thead', null, h('tr', null, h('th', { text: 'Domain' }), h('th', { text: 'Decision' }), h('th', { text: 'Note' }), h('th', { text: 'Since' }), h('th'))),
-            h(
-              'tbody',
-              null,
-              rules.map((r) =>
-                h(
-                  'tr',
-                  null,
-                  h('td', { class: 'mono', text: (r.include_subdomains ? '*.' : '') + r.pattern }),
-                  h('td', null, h('span', { class: 'tag ' + scopeTag(r.decision), text: r.decision })),
-                  h('td', { class: 'muted', text: r.note || '' }),
-                  h('td', { class: 'muted', text: fmtDate(r.created_at) }),
-                  h(
-                    'td',
-                    { style: { textAlign: 'right' } },
-                    h('button', {
-                      class: 'btn sm',
-                      text: 'Remove',
-                      onclick: async () => {
-                        try {
-                          await api('/api/scope/remove', { method: 'POST', body: { domain: r.pattern } });
-                          toast('Removed the rule for ' + r.pattern);
-                          await loadScope();
-                          renderScopeBody();
-                        } catch (e) {
-                          toast(e.message, 'err');
-                        }
-                      },
-                    }),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null,
     ),
-    excludedSection(),
+    lists,
+    searching && !sugg.length
+      ? null
+      : [
+          h(
+            'div',
+            { class: 'sechead' },
+            h('h3', { text: `Suggested domains (${ofCount(sugg.length, allSugg.length)})` }),
+            h(
+              'span',
+              { class: 'shacts' },
+              extsThat('enumerate').map((name) => findSubdomainsButton(name)),
+              allSugg.length > 1 ? [h('button', { class: 'btn sm', text: 'Accept all', title: 'Accept every suggested host on its own', onclick: () => decideAll('accept') }), h('button', { class: 'btn sm danger', text: 'Reject all', onclick: () => decideAll('reject') })] : null,
+            ),
+          ),
+          sugg.length
+            ? sugg.map((s) =>
+                h(
+                  'div',
+                  { class: 'card sugg' },
+                  h(
+                    'div',
+                    { class: 'top' },
+                    h('span', { class: 'dom', text: s.domain }),
+                    h('span', { class: 'meta', text: `${s.requests} request${s.requests === 1 ? '' : 's'} · score ${s.score}` }),
+                    h(
+                      'span',
+                      { class: 'acts' },
+                      askButton({ kind: 'host', host: suggestionBase(s.domain) }, 'Ask whether this host belongs to your target'),
+                      h('button', { class: 'btn sm', text: 'Traffic', onclick: () => setQuery('host:' + s.domain) }),
+                      scopeButtons(s, 'sm', renderScopeBody),
+                    ),
+                  ),
+                  evidenceList(s.evidence),
+                ),
+              )
+            : h('div', { class: 'card' }, h('div', { class: 'empty', text: 'Nothing to review. Suggestions appear when in-scope pages call, redirect to, link to or share a session with another domain.' })),
+        ],
+    searching && !ex.hits ? null : ex.el,
   );
+  if (pane) pane.scrollTop = top;
+  if (act && act !== document.activeElement && act.isConnected) {
+    act.focus();
+    if (sel) {
+      try {
+        act.setSelectionRange(sel[0], sel[1]);
+      } catch (_) {}
+    }
+  }
 }
 
 /* ---- exclusions: grouped out-of-scope domains ---- */
@@ -184,18 +302,23 @@ async function toggleExcludedDomain(id, host, on) {
 }
 
 function groupCard(g) {
-  const open = !!X.open[g.id];
+  // While searching, a group shows only its matching domains, unfolded,
+  // unless its name or description is what matched.
+  const searching = !!SCP.q.trim();
+  const byName = searching && scopeHit(g.name, g.description);
+  const domains = searching && !byName ? g.domains.filter((d) => scopeHit(d.host)) : g.domains;
+  const open = !!X.open[g.id] || (searching && !byName);
   const count = g.domains.filter((d) => d.excluded).length;
   const header = h(
     'div',
     { class: 'top' },
     h(
       'button',
-      { class: 'disclose', title: open ? 'Hide domains' : 'Show domains', onclick: () => ((X.open[g.id] = !open), renderScopeBody()) },
+      { class: 'disclose', title: open ? 'Hide domains' : 'Show domains', onclick: () => ((X.open[g.id] = !X.open[g.id]), renderScopeBody()) },
       h('span', { class: 'caret', text: open ? '▾' : '▸' }),
       h('span', { class: 'dom', text: g.name }),
     ),
-    h('span', { class: 'meta', text: `${count}/${g.domains.length} excluded${g.builtin ? '' : ' · custom'}` }),
+    h('span', { class: 'meta', text: `${count}/${g.domains.length} excluded${g.builtin ? '' : ' · custom'}${searching && !byName ? ` · ${domains.length} match${domains.length === 1 ? '' : 'es'}` : ''}` }),
     h(
       'span',
       { class: 'acts' },
@@ -209,7 +332,7 @@ function groupCard(g) {
     ? h(
         'div',
         { class: 'domlist' },
-        g.domains.map((d) =>
+        domains.map((d) =>
           h(
             'label',
             { class: 'domrow' },
@@ -223,8 +346,7 @@ function groupCard(g) {
 }
 
 function newGroupForm() {
-  const name = h('input', { type: 'text', placeholder: 'Group name, e.g. Vendor widgets', spellcheck: 'false' });
-  const domains = h('textarea', { placeholder: 'One domain per line, or comma-separated', rows: '3', spellcheck: 'false' });
+  const { gname: name, gdomains: domains } = scopeFields();
   const create = async () => {
     const list = domains.value
       .split(/[\s,]+/)
@@ -276,10 +398,12 @@ function removeCustomGroup(g) {
   );
 }
 
+/** The Excluded domains section, and whether the search found anything in it. */
 function excludedSection() {
-  const groups = (S.exclusions && S.exclusions.groups) || [];
-  const total = groups.reduce((n, g) => n + g.domains.filter((d) => d.excluded).length, 0);
-  return h(
+  const all = (S.exclusions && S.exclusions.groups) || [];
+  const groups = SCP.q.trim() ? all.filter((g) => scopeHit(g.name, g.description, ...g.domains.map((d) => d.host))) : all;
+  const total = all.reduce((n, g) => n + g.domains.filter((d) => d.excluded).length, 0);
+  const el = h(
     'div',
     { class: 'excluded' },
     h(
@@ -288,9 +412,10 @@ function excludedSection() {
       h('h3', { text: `Excluded domains (${total})` }),
       h('span', { class: 'hint', text: 'Hosts you never want captured as targets. They are never suggested and never sent to.' }),
     ),
-    groups.length ? groups.map(groupCard) : h('div', { class: 'card' }, h('div', { class: 'empty', text: 'No exclusion groups.' })),
-    newGroupForm(),
+    all.length ? groups.map(groupCard) : h('div', { class: 'card' }, h('div', { class: 'empty', text: 'No exclusion groups.' })),
+    SCP.q.trim() ? null : newGroupForm(),
   );
+  return { el, hits: groups.length > 0 };
 }
 
 /** First run: keep common third parties (analytics, ads, CDNs…) out of scope,
