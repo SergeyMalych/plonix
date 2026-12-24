@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "windows-apps",
+  "version": "1.0.0",
+  "description": "Test Windows desktop apps: their events, LDAP queries, SMB and named pipes, and your certificates and certificate templates, without mmc.",
+  "author": "Plonix contributors",
+  "feature": "windows-apps"
+}

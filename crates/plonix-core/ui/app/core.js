@@ -546,6 +546,19 @@ const TOUR_STEPS = [
     title: 'Callbacks',
     text: 'Some flaws only show when the server calls out: a webhook, an image fetch, an email. Callbacks gives you a host to put in a request and lists everything that later reaches it. Plonix downloads the small helper it needs the first time, then Start listening.',
   },
+  // Windows apps reads Windows itself, so the walk stops on it on Windows only.
+  ...(ON_WINDOWS
+    ? [
+        {
+          view: 'winapps',
+          prep: () => ((WA.tab = 'certs'), (WA.q = ''), (WA.open = null)),
+          target: ['#waseg', '#main .view'],
+          title: 'Windows apps',
+          test: 'winapps',
+          text: 'Testing a desktop app? Pick it at the top and see its events, the LDAP searches it makes, its SMB connections and named pipes, and every certificate on this PC. Certificate services lists your domain’s templates and requests one in a click, no mmc.',
+        },
+      ]
+    : []),
   {
     view: 'findings',
     target: ['#findbody > .finding', '#findbody'],
@@ -824,6 +837,18 @@ async function tourSaveDraft(t) {
 }
 
 const TOUR_TESTS = {
+  winapps: {
+    run: async (t) => {
+      const tab = await t.until(() => $('#watab-certs'));
+      if (!tab) return 'Open Windows apps from the sidebar, then try again.';
+      await t.press(tab);
+      const table = await t.until(() => $('#wabody .wacerts') || $('#wabody .rerr'), 30000);
+      t.ring(['#wabody', '#main .view']);
+      if (!table || table.classList.contains('rerr')) return (table && table.textContent) || 'Windows did not answer in time.';
+      const n = $('#wabody .wseg button.on');
+      return `Read your and this PC’s certificate stores straight from Windows: ${n ? n.textContent.replace(/\s+(\d+)$/, ': $1') : 'listed here'}. Click one for its details, or save it as .pem.`;
+    },
+  },
   showbrowser: {
     run: async (t) => {
       const btn = await t.until(() => $('#inspector .showbrowser'));

@@ -1,0 +1,216 @@
+//! Windows apps: events, LDAP, SMB, certificates and certificate services
+//! for a desktop app on this PC (see [`crate::winapps`]).
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::winapps::{self, Target};
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/winapps/apps", get(apps))
+        .route("/api/winapps/logs", get(logs))
+        .route("/api/winapps/events", get(events))
+        .route("/api/winapps/ldap", get(ldap))
+        .route("/api/winapps/ldap/record", post(ldap_record))
+        .route("/api/winapps/ldap/stop", post(ldap_stop))
+        .route("/api/winapps/smb", get(smb))
+        .route("/api/winapps/certs", get(certs))
+        .route("/api/winapps/adcs", get(adcs))
+        .route("/api/winapps/adcs/request", post(adcs_request))
+}
+
+/// The user's alone, once the tool is installed (the demo shows it without),
+/// and on Windows only.
+fn gate(s: &AppState, caller: &MaybeCaller) -> Option<Response> {
+    if let Some(r) = user_only(caller) {
+        return Some(r);
+    }
+    let demo = this_project(s).is_some_and(|p| p.file.demo);
+    if !demo && !crate::tool::ToolLibrary::new(&s.home).enabled_features().contains(winapps::FEATURE) {
+        return Some(err(StatusCode::NOT_FOUND, "not_installed", "install Windows apps from the Market first"));
+    }
+    (!winapps::AVAILABLE).then(|| err(StatusCode::NOT_FOUND, "windows_only", "Windows apps works on Windows only"))
+}
+
+/// Runs a blocking read of Windows and answers with it as JSON.
+async fn blocking<T: Serialize + Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Response {
+    match tokio::task::spawn_blocking(f).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(e)) => err(StatusCode::BAD_GATEWAY, "windows", &format!("{e:#}")),
+        Err(e) => internal(anyhow::anyhow!("{e}")),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct AppParams {
+    /// The app's program name; empty for every app.
+    #[serde(default)]
+    app: String,
+}
+
+fn target(app: &str) -> anyhow::Result<Target> {
+    if !app.trim().is_empty() && !winapps::valid_exe(app) {
+        anyhow::bail!("that is not an app name");
+    }
+    Target::find(app)
+}
+
+async fn apps(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(|| Ok(json!({ "apps": winapps::apps()? }))).await
+}
+
+/// Listing every log takes Windows a few seconds, so it is kept a while.
+static LOGS: Mutex<Option<(Instant, Vec<winapps::Log>)>> = Mutex::new(None);
+
+fn cached_logs() -> anyhow::Result<Vec<winapps::Log>> {
+    if let Some((at, logs)) = LOGS.lock().unwrap().as_ref()
+        && at.elapsed() < Duration::from_secs(120)
+    {
+        return Ok(logs.clone());
+    }
+    let logs = winapps::logs()?;
+    *LOGS.lock().unwrap() = Some((Instant::now(), logs.clone()));
+    Ok(logs)
+}
+
+async fn logs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(|| Ok(json!({ "logs": cached_logs()? }))).await
+}
+
+#[derive(Deserialize)]
+struct EventParams {
+    #[serde(default)]
+    app: String,
+    /// Logs to read, comma-separated; empty picks the app's own and the usual ones.
+    #[serde(default)]
+    logs: String,
+    #[serde(default = "default_minutes")]
+    minutes: u32,
+}
+
+fn default_minutes() -> u32 {
+    60
+}
+
+async fn events(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<EventParams>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(move || {
+        let t = target(&p.app)?;
+        let mut logs: Vec<String> = p.logs.split(',').map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        if logs.is_empty() {
+            logs = winapps::logs_for(&cached_logs().unwrap_or_default(), &t);
+        }
+        let ev = winapps::events(&logs, p.minutes, 500, &t)?;
+        Ok(json!({ "events": ev.events, "denied": ev.denied, "missing": ev.missing, "logs": logs }))
+    })
+    .await
+}
+
+async fn ldap(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::ldap_dir(&s.home);
+    blocking(move || {
+        let t = target(&p.app)?;
+        let events = winapps::ldap_events(&dir);
+        let searches = winapps::ldap_searches(&events);
+        Ok(json!({
+            "domain": winapps::domain().ok(),
+            "connections": winapps::connections(winapps::LDAP_PORTS, &t)?,
+            "recording": winapps::ldap_status(&dir),
+            "searches": searches,
+            "events": events.len(),
+        }))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct RecordBody {
+    app: String,
+}
+
+/// Shows Windows' admin prompt and starts recording, once the user said yes.
+async fn ldap_record(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<RecordBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::ldap_dir(&s.home);
+    blocking(move || winapps::ldap_record(&dir, &b.app)).await
+}
+
+async fn ldap_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::ldap_dir(&s.home);
+    blocking(move || winapps::ldap_stop(&dir)).await
+}
+
+async fn smb(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(move || {
+        let t = target(&p.app)?;
+        let state = winapps::smb()?;
+        let logs: Vec<String> = winapps::SMB_LOGS.iter().map(|s| s.to_string()).collect();
+        let ev = winapps::events(&logs, 24 * 60, 300, &Target::default()).unwrap_or_default();
+        Ok(json!({
+            "mappings": state.mappings,
+            "sessions": state.sessions,
+            "sessions_denied": state.sessions_denied,
+            "pipes": state.pipes,
+            "connections": winapps::connections(winapps::SMB_PORTS, &t)?,
+            "events": ev.events,
+            "events_denied": ev.denied,
+        }))
+    })
+    .await
+}
+
+async fn certs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(|| Ok(json!({ "certs": winapps::certs()? }))).await
+}
+
+async fn adcs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(|| {
+        let domain = winapps::domain().unwrap_or_default();
+        if !domain.joined {
+            return Ok(json!({ "domain": domain, "authorities": [], "templates": [] }));
+        }
+        let cs = winapps::cert_services()?;
+        Ok(json!({ "domain": domain, "authorities": cs.authorities, "templates": cs.templates }))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct EnrollBody {
+    template: String,
+}
+
+/// Requests a certificate for the signed-in user: only ever on the user's click.
+async fn adcs_request(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<EnrollBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(move || winapps::enroll(&b.template)).await
+}

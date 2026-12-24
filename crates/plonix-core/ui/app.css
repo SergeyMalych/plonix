@@ -2408,3 +2408,55 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 /* Market cards: a soft Install pill, so a page of them stays quiet */
 :is(.mpf, .mrecpkg) > .btn.primary { background: var(--ok-soft); border-color: transparent; color: var(--ok); font-weight: 600; }
 :is(.mpf, .mrecpkg) > .btn.primary:hover { background: var(--ok); color: #fff; filter: none; }
+
+/* ---------- Windows apps ---------- */
+.wapick { max-width: 340px; min-width: 160px; }
+.watabs { padding: 8px 14px 0; display: flex; }
+.wseg { flex: 0 0 auto; }
+.wseg button { flex: 0 0 auto; white-space: nowrap; padding: 3px 12px; }
+.wseg button.on { background: var(--accent-soft); color: var(--accent); }
+.wseg.sm button { padding: 2px 9px; font-size: 11px; }
+.wabody { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.waload { padding: 20px 4px; }
+.wactl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wafind { width: 220px; }
+.wadom { font-size: 12px; }
+.wasec { display: flex; flex-direction: column; gap: 6px; }
+.wasec h3 { margin: 6px 0 0; font-size: 12.5px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
+.wact { font-size: 10.5px; font-weight: 600; color: var(--fg-3); background: var(--surface-2); border-radius: 9px; padding: 0 7px; }
+.wanone { font-size: 12px; padding: 4px 0; }
+.warec { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.warec .rerr.inline { padding: 0; }
+.watbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.watbl th { text-align: left; font-weight: 600; color: var(--fg-3); font-size: 11px; padding: 4px 8px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+.watbl td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
+.watbl td.ell, .watbl .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watbl .nowrap { white-space: nowrap; }
+.watbl .mono { word-break: break-all; }
+.watbl tr.waev { cursor: pointer; }
+.watbl tr.waev:hover td, .watbl tr.waev.open td { background: var(--surface-2); }
+.watbl tr.wamore td { background: var(--surface-2); padding: 8px 10px 10px; }
+.wamsg { margin: 6px 0 0; white-space: pre-wrap; font-size: 11.5px; max-height: 300px; overflow: auto; }
+.watbl th:nth-child(1) { width: 150px; }
+.waevtbl th:nth-child(2) { width: 80px; }
+.wacerts th:nth-child(1) { width: 26%; }
+.wacerts th:nth-child(2) { width: 20%; }
+.wacerts th:nth-child(3) { width: 140px; }
+.wacerts th:nth-child(5) { width: 150px; }
+.wacerts th:nth-child(6), .ldaps th:nth-child(6) { width: 34px; }
+.ldaps th:nth-child(4) { width: 80px; }
+.watpl th:nth-child(1) { width: 26%; }
+.watpl th:nth-child(4) { width: 86px; }
+.watpl td:nth-child(3) { white-space: normal; }
+.wakey { margin-left: 6px; }
+.waexp { color: var(--crit); }
+.watags { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+.watags .tag { text-transform: none; letter-spacing: 0; }
+.wakv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 11.5px; margin-bottom: 8px; }
+.wakv .mono { word-break: break-all; }
+.wapipes { display: flex; flex-wrap: wrap; gap: 4px 6px; max-height: 220px; overflow: auto; }
+.wapipe { font-size: 11px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 6px; cursor: copy; }
+.walogs { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin-top: 8px; min-width: 420px; }
+.walog { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 3px 2px; font-size: 12px; }
+.waevtbl th:nth-child(3) { width: 190px; }
+.waevtbl th:nth-child(4) { width: 60px; }

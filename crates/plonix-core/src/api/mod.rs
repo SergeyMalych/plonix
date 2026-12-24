@@ -52,6 +52,7 @@ mod scans;
 mod scope;
 mod settings;
 mod traffic;
+mod winapps;
 
 #[derive(Clone)]
 struct AppState {
@@ -135,6 +136,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(callbacks::routes())
         .merge(findings::routes())
         .merge(graphql::routes())
+        .merge(winapps::routes())
         .merge(market::routes())
         .merge(programs::routes())
         .merge(proxy::routes())

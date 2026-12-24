@@ -4,6 +4,9 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+### Added
+- **Test Windows desktop apps.** A new **Windows apps** tool in the Market (Windows only). Pick a running app and see its **Events** from the event logs, the **LDAP** servers it talks to and, after **Record searches**, every search it makes with its base, filter and attributes, and its **SMB** shares, sessions, file server connections and this PC's named pipes. **Certificates** lists your and the machine's certificates with what each is for, ready to save as `.pem`. **Certificate services** shows your domain's certificate authorities and templates, marked in plain words, and **Request** gets a certificate for your own account. No mmc needed. Only Record asks Windows for admin rights. <!-- try: winapps -->
+
 ## [0.5.10] - 2026-12-22
 
 ### Added

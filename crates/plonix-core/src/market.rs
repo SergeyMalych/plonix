@@ -63,6 +63,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/callbacks.json", include_str!("../../../store/tools/callbacks.json")),
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
+    ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
     ("skills/explain-request.md", include_str!("../../../store/skills/explain-request.md")),
     ("skills/review-sign-in.md", include_str!("../../../store/skills/review-sign-in.md")),
@@ -115,6 +116,15 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "tools/windows-apps.json",
+        &[
+            "Adds a Windows apps screen for testing a desktop app on this PC. Pick the app, and see what it does where a browser never looks.",
+            "Events: what the app and Windows wrote to the event logs. LDAP: the directory servers it talks to and, when you press Record, the searches it makes, with their base, filter and attributes. SMB: mapped shares, open sessions, connections to file servers and this PC's named pipes.",
+            "Certificates: every certificate in your and the machine's stores, with what each may be used for, ready to save. Certificate services: your domain's certificate authorities and the templates they publish, marked in plain words, and Request to get a certificate for your own account.",
+            "Nothing runs on its own. Only Record asks Windows for administrator rights, once, and a certificate request goes out only when you press Request. Windows only.",
+        ],
+    ),
+    (
         "tools/programs.json",
         &[
             "Adds a Programs screen. Bring in a bug bounty or disclosure program from a connected platform such as HackerOne, from its pasted policy, or from a domain's security.txt, and review it before you follow it.",
@@ -132,6 +142,10 @@ fn builtin_tool_packages() -> Vec<Package> {
         .filter_map(|(url, about)| {
             let bytes = SNAPSHOT.iter().find(|(p, _)| p == url)?.1.as_bytes();
             let t = tool::parse(bytes).ok()?;
+            // Windows apps reads Windows itself, so other systems never list it.
+            if t.doc.feature == crate::winapps::FEATURE && !crate::winapps::AVAILABLE {
+                return None;
+            }
             Some(Package {
                 name: t.doc.name,
                 kind: Kind::Tool,
@@ -1808,6 +1822,7 @@ mod tests {
         // built-in GraphQL tool replaced it); the catalog still carries it.
         assert!(official().index.get("graphql-explorer").is_none());
         assert!(official().index.get("graphql").is_some());
+        assert_eq!(official().index.get("windows-apps").is_some(), cfg!(windows), "Windows apps is listed on Windows only");
         let raw = registry::parse(SNAPSHOT[0].1.as_bytes()).unwrap();
         let mut cat = official();
         cat.index.packages.push(raw.packages.iter().find(|p| p.name == "graphql-explorer").unwrap().clone());
