@@ -1228,7 +1228,10 @@ function Say($state, $msg) { ConvertTo-Json -InputObject ([pscustomobject]@{ sta
 function Keywords($provider, $pattern, $fallback) {
   $mask = [uint64]0
   foreach ($line in (& logman query providers $provider 2>$null)) {
-    if ($line -match '^\s*0x([0-9a-fA-F]+)\s+(\S+)' -and $Matches[2] -match $pattern) { $mask = $mask -bor [Convert]::ToUInt64($Matches[1], 16) }
+    if ($line -match '^\s*0x([0-9a-fA-F]+)\s+(\S+)') {
+      $value = $Matches[1]; $name = $Matches[2]
+      if ($name -match $pattern) { $mask = $mask -bor [Convert]::ToUInt64($value, 16) }
+    }
   }
   if ($mask -eq 0) { $mask = [uint64]$fallback }
   '0x{0:x}' -f $mask
