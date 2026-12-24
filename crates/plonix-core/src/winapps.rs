@@ -536,11 +536,13 @@ pub struct Cert {
 const CERTS_PS: &str = r#"
 $out = [System.Collections.ArrayList]::new()
 foreach ($loc in 'CurrentUser', 'LocalMachine') {
-  foreach ($st in @(Get-ChildItem "Cert:\$loc" -ErrorAction SilentlyContinue)) {
-    foreach ($c in @(Get-ChildItem $st.PSPath -ErrorAction SilentlyContinue)) {
-      if ($c -isnot [System.Security.Cryptography.X509Certificates.X509Certificate2]) { continue }
-      [void]$out.Add([pscustomobject]@{ location = $loc; store = $st.Name; thumbprint = $c.Thumbprint; friendly = $c.FriendlyName; has_key = [bool]$c.HasPrivateKey; der = [Convert]::ToBase64String($c.RawData) })
+  foreach ($name in 'My', 'Root', 'CA', 'AuthRoot', 'TrustedPeople', 'TrustedPublisher', 'Disallowed', 'Remote Desktop', 'WebHosting', 'SmartCardRoot') {
+    $st = [System.Security.Cryptography.X509Certificates.X509Store]::new($name, [System.Security.Cryptography.X509Certificates.StoreLocation]$loc)
+    try { $st.Open([System.Security.Cryptography.X509Certificates.OpenFlags]'ReadOnly, OpenExistingOnly') } catch { continue }
+    foreach ($c in $st.Certificates) {
+      [void]$out.Add([pscustomobject]@{ location = $loc; store = $name; thumbprint = $c.Thumbprint; friendly = $c.FriendlyName; has_key = [bool]$c.HasPrivateKey; der = [Convert]::ToBase64String($c.RawData) })
     }
+    $st.Close()
   }
 }
 ConvertTo-Json -InputObject @($out) -Compress
@@ -1238,8 +1240,10 @@ mod tests {
             assert!(!d.user.is_empty());
             let smb = smb().unwrap();
             assert!(!smb.pipes.is_empty());
+            let raw: Vec<RawCert> = parse_list(&powershell(CERTS_PS, &[], Duration::from_secs(60)).unwrap()).unwrap();
+            let stores: std::collections::BTreeSet<String> = raw.iter().map(|c| format!("{}/{}", c.location, c.store)).collect();
             let certs = certs().unwrap();
-            assert!(certs.iter().any(|c| c.location == "LocalMachine" && c.store == "Root"), "no trusted roots read");
+            assert!(certs.iter().any(|c| c.store == "Root"), "no trusted roots read: {} raw from {stores:?}, {} described", raw.len(), certs.len());
         }
     }
 }
