@@ -15,6 +15,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/winapps/ldap", get(ldap))
         .route("/api/winapps/ldap/record", post(ldap_record))
         .route("/api/winapps/ldap/stop", post(ldap_stop))
+        .route("/api/winapps/process", get(process))
+        .route("/api/winapps/watch", get(watch))
+        .route("/api/winapps/watch/start", post(watch_start))
+        .route("/api/winapps/watch/stop", post(watch_stop))
         .route("/api/winapps/smb", get(smb))
         .route("/api/winapps/certs", get(certs))
         .route("/api/winapps/adcs", get(adcs))
@@ -213,4 +217,50 @@ async fn adcs_request(State(s): State<AppState>, caller: MaybeCaller, Json(b): J
         return r;
     }
     blocking(move || winapps::enroll(&b.template)).await
+}
+
+async fn process(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(move || {
+        let t = target(&p.app)?;
+        Ok(json!({ "processes": winapps::processes(&t)? }))
+    })
+    .await
+}
+
+/// What Watch saw so far, grouped, and whether it is still watching.
+async fn watch(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::watch_dir(&s.home);
+    blocking(move || {
+        let events = winapps::watch_events(&dir);
+        Ok(json!({ "status": winapps::helper_status(&dir), "activity": winapps::group_activity(&events), "events": events.len() }))
+    })
+    .await
+}
+
+/// Shows Windows' admin prompt and starts watching the picked app.
+async fn watch_start(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<RecordBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::watch_dir(&s.home);
+    blocking(move || {
+        let t = target(&b.app)?;
+        let exe = if b.app.to_lowercase().ends_with(".exe") { b.app.clone() } else { format!("{}.exe", b.app) };
+        winapps::watch_start(&dir, &t, &exe)
+    })
+    .await
+}
+
+async fn watch_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let dir = winapps::watch_dir(&s.home);
+    blocking(move || winapps::watch_stop(&dir)).await
 }

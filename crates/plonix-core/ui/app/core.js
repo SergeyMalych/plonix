@@ -555,7 +555,7 @@ const TOUR_STEPS = [
           target: ['#waseg', '#main .view'],
           title: 'Windows apps',
           test: 'winapps',
-          text: 'Testing a desktop app? Pick it at the top and see its events, the LDAP searches it makes, its SMB connections and named pipes, and every certificate on this PC. Certificate services lists your domain’s templates and requests one in a click, no mmc.',
+          text: 'Testing a desktop app? Pick it at the top. Process shows what it is made of, and Watch lists every file, registry key and connection it touches. Then its events, LDAP searches, SMB and named pipes, every certificate on this PC, and your domain’s certificate templates, requested in a click, no mmc.',
         },
       ]
     : []),

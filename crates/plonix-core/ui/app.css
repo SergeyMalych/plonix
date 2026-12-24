@@ -2460,3 +2460,10 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 .walog { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 3px 2px; font-size: 12px; }
 .waevtbl th:nth-child(3) { width: 190px; }
 .waevtbl th:nth-child(4) { width: 60px; }
+.wafacts { font-size: 12px; margin: 2px 0 4px; }
+.wachk { display: inline-flex; align-items: center; gap: 4px; }
+.wamods th:nth-child(1) { width: 26%; }
+.waact th:nth-child(1) { width: 90px; }
+.waact th:nth-child(2) { width: 110px; }
+.waact th:nth-child(4) { width: 60px; }
+.waact td:nth-child(3) { white-space: normal; }

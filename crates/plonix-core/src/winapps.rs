@@ -961,7 +961,7 @@ pub fn ldap_record(dir: &Path, exe: &str) -> Result<Recording> {
         bail!("pick the app to record first");
     }
     let exe = if exe.to_lowercase().ends_with(".exe") { exe.to_string() } else { format!("{exe}.exe") };
-    if matches!(ldap_status(dir).state.as_str(), "asking" | "recording" | "reading") {
+    if busy(&ldap_status(dir).state) {
         bail!("a recording is already running");
     }
     std::fs::create_dir_all(dir).context("making the recording folder")?;
@@ -970,21 +970,7 @@ pub fn ldap_record(dir: &Path, exe: &str) -> Result<Recording> {
     }
     let asking = Recording { state: "asking".into(), exe: exe.clone(), ..Default::default() };
     crate::paths::write_atomic(&dir.join("status.json"), &serde_json::to_vec(&asking)?)?;
-    let elevated = encode_command(&ldap_helper_script(dir, &exe));
-    match powershell(LDAP_LAUNCH_PS, &[("PLONIX_ELEVATED", elevated)], Duration::from_secs(300)) {
-        Ok(_) => Ok(ldap_status(dir)),
-        Err(e) => {
-            let msg = e.to_string();
-            let msg = if msg.to_lowercase().contains("canceled by the user") || msg.to_lowercase().contains("cancelled by the user") {
-                "Windows' admin prompt was declined, so nothing was recorded".to_string()
-            } else {
-                msg
-            };
-            let failed = Recording { state: "failed".into(), exe, message: msg.clone(), ..Default::default() };
-            let _ = crate::paths::write_atomic(&dir.join("status.json"), &serde_json::to_vec(&failed)?);
-            Err(anyhow!(msg))
-        }
-    }
+    launch_elevated(dir, &ldap_helper_script(dir, &exe), &exe)
 }
 
 /// Asks the helper to stop; it then reads the trace and writes the events.
@@ -994,16 +980,26 @@ pub fn ldap_stop(dir: &Path) -> Result<Recording> {
 }
 
 pub fn ldap_status(dir: &Path) -> Recording {
+    helper_status(dir)
+}
+
+/// What an elevated helper (LDAP recording or Watch) last said about itself.
+pub fn helper_status(dir: &Path) -> Recording {
     let file = dir.join("status.json");
     let mut r: Recording = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(strip_bom(&b)).ok()).unwrap_or_default();
     // The helper gives up after 30 minutes; one that has said nothing for
     // longer is gone (the PC restarted, or it was ended).
     let quiet = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).unwrap_or_default();
-    if matches!(r.state.as_str(), "asking" | "recording" | "reading") && quiet > Duration::from_secs(35 * 60) {
+    if busy(&r.state) && quiet > Duration::from_secs(35 * 60) {
         r.state = "failed".into();
         r.message = "The recording stopped without finishing.".into();
     }
     r
+}
+
+/// A helper still at work: waiting on the admin prompt, recording or reading.
+fn busy(state: &str) -> bool {
+    matches!(state, "asking" | "recording" | "watching" | "reading")
 }
 
 fn strip_bom(b: &[u8]) -> &[u8] {
@@ -1045,6 +1041,404 @@ fn scope_name(s: &str) -> String {
         "2" => "subtree".into(),
         other => other.to_string(),
     }
+}
+
+/* ---------------- Process ---------------- */
+
+/// A list PowerShell may write as nothing, one object or an array.
+fn de_list<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D::Error> {
+    let items = match Value::deserialize(d)? {
+        Value::Null => vec![],
+        Value::Array(a) => a,
+        other => vec![other],
+    };
+    Ok(items.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Module {
+    #[serde(default, deserialize_with = "de_text")]
+    pub name: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub path: String,
+    /// Loaded from outside the Windows folder: the app's own code, or
+    /// something it picked up from a folder someone else may write to.
+    #[serde(default)]
+    pub outside: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Child {
+    pub pid: u32,
+    #[serde(default, deserialize_with = "de_text")]
+    pub name: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub command_line: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Port {
+    pub proto: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub address: String,
+    pub port: u16,
+}
+
+/// What one of an app's processes is made of, read without admin rights.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    #[serde(default, deserialize_with = "de_text")]
+    pub name: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub path: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub command_line: String,
+    #[serde(default)]
+    pub parent_pid: Option<u32>,
+    #[serde(default, deserialize_with = "de_text")]
+    pub parent: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub user: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub started: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub company: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub product: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub version: String,
+    /// `Valid`, `NotSigned`, `HashMismatch`, ... as Windows says it.
+    #[serde(default, deserialize_with = "de_text")]
+    pub signature: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub signer: String,
+    #[serde(default, deserialize_with = "de_list")]
+    pub modules: Vec<Module>,
+    /// Why the modules could not be read (another user's or an elevated app).
+    #[serde(default, deserialize_with = "de_text")]
+    pub modules_error: String,
+    #[serde(default, deserialize_with = "de_list")]
+    pub children: Vec<Child>,
+    #[serde(default, deserialize_with = "de_list")]
+    pub listening: Vec<Port>,
+    /// The signed-in user may write to the app's folder, so a DLL dropped
+    /// there could be loaded by it.
+    #[serde(default)]
+    pub folder_writable: bool,
+}
+
+const PROCESS_PS: &str = r#"
+$me = [Security.Principal.WindowsIdentity]::GetCurrent()
+$sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value } | Where-Object { $_ -ne 'S-1-5-32-544' })
+$out = [System.Collections.ArrayList]::new()
+foreach ($id in @($env:PLONIX_PIDS -split ',' | Where-Object { $_ } | ForEach-Object { [int]$_ })) {
+  $p = Get-Process -Id $id -ErrorAction SilentlyContinue
+  if (-not $p) { continue }
+  $w = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+  $owner = ''; try { $o = Invoke-CimMethod -InputObject $w -MethodName GetOwner -ErrorAction Stop; if ($o.User) { $owner = "$($o.Domain)\$($o.User)" } } catch { }
+  $parent = ''; $ppid = $null
+  if ($w -and $w.ParentProcessId) { $ppid = [int]$w.ParentProcessId; $pp = Get-Process -Id $ppid -ErrorAction SilentlyContinue; if ($pp) { $parent = $pp.ProcessName } }
+  $path = $null; try { $path = $p.Path } catch { }
+  $vi = $null; try { $vi = $p.MainModule.FileVersionInfo } catch { }
+  $sig = $null; if ($path) { try { $sig = Get-AuthenticodeSignature -FilePath $path -ErrorAction Stop } catch { } }
+  $mods = @(); $modErr = ''
+  try { $mods = @($p.Modules | ForEach-Object { [pscustomobject]@{ name = $_.ModuleName; path = $_.FileName; outside = -not "$($_.FileName)".StartsWith($env:SystemRoot, [StringComparison]::OrdinalIgnoreCase) } }) } catch { $modErr = $_.Exception.Message }
+  $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; name = $_.Name; command_line = $_.CommandLine } })
+  $ports = @(Get-NetTCPConnection -OwningProcess $id -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ proto = 'TCP'; address = $_.LocalAddress; port = [int]$_.LocalPort } })
+  $ports += @(Get-NetUDPEndpoint -OwningProcess $id -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ proto = 'UDP'; address = $_.LocalAddress; port = [int]$_.LocalPort } })
+  $writable = $false
+  if ($path) {
+    try {
+      foreach ($a in (Get-Acl -Path (Split-Path $path)).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($a.AccessControlType -eq 'Allow' -and ([int]$a.FileSystemRights -band 6) -and $sids -contains $a.IdentityReference.Value) { $writable = $true; break }
+      }
+    } catch { }
+  }
+  [void]$out.Add([pscustomobject]@{
+    pid = $id; name = $p.ProcessName; path = $path; command_line = $(if ($w) { $w.CommandLine } else { '' })
+    parent_pid = $ppid; parent = $parent; user = $owner
+    started = $(try { $p.StartTime.ToUniversalTime().ToString('o') } catch { '' })
+    company = $(if ($vi) { $vi.CompanyName } else { '' }); product = $(if ($vi) { $vi.ProductName } else { '' }); version = $(if ($vi) { $vi.FileVersion } else { '' })
+    signature = $(if ($sig) { [string]$sig.Status } else { '' }); signer = $(if ($sig -and $sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' })
+    modules = $mods; modules_error = $modErr; children = $kids; listening = $ports; folder_writable = $writable
+  })
+}
+ConvertTo-Json -InputObject @($out) -Compress -Depth 4
+"#;
+
+/// What the app's processes are made of: file, publisher, signature, who
+/// runs it, its modules, children and open ports. Needs no admin rights.
+pub fn processes(target: &Target) -> Result<Vec<ProcessInfo>> {
+    if target.pids.is_empty() {
+        return Ok(vec![]);
+    }
+    let env = [("PLONIX_PIDS", target.pids.iter().take(8).map(u32::to_string).collect::<Vec<_>>().join(","))];
+    let mut out: Vec<ProcessInfo> = parse_list(&powershell(PROCESS_PS, &env, Duration::from_secs(60))?)?;
+    for p in &mut out {
+        p.modules.sort_by(|a, b| b.outside.cmp(&a.outside).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    }
+    Ok(out)
+}
+
+/* ---------------- Watch ---------------- */
+
+/// Where Watch keeps its files: `<home>/windows-apps/watch`.
+pub fn watch_dir(home: &crate::paths::Home) -> PathBuf {
+    home.root.join("windows-apps").join("watch")
+}
+
+/// The elevated helper behind Watch. It traces Windows' own process, file,
+/// registry and network providers in two sessions that take turns every
+/// few seconds (so nothing is lost while one is read), keeps only what the
+/// app's processes and their children did, and appends it to
+/// `activity.jsonl`. Its values are base64 inside the script.
+const WATCH_ELEVATED_PS: &str = r#"
+$ErrorActionPreference = 'Stop'
+$dir = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DIR__'))
+$exe = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__EXE__'))
+$pidText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__PIDS__'))
+$pids = [System.Collections.Generic.HashSet[int]]::new()
+foreach ($x in ($pidText -split ',')) { if ($x) { [void]$pids.Add([int]$x) } }
+$status = Join-Path $dir 'status.json'
+$out = Join-Path $dir 'activity.jsonl'
+$started = ''
+function Say($state, $msg) { ConvertTo-Json -InputObject ([pscustomobject]@{ state = $state; exe = $exe; started = $started; message = "$msg" }) -Compress | Set-Content -Encoding UTF8 -Path $status }
+$providers = @(
+  @('Microsoft-Windows-Kernel-Process', '0x50'),
+  @('Microsoft-Windows-Kernel-File', '0x1c90'),
+  @('Microsoft-Windows-Kernel-Registry', '0xffff'),
+  @('Microsoft-Windows-Kernel-Network', '0x30')
+)
+$keep = @{
+  'Microsoft-Windows-Kernel-Process' = @(1, 2, 5)
+  'Microsoft-Windows-Kernel-File' = @(12, 26, 27, 30)
+  'Microsoft-Windows-Kernel-Registry' = @(1, 2, 3, 5, 6)
+  'Microsoft-Windows-Kernel-Network' = @(12, 15, 28, 31)
+}
+function Start-Session($name, $file) {
+  & logman stop $name -ets *> $null
+  $r = & logman create trace $name -ow -o $file -nb 64 256 -bs 1024 -mode Sequential -max 512 -ets 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "Windows would not start the trace: $r" }
+  foreach ($p in $providers) {
+    $r = & logman update trace $name -p $p[0] $p[1] 0x5 -ets 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "Windows would not trace $($p[0]): $r" }
+  }
+}
+function Read-Trace($file) {
+  if (-not (Test-Path $file)) { return }
+  $xp = '*[System[(' + (($pids | ForEach-Object { "Execution[@ProcessID=$_]" }) -join ' or ') + ')]]'
+  $evs = @()
+  try { $evs = @(Get-WinEvent -Path $file -Oldest -FilterXPath $xp -ErrorAction Stop) }
+  catch { if ("$($_.FullyQualifiedErrorId) $($_.Exception.Message)" -notmatch 'NoMatchingEventsFound|No events were found') { throw } }
+  $lines = [System.Collections.Generic.List[string]]::new()
+  foreach ($e in $evs) {
+    $want = $keep[$e.ProviderName]
+    if ($want -and $want -notcontains $e.Id) { continue }
+    $f = [ordered]@{}
+    foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) { if ($d.Name) { $f[[string]$d.Name] = Plain ([string]$d.'#text') } }
+    if ($e.ProviderName -eq 'Microsoft-Windows-Kernel-Process' -and $e.Id -eq 1 -and $f['ProcessID']) { [void]$pids.Add([int]$f['ProcessID']) }
+    $lines.Add((ConvertTo-Json -InputObject ([pscustomobject]@{ time = $e.TimeCreated.ToUniversalTime().ToString('o'); provider = $e.ProviderName; id = $e.Id; pid = $e.ProcessId; fields = $f }) -Compress -Depth 3))
+  }
+  if ($lines.Count) { [System.IO.File]::AppendAllLines($out, $lines) }
+  Remove-Item -Path $file -Force -ErrorAction SilentlyContinue
+}
+# Device paths (\Device\HarddiskVolume3\...) and registry paths as people write them.
+$drives = @{}
+try {
+  Add-Type -Namespace Plonix -Name Dos -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint QueryDosDevice(string name, System.Text.StringBuilder path, int max);'
+  foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
+    $letter = $d.Name.TrimEnd('\'); $sb = [System.Text.StringBuilder]::new(1024)
+    if ([Plonix.Dos]::QueryDosDevice($letter, $sb, 1024) -gt 0) { $drives[$sb.ToString()] = $letter }
+  }
+} catch { }
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+function Plain($v) {
+  foreach ($k in $drives.Keys) { if ($v.StartsWith($k + '\', [StringComparison]::OrdinalIgnoreCase)) { return $drives[$k] + $v.Substring($k.Length) } }
+  if ($v.StartsWith("\REGISTRY\USER\$sid", [StringComparison]::OrdinalIgnoreCase)) { return 'HKCU' + $v.Substring(15 + $sid.Length) }
+  if ($v.StartsWith('\REGISTRY\MACHINE', [StringComparison]::OrdinalIgnoreCase)) { return 'HKLM' + $v.Substring(17) }
+  if ($v.StartsWith('\REGISTRY\USER', [StringComparison]::OrdinalIgnoreCase)) { return 'HKU' + $v.Substring(14) }
+  return $v
+}
+$names = @('plonix-watch-a', 'plonix-watch-b')
+try {
+  $n = 0; $cur = 0; $file = Join-Path $dir "w$n.etl"
+  Start-Session $names[$cur] $file
+  $started = (Get-Date).ToUniversalTime().ToString('o')
+  Say 'watching' ''
+  $deadline = (Get-Date).AddMinutes(30)
+  while (-not (Test-Path (Join-Path $dir 'stop')) -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 3
+    $n++; $next = 1 - $cur; $nfile = Join-Path $dir "w$n.etl"
+    Start-Session $names[$next] $nfile
+    & logman stop $names[$cur] -ets *> $null
+    Read-Trace $file
+    $cur = $next; $file = $nfile
+  }
+  Say 'reading' ''
+  & logman stop $names[$cur] -ets *> $null
+  Read-Trace $file
+  Say 'done' ''
+} catch { Say 'failed' $_.Exception.Message }
+finally { foreach ($s in $names) { & logman stop $s -ets *> $null } }
+Get-ChildItem -Path $dir -Filter 'w*.etl' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+"#;
+
+/// The Watch helper's script for `exe`'s processes `pids`, in `dir`.
+pub fn watch_helper_script(dir: &Path, exe: &str, pids: &BTreeSet<u32>) -> String {
+    let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s.as_bytes());
+    let pids = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    WATCH_ELEVATED_PS.replace("__DIR__", &b64(&dir.to_string_lossy())).replace("__EXE__", &b64(exe)).replace("__PIDS__", &b64(&pids))
+}
+
+/// Starts watching what the app's running processes do. Shows Windows'
+/// admin prompt; returns once the user answered it.
+pub fn watch_start(dir: &Path, target: &Target, exe: &str) -> Result<Recording> {
+    if target.any() || target.pids.is_empty() {
+        bail!("pick a running app to watch first");
+    }
+    if !valid_exe(exe) {
+        bail!("that is not an app name");
+    }
+    if busy(&helper_status(dir).state) {
+        bail!("Watch is already running");
+    }
+    std::fs::create_dir_all(dir).context("making the watch folder")?;
+    for f in ["stop", "activity.jsonl", "status.json"] {
+        let _ = std::fs::remove_file(dir.join(f));
+    }
+    let asking = Recording { state: "asking".into(), exe: exe.to_string(), ..Default::default() };
+    crate::paths::write_atomic(&dir.join("status.json"), &serde_json::to_vec(&asking)?)?;
+    launch_elevated(dir, &watch_helper_script(dir, exe, &target.pids), exe)
+}
+
+/// Runs a helper script with administrator rights (Windows' admin prompt).
+fn launch_elevated(dir: &Path, script: &str, exe: &str) -> Result<Recording> {
+    let elevated = encode_command(script);
+    match powershell(LDAP_LAUNCH_PS, &[("PLONIX_ELEVATED", elevated)], Duration::from_secs(300)) {
+        Ok(_) => Ok(helper_status(dir)),
+        Err(e) => {
+            let msg = e.to_string();
+            let msg = if msg.to_lowercase().contains("canceled by the user") || msg.to_lowercase().contains("cancelled by the user") {
+                "Windows' admin prompt was declined, so nothing was started".to_string()
+            } else {
+                msg
+            };
+            let failed = Recording { state: "failed".into(), exe: exe.to_string(), message: msg.clone(), ..Default::default() };
+            let _ = crate::paths::write_atomic(&dir.join("status.json"), &serde_json::to_vec(&failed)?);
+            Err(anyhow!(msg))
+        }
+    }
+}
+
+pub fn watch_stop(dir: &Path) -> Result<Recording> {
+    std::fs::write(dir.join("stop"), b"stop").context("asking Watch to stop")?;
+    Ok(helper_status(dir))
+}
+
+/// One event the Watch trace kept.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TraceEvent {
+    pub time: String,
+    #[serde(default)]
+    pub provider: String,
+    pub id: u32,
+    #[serde(default)]
+    pub pid: Option<u32>,
+    #[serde(default)]
+    pub fields: BTreeMap<String, String>,
+}
+
+/// Something the app did, with how often and when.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Activity {
+    /// `file`, `registry`, `network`, `process` or `module`.
+    pub kind: &'static str,
+    /// `opened`, `created`, `deleted`, `set value`, `connected`, ...
+    pub what: &'static str,
+    pub target: String,
+    pub count: u32,
+    pub first: String,
+    pub last: String,
+    pub pids: Vec<u32>,
+}
+
+/// What a trace event says, in words: kind, action and target.
+pub fn classify(e: &TraceEvent) -> Option<(&'static str, &'static str, String)> {
+    let f = |k: &str| e.fields.get(k).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let any = |ks: &[&str]| ks.iter().find_map(|k| f(k));
+    Some(match (e.provider.as_str(), e.id) {
+        ("Microsoft-Windows-Kernel-Process", 1) => ("process", "started", format!("{} (process {})", any(&["ImageName"])?, f("ProcessID").unwrap_or_default())),
+        ("Microsoft-Windows-Kernel-Process", 2) => ("process", "exited", format!("{} (process {})", any(&["ImageName"]).unwrap_or_else(|| "a process".into()), f("ProcessID").unwrap_or_default())),
+        ("Microsoft-Windows-Kernel-Process", 5) => ("module", "loaded", any(&["ImageName"])?),
+        ("Microsoft-Windows-Kernel-File", 12) => ("file", "opened", any(&["FileName"])?),
+        ("Microsoft-Windows-Kernel-File", 30) => ("file", "created", any(&["FileName"])?),
+        ("Microsoft-Windows-Kernel-File", 26) => ("file", "deleted", any(&["FilePath", "FileName"])?),
+        ("Microsoft-Windows-Kernel-File", 27) => ("file", "renamed", any(&["FilePath", "FileName"])?),
+        ("Microsoft-Windows-Kernel-Registry", id @ (1 | 2 | 3 | 5 | 6)) => {
+            let key = any(&["RelativeName", "KeyName", "BaseName"])?;
+            let target = match f("ValueName") {
+                Some(v) if id >= 5 => format!("{key} \u{203a} {v}"),
+                _ => key,
+            };
+            let what = match id {
+                1 => "created key",
+                2 => "opened key",
+                3 => "deleted key",
+                5 => "set value",
+                _ => "deleted value",
+            };
+            ("registry", what, target)
+        }
+        ("Microsoft-Windows-Kernel-Network", id @ (12 | 15 | 28 | 31)) => {
+            let accepted = id == 15 || id == 31;
+            let (addr, port) = if accepted { (any(&["saddr"])?, f("sport").unwrap_or_default()) } else { (any(&["daddr"])?, f("dport").unwrap_or_default()) };
+            let at = if addr.contains(':') { format!("[{addr}]:{port}") } else { format!("{addr}:{port}") };
+            ("network", if accepted { "accepted" } else { "connected" }, if accepted { format!("from {at}") } else { at })
+        }
+        _ => return None,
+    })
+}
+
+/// The trace's events grouped by what was done to what, in the order each
+/// was first seen.
+pub fn group_activity(events: &[TraceEvent]) -> Vec<Activity> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut rows: Vec<Activity> = vec![];
+    let mut at: BTreeMap<(&'static str, &'static str, String), usize> = BTreeMap::new();
+    for e in events {
+        // The two sessions overlap for a moment; drop what both saw.
+        if !seen.insert(format!("{}|{}|{}|{:?}|{:?}", e.time, e.provider, e.id, e.pid, e.fields)) {
+            continue;
+        }
+        let Some((kind, what, target)) = classify(e) else { continue };
+        let key = (kind, what, target.to_lowercase());
+        match at.get(&key) {
+            Some(&i) => {
+                let r = &mut rows[i];
+                r.count += 1;
+                if e.time > r.last {
+                    r.last = e.time.clone();
+                }
+                if let Some(p) = e.pid
+                    && !r.pids.contains(&p)
+                {
+                    r.pids.push(p);
+                }
+            }
+            None => {
+                at.insert(key, rows.len());
+                rows.push(Activity { kind, what, target, count: 1, first: e.time.clone(), last: e.time.clone(), pids: e.pid.into_iter().collect() });
+            }
+        }
+    }
+    rows
+}
+
+/// Everything the current or last Watch kept.
+pub fn watch_events(dir: &Path) -> Vec<TraceEvent> {
+    let Ok(text) = std::fs::read_to_string(dir.join("activity.jsonl")) else { return vec![] };
+    text.lines().filter_map(|l| serde_json::from_str(l.trim().trim_start_matches('\u{feff}')).ok()).collect()
 }
 
 #[cfg(test)]
@@ -1186,6 +1580,47 @@ mod tests {
     }
 
     #[test]
+    fn groups_what_the_app_did() {
+        let ev = |provider: &str, id: u32, time: &str, fields: &[(&str, &str)]| TraceEvent {
+            time: time.into(),
+            provider: format!("Microsoft-Windows-Kernel-{provider}"),
+            id,
+            pid: Some(42),
+            fields: fields.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        };
+        let open = ev("File", 12, "t1", &[("FileName", r"\Device\HarddiskVolume3\Users\maya\AppData\Roaming\Acme\config.ini")]);
+        let events = vec![
+            open.clone(),
+            open.clone(),
+            ev("File", 12, "t3", &[("FileName", r"\Device\HarddiskVolume3\Users\maya\AppData\Roaming\Acme\Config.ini")]),
+            ev("Registry", 5, "t4", &[("KeyName", r"\REGISTRY\USER\S-1-5-21\Software\Acme"), ("ValueName", "LastServer")]),
+            ev("Network", 12, "t5", &[("daddr", "10.0.0.5"), ("dport", "443")]),
+            ev("Process", 1, "t6", &[("ProcessID", "77"), ("ImageName", r"\Device\HarddiskVolume3\Windows\System32\cmd.exe")]),
+            ev("File", 99, "t7", &[("FileName", "x")]),
+        ];
+        let rows = group_activity(&events);
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert_eq!((rows[0].kind, rows[0].what, rows[0].count, rows[0].last.as_str()), ("file", "opened", 2, "t3"), "the overlap's copy is dropped and case is ignored");
+        assert_eq!(rows[1].target, "\\REGISTRY\\USER\\S-1-5-21\\Software\\Acme \u{203a} LastServer");
+        assert_eq!((rows[2].kind, rows[2].target.as_str()), ("network", "10.0.0.5:443"));
+        assert_eq!((rows[3].kind, rows[3].what), ("process", "started"));
+    }
+
+    #[test]
+    fn the_watch_helper_carries_its_values_as_base64_only() {
+        let s = watch_helper_script(Path::new(r"C:\Users\o'neil\.plonix\windows-apps\watch"), "Thick'.exe", &[42, 7].into());
+        assert!(!s.contains("o'neil") && !s.contains("Thick'") && !s.contains("__PIDS__"));
+    }
+
+    #[test]
+    fn reads_process_details() {
+        let p = parse_list::<ProcessInfo>(r#"{"pid":42,"name":"AcmeLedger","path":"C:\\Acme\\AcmeLedger.exe","command_line":"\"C:\\Acme\\AcmeLedger.exe\" --server ledger","parent_pid":880,"parent":"explorer","user":"CORP\\maya","started":"2026-01-01T00:00:00Z","company":"Acme","product":"Ledger","version":"4.2","signature":"NotSigned","signer":"","modules":{"name":"ledgercore.dll","path":"C:\\Acme\\ledgercore.dll","outside":true},"modules_error":"","children":[],"listening":[{"proto":"TCP","address":"127.0.0.1","port":5050}],"folder_writable":true}"#).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].modules[0].name, "ledgercore.dll", "one module comes as an object, not a list");
+        assert!(p[0].folder_writable && p[0].listening[0].port == 5050);
+    }
+
+    #[test]
     fn reads_a_finished_recording() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(ldap_status(dir.path()).state, "");
@@ -1207,6 +1642,7 @@ mod tests {
         #[test]
         fn every_script_parses() {
             let helper = ldap_helper_script(Path::new(r"C:\Temp\plonix"), "x.exe");
+            let watch = watch_helper_script(Path::new(r"C:\Temp\plonix"), "x.exe", &[4].into());
             for (name, script) in [
                 ("apps", APPS_PS),
                 ("events", EVENTS_PS),
@@ -1219,11 +1655,55 @@ mod tests {
                 ("enroll", ENROLL_PS),
                 ("ldap launch", LDAP_LAUNCH_PS),
                 ("ldap helper", helper.as_str()),
+                ("process", PROCESS_PS),
+                ("watch helper", watch.as_str()),
             ] {
                 let check = "$e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:PLONIX_SCRIPT, [ref]$null, [ref]$e); @($e).Count";
                 let out = powershell(check, &[("PLONIX_SCRIPT", script.to_string())], Duration::from_secs(60)).unwrap();
                 assert_eq!(out.trim(), "0", "{name} has syntax errors");
             }
+        }
+
+        #[test]
+        fn reads_its_own_process() {
+            let me = Target { name: "plonix-core".into(), pids: [std::process::id()].into() };
+            let p = processes(&me).unwrap();
+            assert_eq!(p.len(), 1);
+            assert!(p[0].path.to_lowercase().ends_with(".exe") && !p[0].command_line.is_empty(), "{:?}", p[0]);
+            assert!(p[0].modules.iter().any(|m| m.name.eq_ignore_ascii_case("kernel32.dll")), "{}", p[0].modules_error);
+        }
+
+        /// The CI runner is an administrator, so the Watch helper runs
+        /// here directly, without the admin prompt.
+        #[test]
+        fn watch_sees_files_an_app_opens() {
+            use std::os::windows::process::CommandExt;
+            let dir = tempfile::tempdir().unwrap();
+            let mark = dir.path().join("plonix-watch-mark.txt");
+            let script = "Start-Sleep -Seconds 6; Set-Content -Path $env:PLONIX_MARK -Value hi; New-Item -Path HKCU:\\Software\\PlonixWatchTest -Force | Out-Null; Set-ItemProperty -Path HKCU:\\Software\\PlonixWatchTest -Name Seen -Value 1; Start-Sleep -Seconds 8";
+            let mut app = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .env("PLONIX_MARK", &mark)
+                .creation_flags(0x0800_0000)
+                .spawn()
+                .unwrap();
+            let target = Target { name: "powershell".into(), pids: [app.id()].into() };
+            let wdir = dir.path().join("watch");
+            std::fs::create_dir_all(&wdir).unwrap();
+            let helper = watch_helper_script(&wdir, "powershell.exe", &target.pids);
+            let runner = std::thread::spawn(move || powershell(&helper, &[], Duration::from_secs(120)));
+            std::thread::sleep(Duration::from_secs(20));
+            watch_stop(&wdir).unwrap();
+            let out = runner.join().unwrap();
+            let _ = app.kill();
+            let _ = std::process::Command::new("reg").args(["delete", r"HKCU\Software\PlonixWatchTest", "/f"]).output();
+            let status = helper_status(&wdir);
+            assert_eq!(status.state, "done", "{status:?} {out:?}");
+            let rows = group_activity(&watch_events(&wdir));
+            let kinds: BTreeSet<&str> = rows.iter().map(|r| r.kind).collect();
+            eprintln!("watch saw {} rows of {kinds:?}", rows.len());
+            assert!(rows.iter().any(|r| r.kind == "file" && r.target.to_lowercase().contains("plonix-watch-mark")), "{:#?}", rows.iter().take(40).collect::<Vec<_>>());
+            assert!(rows.iter().any(|r| r.kind == "registry" && r.target.contains("PlonixWatchTest")), "no registry rows: {kinds:?}");
         }
 
         #[test]

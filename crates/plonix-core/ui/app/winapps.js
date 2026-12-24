@@ -10,9 +10,10 @@
    reaches another machine on the user's behalf.
    ====================================================================== */
 
-const WA = { tab: 'events', app: '', apps: null, minutes: 60, logs: null, q: '', certScope: 'mine', open: null, seen: new Map(), timer: null, busy: false };
+const WA = { tab: 'process', pid: null, kind: 'all', allMods: false, app: '', apps: null, minutes: 60, logs: null, q: '', certScope: 'mine', open: null, seen: new Map(), timer: null, busy: false };
 
 const WA_TABS = [
+  ['process', 'Process'],
   ['events', 'Events'],
   ['ldap', 'LDAP'],
   ['smb', 'SMB'],
@@ -92,7 +93,7 @@ function waShow() {
   const body = $('#wabody');
   if (!body) return;
   clear(body, h('div', { class: 'muted waload', text: 'Reading Windows…' }));
-  ({ events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
+  ({ process: waProcess, events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
 }
 
 /** Keeps a tab fresh while it is on show. */
@@ -123,6 +124,128 @@ function waFind(placeholder, onq) {
 }
 
 const waHas = (q, ...parts) => !q || parts.join(' ').toLowerCase().includes(q.toLowerCase());
+
+/* ---- Process ---- */
+
+const WA_KINDS = { all: 'All', file: 'Files', registry: 'Registry', network: 'Network', process: 'Processes', module: 'Modules' };
+
+async function waProcess(body) {
+  if (!WA.app) return clear(body, h('div', { class: 'empty' }, h('h3', { text: 'Pick an app' }), h('p', { text: 'Choose a running app at the top to see what it is made of and watch what it does.' })));
+  let d, w;
+  try {
+    [d, w] = await Promise.all([api('/api/winapps/process?app=' + encodeURIComponent(WA.app)), api('/api/winapps/watch')]);
+  } catch (e) {
+    return waFail(body, e);
+  }
+  if (!d.processes.length) return clear(body, waNone(`${waExe()} is not running. Start it, then press ↻.`));
+  const procs = d.processes;
+  if (!procs.some((p) => p.pid === WA.pid)) WA.pid = procs[0].pid;
+  const p = procs.find((x) => x.pid === WA.pid);
+  const signed = p.signature === 'Valid';
+  const facts = [
+    ['File', p.path],
+    ['Publisher', [p.company, p.product, p.version].filter(Boolean).join(' · ')],
+    ['Signed', signed ? waCn(p.signer) || 'Yes' : p.signature ? p.signature.replace(/([a-z])([A-Z])/g, '$1 $2') : ''],
+    ['Runs as', p.user],
+    ['Started', waTime(p.started)],
+    ['Parent', p.parent ? `${p.parent} ${p.parent_pid}` : ''],
+    ['Command line', p.command_line],
+  ].filter(([, v]) => v);
+  const outside = p.modules.filter((m) => m.outside);
+  const mods = WA.allMods ? p.modules : outside;
+  clear(
+    body,
+    h(
+      'div',
+      { class: 'wactl' },
+      procs.length > 1 ? h('select', { onchange: (e) => ((WA.pid = +e.target.value), waShow()) }, procs.map((x) => h('option', { value: x.pid, selected: x.pid === WA.pid, text: `Process ${x.pid}` }))) : null,
+      h('span', { class: 'watags' }, !signed ? h('span', { class: 'tag bad', text: 'Not signed' }) : h('span', { class: 'tag in', text: 'Signed' }), p.folder_writable ? h('span', { class: 'tag bad', text: 'Its folder is writable by you', title: 'A DLL you drop next to the app could be loaded by it' }) : null),
+    ),
+    h('div', { class: 'wakv wafacts' }, facts.flatMap(([k, v]) => [h('span', { class: 'muted', text: k }), h('span', { class: 'mono', text: v })])),
+    waWatch(body, w),
+    waSection(
+      'Modules',
+      p.modules.length || null,
+      p.modules_error ? waNone(`Windows would not list them: ${p.modules_error}`) : null,
+      p.modules.length ? h('label', { class: 'muted fine wachk' }, h('input', { type: 'checkbox', checked: !WA.allMods, onchange: (e) => ((WA.allMods = !e.target.checked), waShow()) }), ` Only from outside Windows (${outside.length})`) : null,
+      mods.length ? waTable(['Module', 'Path'], mods.map((m) => [m.name, h('span', { class: 'mono', text: m.path })]), 'wamods') : null,
+    ),
+    p.children.length ? waSection('Child processes', p.children.length, waTable(['Process', 'Command line'], p.children.map((c) => [h('span', {}, c.name, h('span', { class: 'muted', text: ' ' + c.pid })), h('span', { class: 'mono', text: c.command_line })]))) : null,
+    p.listening.length ? waSection('Listening', p.listening.length, waTable(['Protocol', 'Address', 'Port'], p.listening.map((l) => [l.proto, h('span', { class: 'mono', text: l.address }), l.port]))) : null,
+  );
+  const live = ['asking', 'watching', 'reading'].includes((w.status || {}).state);
+  if (live) waAgain(body, 2000, () => waProcess(body));
+}
+
+function waWatch(body, w) {
+  const st = w.status || {};
+  const mine = st.exe && st.exe.toLowerCase() === waExe().toLowerCase();
+  const head = h(
+    'div',
+    { class: 'warec' },
+    st.state === 'watching'
+      ? [h('span', { class: 'cbpill listening' }, h('span', { class: 'cbdot' }), `Watching ${st.exe}`), h('button', { class: 'btn sm primary', text: 'Stop', onclick: () => waWatchStop(body) })]
+      : st.state === 'asking'
+        ? h('span', { class: 'muted', text: 'Waiting for Windows’ admin prompt…' })
+        : st.state === 'reading'
+          ? h('span', { class: 'muted', text: 'Reading the last few seconds…' })
+          : [
+              h('button', { class: 'btn sm primary', id: 'wawatch', text: 'Watch', disabled: WA.busy, title: `See every file, registry key, connection and process ${waExe()} touches. Windows asks for admin rights once.`, onclick: () => waWatchStart(body) }),
+              h('span', { class: 'muted fine', text: 'Windows asks for admin rights once.' }),
+              st.state === 'failed' ? h('span', { class: 'rerr inline', text: st.message }) : null,
+            ],
+  );
+  const rows = mine ? w.activity : [];
+  const list = h('div', { class: 'walist' });
+  const draw = () => {
+    const shown = rows.filter((r) => (WA.kind === 'all' || r.kind === WA.kind) && waHas(WA.q, r.target, r.what));
+    clear(
+      list,
+      shown.length
+        ? waTable(
+            ['Kind', 'What', 'Target', 'Times', 'Last'],
+            shown.slice(-800).reverse().map((r) => [WA_KINDS[r.kind] || r.kind, r.what, h('span', { class: 'mono', text: r.target, title: r.target }), r.count, h('span', { class: 'mono nowrap', text: waTime(r.last) })]),
+            'waact',
+          )
+        : waNone(rows.length ? 'Nothing matches.' : st.state === 'watching' ? `Use ${st.exe}; what it does shows up here.` : ''),
+    );
+  };
+  const counts = {};
+  rows.forEach((r) => (counts[r.kind] = (counts[r.kind] || 0) + 1));
+  WA.kind = WA.kind || 'all';
+  const ctl = rows.length
+    ? h(
+        'div',
+        { class: 'wactl' },
+        h('div', { class: 'seg wseg sm' }, Object.entries(WA_KINDS).filter(([k]) => k === 'all' || counts[k]).map(([k, label]) => h('button', { class: WA.kind === k ? 'on' : '', text: `${label} ${k === 'all' ? rows.length : counts[k]}`, onclick: () => ((WA.kind = k), waShow()) }))),
+        waFind('Find in what it did', draw),
+      )
+    : null;
+  const sec = waSection('Activity', rows.length || null, head, ctl, list);
+  draw();
+  return sec;
+}
+
+async function waWatchStart(body) {
+  WA.busy = true;
+  waShow();
+  try {
+    await api('/api/winapps/watch/start', { method: 'POST', body: { app: waExe() } });
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+  WA.busy = false;
+  if (body.isConnected) waShow();
+}
+
+async function waWatchStop(body) {
+  try {
+    await api('/api/winapps/watch/stop', { method: 'POST' });
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+  if (body.isConnected) waShow();
+}
 
 /* ---- Events ---- */
 
