@@ -2480,12 +2480,24 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 .wasecrets td:nth-child(1) { word-break: break-all; white-space: normal; }
 .wasecrets td:nth-child(3) { word-break: break-all; white-space: normal; }
 .wasecrets th:nth-child(4) { width: 120px; }
+.watl th:nth-child(1) { width: 90px; }
+.watl th:nth-child(2) { width: 60px; }
+.watl th:nth-child(3) { width: 110px; }
+.watl td:nth-child(5) { white-space: normal; word-break: break-all; }
+.dmpath { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.dmpath .wasave { margin-left: auto; }
+.dmright { font-size: 11.5px; }
+.chip.dmgoal { color: var(--fg); border-color: color-mix(in srgb, var(--crit) 55%, transparent); background: color-mix(in srgb, var(--crit) 10%, transparent); }
+.dmtarget { width: 220px; }
 .dmhot { color: var(--crit); font-weight: 600; }
 .dmhead { cursor: pointer; }
 .dmform { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 10px; align-items: center; max-width: 820px; }
 .dmform input { width: 100%; min-width: 0; }
 .dmshares td:nth-child(1) { white-space: normal; word-break: break-all; }
 .dmshares td:nth-child(3) { white-space: normal; word-break: break-all; }
+.wapipein { width: 100%; min-height: 90px; margin-top: 6px; box-sizing: border-box; }
+.wapipeout { margin-top: 6px; max-width: 560px; }
+.wapipe { cursor: pointer; }
 .wachips { display: inline-flex; gap: 5px; flex-wrap: wrap; }
 .wachips .chip { cursor: pointer; font: inherit; font-size: 11.5px; }
 .wachips .chip.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }

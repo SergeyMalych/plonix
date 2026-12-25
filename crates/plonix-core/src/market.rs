@@ -71,6 +71,8 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("skills/check-scope.md", include_str!("../../../store/skills/check-scope.md")),
     ("skills/draft-finding.md", include_str!("../../../store/skills/draft-finding.md")),
     ("skills/api-inventory.md", include_str!("../../../store/skills/api-inventory.md")),
+    ("skills/desktop-app-test.md", include_str!("../../../store/skills/desktop-app-test.md")),
+    ("skills/domain-assessment.md", include_str!("../../../store/skills/domain-assessment.md")),
     ("extensions/graphql-explorer.json", include_str!("../../../store/extensions/graphql-explorer.json")),
     ("extensions/security-headers.plonixext", include_str!("../../../store/extensions/security-headers.plonixext")),
     ("extensions/secret-sweep.plonixext", include_str!("../../../store/extensions/secret-sweep.plonixext")),
@@ -183,13 +185,43 @@ fn inject_builtin_tools(index: &mut Index, trust: &Trust) {
     if !official {
         return;
     }
-    for p in builtin_tool_packages() {
+    for p in builtin_tool_packages().into_iter().chain(builtin_skill_packages()) {
         if !index.packages.iter().any(|x| x.name == p.name) {
             index.packages.push(p);
         }
     }
     // Listings a built-in tool now does the work of.
     index.packages.retain(|p| !SUPERSEDED.contains(&p.name.as_str()));
+}
+
+/// Skills that ship inside Plonix and are not in the signed index (adding
+/// one needs no new signature), like the built-in tools.
+const BUILTIN_SKILLS: &[&str] = &["skills/desktop-app-test.md", "skills/domain-assessment.md"];
+
+fn builtin_skill_packages() -> Vec<Package> {
+    BUILTIN_SKILLS
+        .iter()
+        .filter_map(|url| {
+            let bytes = SNAPSHOT.iter().find(|(p, _)| p == url)?.1.as_bytes();
+            let sk = skill::parse(bytes).ok()?;
+            // The Windows skills read the Windows tools, so other systems never list them.
+            if !crate::winapps::AVAILABLE {
+                return None;
+            }
+            Some(Package {
+                name: sk.name,
+                kind: Kind::Skill,
+                version: sk.version,
+                description: sk.description,
+                author: sk.author,
+                url: url.to_string(),
+                sha256: sha256_hex(bytes),
+                homepage: String::new(),
+                about: vec![],
+                requires: vec![],
+            })
+        })
+        .collect()
 }
 
 /// Catalog entries that a built-in tool replaced: the GraphQL tool does what
@@ -371,7 +403,7 @@ impl Catalog {
         let builtin = (p.kind == Kind::Platform).then(|| platform::BUILTIN.iter().find(|(n, _)| *n == p.name).map(|(_, t)| *t)).flatten();
         // A built-in tool is listed with the snapshot's checksum, so it comes from the snapshot, never from a remote Market.
         let builtin = builtin.or_else(|| {
-            (p.kind == Kind::Tool && BUILTIN_TOOLS.iter().any(|(url, _)| *url == p.url))
+            ((p.kind == Kind::Tool && BUILTIN_TOOLS.iter().any(|(url, _)| *url == p.url)) || (p.kind == Kind::Skill && BUILTIN_SKILLS.contains(&p.url.as_str())))
                 .then(|| SNAPSHOT.iter().find(|(path, text)| *path == p.url && sha256_hex(text.as_bytes()) == p.sha256).map(|(_, t)| *t))
                 .flatten()
         });
@@ -1837,6 +1869,11 @@ mod tests {
         assert!(official().index.get("graphql").is_some());
         assert_eq!(official().index.get("windows-apps").is_some(), cfg!(windows), "Windows apps is listed on Windows only");
         assert_eq!(official().index.get("domain").is_some(), cfg!(windows), "Domain is listed on Windows only");
+        for url in BUILTIN_SKILLS {
+            let bytes = SNAPSHOT.iter().find(|(p, _)| p == url).unwrap().1.as_bytes();
+            let sk = skill::parse(bytes).unwrap_or_else(|e| panic!("{url}: {e}"));
+            assert_eq!(official().index.get(&sk.name).is_some(), cfg!(windows), "{url} is listed on Windows only");
+        }
         let raw = registry::parse(SNAPSHOT[0].1.as_bytes()).unwrap();
         let mut cat = official();
         cat.index.packages.push(raw.packages.iter().find(|p| p.name == "graphql-explorer").unwrap().clone());
