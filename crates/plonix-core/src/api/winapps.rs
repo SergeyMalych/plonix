@@ -19,6 +19,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/winapps/watch", get(watch))
         .route("/api/winapps/watch/start", post(watch_start))
         .route("/api/winapps/watch/stop", post(watch_stop))
+        .route("/api/winapps/hooks", get(hooks))
+        .route("/api/winapps/hooks/download", post(hooks_download))
+        .route("/api/winapps/hooks/start", post(hooks_start))
+        .route("/api/winapps/hooks/stop", post(hooks_stop))
         .route("/api/winapps/smb", get(smb))
         .route("/api/winapps/certs", get(certs))
         .route("/api/winapps/adcs", get(adcs))
@@ -263,4 +267,68 @@ async fn watch_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response 
     }
     let dir = winapps::watch_dir(&s.home);
     blocking(move || winapps::watch_stop(&dir)).await
+}
+
+// ---- hooks inside the app (Frida) ---------------------------------------------
+
+/// Whether hooks can run, the download, the session and its calls.
+async fn hooks(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let (status, calls) = crate::hooks::calls();
+    Json(json!({
+        "available": crate::hooks::available(),
+        "frida": crate::hooks::installed(&s.home),
+        "version": crate::hooks::VERSION,
+        "size": crate::hooks::SIZE,
+        "download": crate::hooks::download_progress(),
+        "groups": crate::hooks::GROUPS.iter().map(|(k, label)| json!({ "key": k, "label": label })).collect::<Vec<_>>(),
+        "defaults": crate::hooks::DEFAULT_GROUPS,
+        "status": status,
+        "calls": calls,
+    }))
+    .into_response()
+}
+
+async fn hooks_download(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    if !crate::hooks::available() {
+        return err(StatusCode::BAD_REQUEST, "unsupported", "hooks need Windows on an x64 PC");
+    }
+    Json(json!({ "download": crate::hooks::start_install(&s.home) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct HookBody {
+    app: String,
+    pid: u32,
+    #[serde(default)]
+    groups: Vec<String>,
+}
+
+/// Hooks into one process of the picked app, never any other process.
+async fn hooks_start(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<HookBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let home = s.home.clone();
+    blocking(move || {
+        let t = target(&b.app)?;
+        if b.app.trim().is_empty() || !t.pids.contains(&b.pid) {
+            anyhow::bail!("that process is not part of {}", b.app);
+        }
+        let groups = if b.groups.is_empty() { crate::hooks::DEFAULT_GROUPS.iter().map(|g| g.to_string()).collect() } else { b.groups };
+        crate::hooks::start(&home, b.pid, &b.app, &groups)
+    })
+    .await
+}
+
+async fn hooks_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(crate::hooks::stop).await
 }
