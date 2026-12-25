@@ -19,6 +19,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/winapps/watch", get(watch))
         .route("/api/winapps/watch/start", post(watch_start))
         .route("/api/winapps/watch/stop", post(watch_stop))
+        .route("/api/winapps/checks", get(checks))
+        .route("/api/winapps/secrets", get(secrets))
+        .route("/api/winapps/proxy", get(proxy).post(proxy_set))
+        .route("/api/winapps/proxy/trust", post(proxy_trust))
         .route("/api/winapps/hooks", get(hooks))
         .route("/api/winapps/hooks/download", post(hooks_download))
         .route("/api/winapps/hooks/start", post(hooks_start))
@@ -35,6 +39,11 @@ fn gate(s: &AppState, caller: &MaybeCaller) -> Option<Response> {
     if let Some(r) = user_only(caller) {
         return Some(r);
     }
+    gate_read(s)
+}
+
+/// For reads agents may make too (the engine checks the agent's access).
+fn gate_read(s: &AppState) -> Option<Response> {
     let demo = this_project(s).is_some_and(|p| p.file.demo);
     if !demo && !crate::tool::ToolLibrary::new(&s.home).enabled_features().contains(winapps::FEATURE) {
         return Some(err(StatusCode::NOT_FOUND, "not_installed", "install Windows apps from the Market first"));
@@ -65,8 +74,8 @@ fn target(app: &str) -> anyhow::Result<Target> {
     Target::find(app)
 }
 
-async fn apps(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn apps(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(|| Ok(json!({ "apps": winapps::apps()? }))).await
@@ -86,8 +95,8 @@ fn cached_logs() -> anyhow::Result<Vec<winapps::Log>> {
     Ok(logs)
 }
 
-async fn logs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn logs(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(|| Ok(json!({ "logs": cached_logs()? }))).await
@@ -108,8 +117,8 @@ fn default_minutes() -> u32 {
     60
 }
 
-async fn events(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<EventParams>) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn events(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<EventParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(move || {
@@ -124,8 +133,8 @@ async fn events(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<
     .await
 }
 
-async fn ldap(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn ldap(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     let dir = winapps::ldap_dir(&s.home);
@@ -166,8 +175,8 @@ async fn ldap_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response {
     blocking(move || winapps::ldap_stop(&dir)).await
 }
 
-async fn smb(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn smb(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(move || {
@@ -188,15 +197,15 @@ async fn smb(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<App
     .await
 }
 
-async fn certs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn certs(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(|| Ok(json!({ "certs": winapps::certs()? }))).await
 }
 
-async fn adcs(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn adcs(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(|| {
@@ -223,8 +232,8 @@ async fn adcs_request(State(s): State<AppState>, caller: MaybeCaller, Json(b): J
     blocking(move || winapps::enroll(&b.template)).await
 }
 
-async fn process(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn process(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<AppParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     blocking(move || {
@@ -235,8 +244,8 @@ async fn process(State(s): State<AppState>, caller: MaybeCaller, Query(p): Query
 }
 
 /// What Watch saw so far, grouped, and whether it is still watching.
-async fn watch(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn watch(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     let dir = winapps::watch_dir(&s.home);
@@ -272,8 +281,8 @@ async fn watch_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response 
 // ---- hooks inside the app (Frida) ---------------------------------------------
 
 /// Whether hooks can run, the download, the session and its calls.
-async fn hooks(State(s): State<AppState>, caller: MaybeCaller) -> Response {
-    if let Some(r) = gate(&s, &caller) {
+async fn hooks(State(s): State<AppState>, _caller: MaybeCaller) -> Response {
+    if let Some(r) = gate_read(&s) {
         return r;
     }
     let (status, calls) = crate::hooks::calls();
@@ -331,4 +340,115 @@ async fn hooks_stop(State(s): State<AppState>, caller: MaybeCaller) -> Response 
         return r;
     }
     blocking(crate::hooks::stop).await
+}
+
+// ---- checks, secrets at rest, app traffic ------------------------------------
+
+#[derive(Deserialize, Default)]
+struct PidParams {
+    #[serde(default)]
+    app: String,
+    #[serde(default)]
+    pid: Option<u32>,
+}
+
+/// The process the checks are for: `pid` when given, else the app's first.
+fn one_process(p: &PidParams) -> anyhow::Result<winapps::ProcessInfo> {
+    if p.app.trim().is_empty() {
+        anyhow::bail!("pick an app first");
+    }
+    let t = target(&p.app)?;
+    let mut procs = winapps::processes(&t)?;
+    let i = p.pid.and_then(|pid| procs.iter().position(|x| x.pid == pid)).unwrap_or(0);
+    if procs.is_empty() {
+        anyhow::bail!("{} is not running", p.app);
+    }
+    Ok(procs.swap_remove(i))
+}
+
+/// Secrets found per process, kept a few minutes: reading the folders takes time.
+static SECRETS: Mutex<Option<(u32, Instant, Vec<crate::appcheck::Secret>)>> = Mutex::new(None);
+
+fn secrets_for(p: &winapps::ProcessInfo, fresh: bool) -> anyhow::Result<Vec<crate::appcheck::Secret>> {
+    if !fresh
+        && let Some((pid, at, found)) = SECRETS.lock().unwrap().as_ref()
+        && *pid == p.pid
+        && at.elapsed() < Duration::from_secs(300)
+    {
+        return Ok(found.clone());
+    }
+    let found = crate::appcheck::secrets(p)?;
+    *SECRETS.lock().unwrap() = Some((p.pid, Instant::now(), found.clone()));
+    Ok(found)
+}
+
+/// The checks for one of the app's processes.
+async fn checks(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<PidParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
+        return r;
+    }
+    blocking(move || {
+        let proc = one_process(&p)?;
+        let extra = crate::appcheck::extra(&proc)?;
+        let secrets = secrets_for(&proc, false).ok().map(|v| v.len());
+        Ok(json!({ "pid": proc.pid, "exe": proc.name, "checks": crate::appcheck::build(&proc, &extra, secrets) }))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct SecretParams {
+    #[serde(default)]
+    app: String,
+    #[serde(default)]
+    pid: Option<u32>,
+    #[serde(default)]
+    fresh: bool,
+}
+
+/// Secrets the app keeps in its folders, registry keys and saved credentials.
+async fn secrets(State(s): State<AppState>, _caller: MaybeCaller, Query(p): Query<SecretParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
+        return r;
+    }
+    blocking(move || {
+        let proc = one_process(&PidParams { app: p.app, pid: p.pid })?;
+        Ok(json!({ "pid": proc.pid, "secrets": secrets_for(&proc, p.fresh)? }))
+    })
+    .await
+}
+
+/// Whether this Windows user's proxy points at Plonix, and Plonix's certificate is trusted.
+async fn proxy(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let (home, addr) = (s.home.clone(), s.proxy_addr());
+    blocking(move || Ok(json!({ "proxy": addr, "state": crate::appcheck::proxy_state(&home, &addr)? }))).await
+}
+
+#[derive(Deserialize)]
+struct ProxyBody {
+    on: bool,
+}
+
+/// Points apps at Plonix, or puts the earlier proxy back. The person's button only.
+async fn proxy_set(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<ProxyBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let (home, addr) = (s.home.clone(), s.proxy_addr());
+    if b.on && addr.is_empty() {
+        return err(StatusCode::CONFLICT, "no_proxy", "Plonix's proxy is not running");
+    }
+    blocking(move || Ok(json!({ "proxy": addr, "state": crate::appcheck::set_proxy(&home, &addr, b.on)? }))).await
+}
+
+/// Trusts Plonix's certificate for this Windows user; Windows asks to confirm.
+async fn proxy_trust(State(s): State<AppState>, caller: MaybeCaller) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    let (home, addr) = (s.home.clone(), s.proxy_addr());
+    blocking(move || Ok(json!({ "proxy": addr, "state": crate::appcheck::trust_ca(&home, &addr)? }))).await
 }

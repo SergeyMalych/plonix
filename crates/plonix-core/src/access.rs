@@ -99,6 +99,8 @@ pub enum Group {
     Users,
     /// Suggesting edits to a Bench draft, for the user to review.
     Bench,
+    /// Windows apps and the domain, as the Windows apps tool reads them.
+    Windows,
     /// Sending in-scope requests. Only in Yolo mode, which is its switch.
     Send,
 }
@@ -114,6 +116,7 @@ impl Group {
         (Group::Scan, "Scan detectors, tactics and suggested profiles"),
         (Group::Users, "Saved users by name (never their tokens or cookies) and the last Access check"),
         (Group::Bench, "Suggest requests and edits on the Bench (you review them and send them yourself)"),
+        (Group::Windows, "Windows apps: checks, processes, hooks, events, secrets at rest, LDAP, SMB and certificates"),
     ];
 }
 
@@ -143,6 +146,18 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/graphql", "GraphQL endpoints and the operations seen on each, with who sent them", Group::Traffic),
     cap("/api/graphql/schema", "The schema behind a GraphQL endpoint, with how often traffic used each field", Group::Traffic),
     cap("/api/graphql/access", "The last GraphQL access check the user ran on an endpoint", Group::Users),
+    cap("/api/winapps/apps", "Running Windows apps", Group::Windows),
+    cap("/api/winapps/checks", "Checks for a Windows app", Group::Windows),
+    cap("/api/winapps/process", "What a Windows app is made of", Group::Windows),
+    cap("/api/winapps/watch", "What Watch saw a Windows app do", Group::Windows),
+    cap("/api/winapps/hooks", "Calls hooked inside a Windows app", Group::Windows),
+    cap("/api/winapps/secrets", "Secrets a Windows app keeps at rest", Group::Windows),
+    cap("/api/winapps/logs", "Windows event logs", Group::Windows),
+    cap("/api/winapps/events", "Windows events for an app", Group::Windows),
+    cap("/api/winapps/ldap", "LDAP servers and searches of an app", Group::Windows),
+    cap("/api/winapps/smb", "SMB shares, sessions and named pipes", Group::Windows),
+    cap("/api/winapps/certs", "Certificates on this PC", Group::Windows),
+    cap("/api/winapps/adcs", "The domain's certificate services and templates", Group::Windows),
     cap("/api/agents", "This access policy", Group::Basics),
     cap("/api/skills", "Skills: playbooks for jobs in Plonix", Group::Basics),
     cap("/api/skills/{name}", "Skills: playbooks for jobs in Plonix", Group::Basics),

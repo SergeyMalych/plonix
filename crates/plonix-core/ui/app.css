@@ -2467,6 +2467,19 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 .waact th:nth-child(2) { width: 110px; }
 .waact th:nth-child(4) { width: 60px; }
 .waact td:nth-child(3) { white-space: normal; }
+.wacheck { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.wacheck:last-child { border-bottom: 0; }
+.wacheck .tag { min-width: 58px; text-align: center; text-transform: none; letter-spacing: 0; }
+.wacbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wactitle { font-weight: 550; }
+.waitems { color: var(--fg-2); word-break: break-all; }
+.wacheck.ok .wactitle { color: var(--fg-2); font-weight: 450; }
+.wact.bad { color: var(--crit); }
+.wasave { white-space: nowrap; }
+.watraffic { padding: 4px 0; }
+.wasecrets td:nth-child(1) { word-break: break-all; white-space: normal; }
+.wasecrets td:nth-child(3) { word-break: break-all; white-space: normal; }
+.wasecrets th:nth-child(4) { width: 120px; }
 .wachips { display: inline-flex; gap: 5px; flex-wrap: wrap; }
 .wachips .chip { cursor: pointer; font: inherit; font-size: 11.5px; }
 .wachips .chip.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }

@@ -14,6 +14,7 @@ const WA = { hkind: 'all', hq: '', hopen: null, htimer: null, hookGroups: null, 
 
 const WA_TABS = [
   ['process', 'Process'],
+  ['secrets', 'Secrets'],
   ['events', 'Events'],
   ['ldap', 'LDAP'],
   ['smb', 'SMB'],
@@ -93,7 +94,7 @@ function waShow() {
   const body = $('#wabody');
   if (!body) return;
   clear(body, h('div', { class: 'muted waload', text: 'Reading Windows…' }));
-  ({ process: waProcess, events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
+  ({ process: waProcess, secrets: waSecrets, events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
 }
 
 /** Keeps a tab fresh while it is on show. */
@@ -161,7 +162,9 @@ async function waProcess(body) {
       procs.length > 1 ? h('select', { onchange: (e) => ((WA.pid = +e.target.value), waShow()) }, procs.map((x) => h('option', { value: x.pid, selected: x.pid === WA.pid, text: `Process ${x.pid}` }))) : null,
       h('span', { class: 'watags' }, !signed ? h('span', { class: 'tag bad', text: 'Not signed' }) : h('span', { class: 'tag in', text: 'Signed' }), p.folder_writable ? h('span', { class: 'tag bad', text: 'Its folder is writable by you', title: 'A DLL you drop next to the app could be loaded by it' }) : null),
     ),
+    waChecks(p),
     h('div', { class: 'wakv wafacts' }, facts.flatMap(([k, v]) => [h('span', { class: 'muted', text: k }), h('span', { class: 'mono', text: v })])),
+    waTraffic(),
     waWatch(body, w),
     waHooks(p),
     waSection(
@@ -246,6 +249,139 @@ async function waWatchStop(body) {
     toast(e.message, 'err');
   }
   if (body.isConnected) waShow();
+}
+
+/* ---- Checks ---- */
+
+const WA_FINDING = {
+  signed: 'is not signed',
+  folder: 'has a folder a normal user can write to',
+  modules: 'loads DLLs from folders a normal user can write to',
+  services: 'runs a service from files a normal user can change',
+  tasks: 'runs a scheduled task from files a normal user can change',
+  account: 'runs under another account',
+  listening: 'listens on ports other machines can reach',
+  secrets: 'keeps secrets in clear text',
+};
+
+const WA_STATE = { look: ['Look', 'bad'], ok: ['OK', 'in'], unknown: ['Unknown', 'out'] };
+
+/** Saves a row as a finding, with what Plonix saw as its description. */
+async function waFinding(title, lines, severity) {
+  try {
+    const f = await api('/api/findings', { method: 'POST', body: { title, severity: severity || 'medium', description: [`App: ${waExe()}`, ...lines].filter(Boolean).join('\n') } });
+    toast(`Saved as finding #${f.id}`, 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+const waSaveBtn = (onclick) => h('button', { class: 'btn sm ghost wasave', text: 'Save as finding', onclick: (e) => (e.stopPropagation(), onclick()) });
+
+/** The checks for one process, read apart from the tab so it opens fast. */
+function waChecks(p) {
+  const sec = h('section', { class: 'wasec wachecks' }, h('h3', { text: 'Checks' }), h('div', { class: 'muted waload', text: 'Checking…' }));
+  (async () => {
+    let d;
+    try {
+      d = await api(`/api/winapps/checks?app=${encodeURIComponent(WA.app)}&pid=${p.pid}`);
+    } catch (e) {
+      return clear(sec, h('h3', { text: 'Checks' }), h('div', { class: 'rerr', text: e.message }));
+    }
+    const looks = d.checks.filter((c) => c.state === 'look').length;
+    clear(
+      sec,
+      h('h3', {}, 'Checks', looks ? h('span', { class: 'wact bad', text: `${looks} to look at` }) : null),
+      h(
+        'div',
+        { class: 'walist' },
+        d.checks
+          .slice()
+          .sort((a, b) => (a.state === 'look' ? 0 : 1) - (b.state === 'look' ? 0 : 1))
+          .map((c) => {
+            const [label, cls] = WA_STATE[c.state] || WA_STATE.unknown;
+            return h(
+              'div',
+              { class: 'wacheck ' + c.state },
+              h('span', { class: 'tag ' + cls, text: label }),
+              h('div', { class: 'wacbody' }, h('div', { class: 'wactitle', text: c.title }), c.detail ? h('div', { class: 'muted fine', text: c.detail }) : null, c.items && c.items.length ? h('div', { class: 'mono fine waitems' }, c.items.slice(0, 12).map((i) => h('div', { text: i }))) : null),
+              c.state === 'look' ? waSaveBtn(() => waFinding(`${waExe()} ${WA_FINDING[c.id] || c.title}`, [c.detail, ...(c.items || [])])) : null,
+            );
+          }),
+      ),
+    );
+  })();
+  return sec;
+}
+
+/* ---- App traffic through Plonix ---- */
+
+function waTraffic() {
+  const row = h('div', { class: 'warec watraffic' });
+  const draw = (d, busy) => {
+    const st = (d && d.state) || {};
+    clear(
+      row,
+      h('span', { class: 'muted', text: 'App traffic' }),
+      st.on
+        ? [h('span', { class: 'cbpill listening' }, h('span', { class: 'cbdot' }), `Going through Plonix (${d.proxy})`), h('button', { class: 'btn sm', text: 'Stop', disabled: busy, onclick: () => go({ on: false }) })]
+        : h('button', { class: 'btn sm', id: 'waproxy', text: 'Send to Plonix', disabled: busy || !d || !d.proxy, title: 'Points this Windows user’s proxy at Plonix, so apps that use the Windows proxy show up in Traffic. Stop puts the old setting back.', onclick: () => go({ on: true }) }),
+      st.trusted ? h('span', { class: 'tag in', text: 'Plonix certificate trusted' }) : h('button', { class: 'btn sm ghost', text: 'Trust Plonix certificate', disabled: busy || !d, title: 'Lets apps read HTTPS through Plonix. Windows asks you to confirm.', onclick: () => go(null, true) }),
+      busy ? h('span', { class: 'muted fine', text: 'One moment…' }) : null,
+    );
+  };
+  const go = async (body, trust) => {
+    draw(row._d, true);
+    try {
+      row._d = await api(trust ? '/api/winapps/proxy/trust' : '/api/winapps/proxy', { method: 'POST', body: body || undefined });
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+    draw(row._d, false);
+  };
+  draw(null, true);
+  api('/api/winapps/proxy')
+    .then((d) => ((row._d = d), draw(d, false)))
+    .catch((e) => clear(row, h('span', { class: 'muted', text: 'App traffic' }), h('span', { class: 'rerr inline', text: e.message })));
+  return row;
+}
+
+/* ---- Secrets at rest ---- */
+
+async function waSecrets(body, fresh) {
+  if (!WA.app) return clear(body, h('div', { class: 'empty' }, h('h3', { text: 'Pick an app' }), h('p', { text: 'Choose a running app at the top to look for secrets it keeps.' })));
+  clear(body, h('div', { class: 'muted waload', text: 'Reading its files and registry…' }));
+  let d;
+  try {
+    d = await api(`/api/winapps/secrets?app=${encodeURIComponent(WA.app)}${fresh ? '&fresh=true' : ''}`);
+  } catch (e) {
+    return waFail(body, e);
+  }
+  const list = h('div', { class: 'walist' });
+  const draw = () => {
+    const rows = d.secrets.filter((x) => waHas(WA.q, x.place, x.label, x.value, x.text));
+    clear(
+      list,
+      rows.length
+        ? waTable(
+            ['Where', 'What', 'Value', ''],
+            rows.map((x) => [
+              h('span', { class: 'mono', text: x.place + (x.line ? ':' + x.line : ''), title: x.text }),
+              x.label,
+              h('span', { class: 'mono', text: x.value }),
+              waSaveBtn(() => waFinding(`${waExe()} keeps a ${x.label.toLowerCase()} in clear text`, [`Where: ${x.place}${x.line ? ' line ' + x.line : ''}`, `Text: ${x.text}`], 'medium')),
+            ]),
+            'wasecrets',
+          )
+        : waNone(d.secrets.length ? 'Nothing matches.' : 'Nothing secret-looking in its config files, registry keys or saved credentials.'),
+    );
+  };
+  clear(
+    body,
+    h('div', { class: 'wactl' }, waFind('Find in secrets', draw), h('button', { class: 'btn sm', text: 'Read again', onclick: () => waSecrets(body, true) })),
+    list,
+  );
+  draw();
 }
 
 /* ---- Hooks inside the app (Frida) ---- */
