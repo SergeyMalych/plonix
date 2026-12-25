@@ -44,6 +44,8 @@ For GraphQL, `list_graphql_operations` lists the operations seen and who sent th
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
+For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares` and `ldap_query` read the \
+domain as the person's own account. \
 The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off. \
 If the user turned on Yolo mode, `send_request` is also offered: it sends a request to a host in scope and returns the response, so you can try \
 your own ideas directly. Plonix refuses hosts outside scope; keep to what the user asked for, and avoid requests that delete or change their data unless they asked.
@@ -445,6 +447,67 @@ DPAPI protect and unprotect data, encryption and hashing, programs started, and 
                 return Ok(format!("No hooked calls. Hook state: {}. The person presses Hook on the Process tab of Windows apps.", v["status"]["state"].as_str().unwrap_or("idle")));
             }
             Ok(pretty(&json!({ "status": v["status"], "calls": v["calls"] })))
+        },
+    },
+    Tool {
+        name: "domain_overview",
+        route: "/api/domain/overview",
+        title: "Domain overview",
+        description: "The Active Directory domain of the person's Windows PC (the Domain tool): domain and forest, domain controllers, trusts, \
+password and lockout policy, machine account quota, user and computer counts.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/domain/overview")?)),
+    },
+    Tool {
+        name: "domain_me",
+        route: "/api/domain/me",
+        title: "Signed-in domain account",
+        description: "The person's own domain account: name, SID, DN, every group in its sign-in token (nested included) and its admin-like groups.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/domain/me")?)),
+    },
+    Tool {
+        name: "domain_accounts",
+        route: "/api/domain/accounts",
+        title: "Domain accounts worth a look",
+        description: "Domain accounts worth a look, by kind: user accounts with a service name, no Kerberos pre-authentication, unconstrained, \
+constrained and resource-based delegation, admin accounts, passwords that never expire or are not required, passwords in descriptions, \
+computers whose LAPS password the person can read. Each with why it matters.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/domain/accounts")?)),
+    },
+    Tool {
+        name: "domain_shares",
+        route: "/api/domain/shares",
+        title: "Domain shares",
+        description: "Shares found by the person's last share sweep in the Domain tool: host, share, whether they can read or write it, and files whose names suggest scripts, configs or credentials.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/domain/shares")?)),
+    },
+    Tool {
+        name: "ldap_query",
+        route: "/api/domain/query",
+        title: "LDAP search",
+        description: "Runs one read-only LDAP search in the person's domain as their own account, and returns the rows. Keep searches narrow.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "filter": { "type": "string", "description": "An LDAP filter, e.g. (&(objectCategory=person)(adminCount=1))" },
+                    "attributes": { "type": "array", "items": { "type": "string" }, "description": "Attributes to return, e.g. [\"sAMAccountName\", \"description\"]" },
+                    "base": { "type": "string", "description": "Base DN; the domain when empty" },
+                    "max": { "type": "integer", "description": "Most rows to return, default 200" }
+                },
+                "required": ["filter", "attributes"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let filter = a["filter"].as_str().map(str::trim).filter(|f| !f.is_empty()).ok_or_else(|| anyhow!("`filter` is required"))?;
+            let attrs: Vec<&str> = a["attributes"].as_array().map(|v| v.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let max = a["max"].as_u64().unwrap_or(200).min(2000);
+            let base = a["base"].as_str().unwrap_or("");
+            Ok(pretty(&c.get(&format!("/api/domain/query?filter={}&attributes={}&base={}&max={max}", encode(filter), encode(&attrs.join(",")), encode(base)))?))
         },
     },
 ];

@@ -848,10 +848,11 @@ function waSaveCert(c) {
 
 /* ---- Certificate services (AD CS) ---- */
 
-async function waAdcs(body) {
+async function waAdcs(body, base) {
+  base = base || '/api/winapps';
   let d;
   try {
-    d = await api('/api/winapps/adcs');
+    d = await api(base + '/adcs');
   } catch (e) {
     return waFail(body, e);
   }
@@ -871,13 +872,18 @@ async function waAdcs(body) {
           h(
             'span',
             { class: 'watags' },
-            t.worth_a_look ? h('span', { class: 'tag bad', text: 'Worth a look', title: 'You can request it, it signs in, you name the subject and nobody approves it' }) : null,
+            t.worth_a_look ? h('span', { class: 'tag bad', text: 'Worth a look', title: (t.notes || []).join('. ') }) : null,
             ready(t) ? h('span', { class: 'tag in', text: 'You can request' }) : !t.authorities.length ? h('span', { class: 'tag out', text: 'Not published' }) : null,
             t.you_name_subject ? h('span', { class: 'tag upd', text: 'You name the subject', title: 'The request, not the directory, says who the certificate is for' }) : null,
             t.needs_approval ? h('span', { class: 'tag out', text: 'Needs approval' }) : null,
             t.needs_signatures ? h('span', { class: 'tag out', text: 'Needs a signature' }) : null,
           ),
-          ready(t) ? h('button', { class: 'btn sm', text: 'Request', onclick: () => waEnroll(t, d) }) : '',
+          h(
+            'span',
+            { class: 'watags' },
+            ready(t) ? h('button', { class: 'btn sm', text: 'Request', onclick: () => waEnroll(t, d, base) }) : null,
+            t.worth_a_look ? waSaveBtn(() => (base === '/api/winapps' ? waFinding : dmFinding)(`Certificate template ${t.name} is worth a look`, [`Domain: ${d.domain.domain}`, ...(t.notes || []), `Uses: ${t.uses.join(', ')}`, `Published by: ${t.authorities.join(', ') || 'none'}`], 'high')) : null,
+          ),
         ]),
         'watpl',
       ),
@@ -892,14 +898,14 @@ async function waAdcs(body) {
   draw();
 }
 
-function waEnroll(t, d) {
+function waEnroll(t, d, base) {
   const go = h('button', {
     class: 'btn primary',
     text: 'Request',
     onclick: async () => {
       go.disabled = true;
       try {
-        const r = await api('/api/winapps/adcs/request', { method: 'POST', body: { template: t.name } });
+        const r = await api((base || '/api/winapps') + '/adcs/request', { method: 'POST', body: { template: t.name } });
         closeModal();
         toast(r.status === 'Issued' ? `${t.display} certificate issued. It is in Certificates, with a private key.` : `Request sent: ${r.status}.`, 'ok');
       } catch (e) {

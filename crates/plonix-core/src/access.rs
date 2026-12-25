@@ -116,7 +116,7 @@ impl Group {
         (Group::Scan, "Scan detectors, tactics and suggested profiles"),
         (Group::Users, "Saved users by name (never their tokens or cookies) and the last Access check"),
         (Group::Bench, "Suggest requests and edits on the Bench (you review them and send them yourself)"),
-        (Group::Windows, "Windows apps: checks, processes, hooks, events, secrets at rest, LDAP, SMB and certificates"),
+        (Group::Windows, "Windows apps and the domain: app checks, hooks, secrets at rest, events, LDAP, SMB, certificates, domain accounts and shares"),
     ];
 }
 
@@ -158,6 +158,13 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/winapps/smb", "SMB shares, sessions and named pipes", Group::Windows),
     cap("/api/winapps/certs", "Certificates on this PC", Group::Windows),
     cap("/api/winapps/adcs", "The domain's certificate services and templates", Group::Windows),
+    cap("/api/domain/overview", "The domain at a glance", Group::Windows),
+    cap("/api/domain/me", "The signed-in account and its groups", Group::Windows),
+    cap("/api/domain/accounts", "Domain accounts worth a look", Group::Windows),
+    cap("/api/domain/computers", "Computers in the domain", Group::Windows),
+    cap("/api/domain/shares", "Shares found by the last share sweep", Group::Windows),
+    cap("/api/domain/adcs", "The domain's certificate services and templates", Group::Windows),
+    cap("/api/domain/query", "Run an LDAP search as the signed-in user (read only)", Group::Windows),
     cap("/api/agents", "This access policy", Group::Basics),
     cap("/api/skills", "Skills: playbooks for jobs in Plonix", Group::Basics),
     cap("/api/skills/{name}", "Skills: playbooks for jobs in Plonix", Group::Basics),
