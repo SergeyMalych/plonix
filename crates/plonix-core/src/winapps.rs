@@ -70,7 +70,7 @@ pub fn encode_command(script: &str) -> String {
 
 /// Runs a script in Windows PowerShell and returns what it printed.
 #[cfg(windows)]
-fn powershell(script: &str, env: &[(&str, String)], timeout: Duration) -> Result<String> {
+pub(crate) fn powershell(script: &str, env: &[(&str, String)], timeout: Duration) -> Result<String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -105,7 +105,7 @@ fn powershell(script: &str, env: &[(&str, String)], timeout: Duration) -> Result
 }
 
 #[cfg(not(windows))]
-fn powershell(_script: &str, _env: &[(&str, String)], _timeout: Duration) -> Result<String> {
+pub(crate) fn powershell(_script: &str, _env: &[(&str, String)], _timeout: Duration) -> Result<String> {
     bail!("Windows apps works on Windows only")
 }
 
@@ -151,12 +151,12 @@ pub fn parse_list<T: DeserializeOwned>(json: &str) -> Result<Vec<T>> {
     Ok(items.into_iter().filter_map(|i| serde_json::from_value(i).ok()).collect())
 }
 
-fn parse_one<T: DeserializeOwned>(json: &str) -> Result<T> {
+pub(crate) fn parse_one<T: DeserializeOwned>(json: &str) -> Result<T> {
     serde_json::from_str(json.trim().trim_start_matches('\u{feff}')).context("reading what Windows answered")
 }
 
 /// A JSON number or string as text (PowerShell writes either).
-fn de_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+pub(crate) fn de_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match Value::deserialize(d)? {
         Value::Null => String::new(),
         Value::String(s) => s,
@@ -1062,7 +1062,7 @@ fn scope_name(s: &str) -> String {
 /* ---------------- Process ---------------- */
 
 /// A list PowerShell may write as nothing, one object or an array.
-fn de_list<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D::Error> {
+pub(crate) fn de_list<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D::Error> {
     let items = match Value::deserialize(d)? {
         Value::Null => vec![],
         Value::Array(a) => a,
@@ -1699,6 +1699,9 @@ mod tests {
                 ("ldap helper", helper.as_str()),
                 ("process", PROCESS_PS),
                 ("watch helper", watch.as_str()),
+                ("checks", crate::appcheck::scripts()[0]),
+                ("stored secrets", crate::appcheck::scripts()[1]),
+                ("proxy", crate::appcheck::scripts()[2]),
             ] {
                 let check = "$e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:PLONIX_SCRIPT, [ref]$null, [ref]$e); @($e).Count";
                 let out = powershell(check, &[("PLONIX_SCRIPT", script.to_string())], Duration::from_secs(60)).unwrap();
@@ -1713,6 +1716,25 @@ mod tests {
             assert_eq!(p.len(), 1);
             assert!(p[0].path.to_lowercase().ends_with(".exe") && !p[0].command_line.is_empty(), "{:?}", p[0]);
             assert!(p[0].modules.iter().any(|m| m.name.eq_ignore_ascii_case("kernel32.dll")), "{}", p[0].modules_error);
+            let extra = crate::appcheck::extra(&p[0]).unwrap();
+            assert!(!extra.me.is_empty());
+            let checks = crate::appcheck::build(&p[0], &extra, Some(0));
+            assert_eq!(checks.iter().find(|c| c.id == "account").unwrap().state, "ok", "{checks:#?}");
+            crate::appcheck::secrets(&p[0]).unwrap();
+        }
+
+        /// Points the runner's proxy at a made-up address and back.
+        #[test]
+        fn proxy_goes_on_and_back() {
+            let tmp = tempfile::tempdir().unwrap();
+            let home = crate::paths::Home { root: tmp.path().to_path_buf() };
+            let before = crate::appcheck::proxy_state(&home, "127.0.0.1:1").unwrap();
+            assert!(!before.on);
+            let on = crate::appcheck::set_proxy(&home, "127.0.0.1:1", true).unwrap();
+            assert!(on.on && on.server == "127.0.0.1:1", "{on:?}");
+            let off = crate::appcheck::set_proxy(&home, "127.0.0.1:1", false).unwrap();
+            assert!(!off.on);
+            assert_eq!(off.server, before.server);
         }
 
         /// The CI runner is an administrator, so the Watch helper runs

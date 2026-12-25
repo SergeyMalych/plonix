@@ -42,6 +42,8 @@ To suggest a new request to try (say, a captured request with another id), use `
 `list_users` names the users the person saved to test as (never their credentials) and `get_access_check` reads their last Access check. \
 For GraphQL, `list_graphql_operations` lists the operations seen and who sent them, `get_graphql_schema` reads the schema behind an endpoint \
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
+When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
+`windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off. \
 If the user turned on Yolo mode, `send_request` is also offered: it sends a request to a host in scope and returns the response, so you can try \
 your own ideas directly. Plonix refuses hosts outside scope; keep to what the user asked for, and avoid requests that delete or change their data unless they asked.
@@ -385,6 +387,66 @@ Rows with `look: true` are worth a look; `public` rows answered everyone the sam
             Ok(pretty(&v["report"]))
         },
     },
+    Tool {
+        name: "list_windows_apps",
+        route: "/api/winapps/apps",
+        title: "Windows apps",
+        description: "The desktop apps running on the person's Windows PC (the Windows apps tool): program name, window title and process ids. \
+Use a program name as `app` in the other windows_app tools.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/winapps/apps")?)),
+    },
+    Tool {
+        name: "windows_app_checks",
+        route: "/api/winapps/checks",
+        title: "Windows app checks",
+        description: "Checks for a Windows desktop app: signature, whether the person can write to its folder or the folders of its DLLs, \
+services and scheduled tasks that run its files, the account it runs as, ports open beyond this PC, and secrets kept in its files. \
+Each says `look` (worth a closer look), `ok` or `unknown`, with the items behind it. Suggest next steps; the person runs them.",
+        schema: app_schema,
+        call: |c, a| Ok(pretty(&c.get(&format!("/api/winapps/checks?app={}", encode(app_arg(a)?)))?)),
+    },
+    Tool {
+        name: "windows_app_process",
+        route: "/api/winapps/process",
+        title: "Windows app process",
+        description: "What a Windows app is made of: file, publisher, signature, command line, account, modules (those from outside Windows first), \
+child processes and listening ports.",
+        schema: app_schema,
+        call: |c, a| Ok(pretty(&c.get(&format!("/api/winapps/process?app={}", encode(app_arg(a)?)))?)),
+    },
+    Tool {
+        name: "windows_app_secrets",
+        route: "/api/winapps/secrets",
+        title: "Windows app secrets at rest",
+        description: "Secret-looking values a Windows app keeps: in config files in its folder and data folders, its registry keys, and saved \
+Windows credentials that name it. Each with where it is, the line, and the value.",
+        schema: app_schema,
+        call: |c, a| Ok(pretty(&c.get(&format!("/api/winapps/secrets?app={}", encode(app_arg(a)?)))?)),
+    },
+    Tool {
+        name: "windows_app_activity",
+        route: "/api/winapps/watch",
+        title: "Windows app activity",
+        description: "What Watch saw the app do (files, registry keys, connections, processes, grouped with counts), when the person ran Watch.",
+        schema: no_args,
+        call: |c, _| Ok(pretty(&c.get("/api/winapps/watch")?)),
+    },
+    Tool {
+        name: "windows_app_hooks",
+        route: "/api/winapps/hooks",
+        title: "Calls hooked inside a Windows app",
+        description: "Calls seen inside the app while the person hooks it: TLS plain text before encryption, HTTP requests it builds, connections, \
+DPAPI protect and unprotect data, encryption and hashing, programs started, and optionally files, registry and libraries. Data comes as text and hex previews.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/winapps/hooks")?;
+            if v["calls"].as_array().is_none_or(Vec::is_empty) {
+                return Ok(format!("No hooked calls. Hook state: {}. The person presses Hook on the Process tab of Windows apps.", v["status"]["state"].as_str().unwrap_or("idle")));
+            }
+            Ok(pretty(&json!({ "status": v["status"], "calls": v["calls"] })))
+        },
+    },
 ];
 
 /// The route behind `propose_bench_edit`: the one tool that is not a pure
@@ -614,6 +676,19 @@ fn skill_path(name: &str, args: &Value) -> String {
         path.push_str(&pairs.join("&"));
     }
     path
+}
+
+fn app_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "app": { "type": "string", "description": "The app's program name, as list_windows_apps gives it, e.g. acme.exe" } },
+        "required": ["app"],
+        "additionalProperties": false
+    })
+}
+
+fn app_arg(a: &Value) -> Result<&str> {
+    a["app"].as_str().map(str::trim).filter(|u| !u.is_empty()).ok_or_else(|| anyhow!("`app` is required"))
 }
 
 fn no_args() -> Value {
