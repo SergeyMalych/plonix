@@ -34,6 +34,7 @@ trash = "5.4"
 ureq = { version = "2", default-features = false, features = ["json", "tls", "native-certs"] }
 wasmi = { version = "2.0.0", default-features = false, features = ["std", "validate", "stable", "auto-dispatch"] }
 webpki-roots = "1.0.9"
+lzma-rs = "0.3.0"
 x509-parser = "0.18.1"
 
 [dev-dependencies]

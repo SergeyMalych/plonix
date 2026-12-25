@@ -10,7 +10,7 @@
    reaches another machine on the user's behalf.
    ====================================================================== */
 
-const WA = { tab: 'process', pid: null, kind: 'all', allMods: false, app: '', apps: null, minutes: 60, logs: null, q: '', certScope: 'mine', open: null, seen: new Map(), timer: null, busy: false };
+const WA = { hkind: 'all', hq: '', hopen: null, htimer: null, hookGroups: null, tab: 'process', pid: null, kind: 'all', allMods: false, app: '', apps: null, minutes: 60, logs: null, q: '', certScope: 'mine', open: null, seen: new Map(), timer: null, busy: false };
 
 const WA_TABS = [
   ['process', 'Process'],
@@ -163,6 +163,7 @@ async function waProcess(body) {
     ),
     h('div', { class: 'wakv wafacts' }, facts.flatMap(([k, v]) => [h('span', { class: 'muted', text: k }), h('span', { class: 'mono', text: v })])),
     waWatch(body, w),
+    waHooks(p),
     waSection(
       'Modules',
       p.modules.length || null,
@@ -245,6 +246,163 @@ async function waWatchStop(body) {
     toast(e.message, 'err');
   }
   if (body.isConnected) waShow();
+}
+
+/* ---- Hooks inside the app (Frida) ---- */
+
+const WA_HOOK_KINDS = { all: 'All', tls: 'TLS', http: 'HTTP', network: 'Network', dpapi: 'DPAPI', crypto: 'Crypto', process: 'Processes', files: 'Files', registry: 'Registry', library: 'Libraries' };
+
+/** The Hooks section of the Process tab. It keeps itself fresh, apart from the tab. */
+function waHooks(p) {
+  const sec = h('section', { class: 'wasec', id: 'wahooks' });
+  waHooksLoad(sec, p);
+  return sec;
+}
+
+async function waHooksLoad(sec, p) {
+  clearTimeout(WA.htimer);
+  let k;
+  try {
+    k = await api('/api/winapps/hooks');
+  } catch (e) {
+    return clear(sec, h('h3', { text: 'Inside the app' }), h('div', { class: 'rerr', text: e.message }));
+  }
+  waHooksDraw(sec, p, k);
+  const st = k.status || {};
+  const busy = ['starting', 'hooked'].includes(st.state) || ['looking', 'downloading', 'unpacking', 'verifying'].includes((k.download || {}).stage);
+  if (busy) WA.htimer = setTimeout(() => sec.isConnected && waHooksLoad(sec, p), 1500);
+}
+
+function waHookGroups(k) {
+  if (!WA.hookGroups) {
+    try {
+      WA.hookGroups = JSON.parse(pstore('plonix.hookGroups') || 'null');
+    } catch (_) {}
+    if (!Array.isArray(WA.hookGroups)) WA.hookGroups = k.defaults.slice();
+  }
+  return WA.hookGroups;
+}
+
+function waHooksDraw(sec, p, k) {
+  const st = k.status || {};
+  const dl = k.download || {};
+  const mine = st.pid === p.pid;
+  const on = mine && ['starting', 'hooked'].includes(st.state);
+  const calls = mine ? k.calls || [] : [];
+  let head;
+  if (!k.available) {
+    head = waNone('Hooks need Windows on an x64 PC.');
+  } else if (!k.frida) {
+    const busy = ['looking', 'downloading', 'unpacking', 'verifying'].includes(dl.stage);
+    const pct = dl.total ? Math.round((100 * dl.received) / dl.total) + '%' : '';
+    head = h(
+      'div',
+      { class: 'warec' },
+      busy
+        ? h('span', { class: 'muted', text: `Getting Frida… ${pct}` })
+        : [
+            h('button', { class: 'btn sm primary', id: 'wafrida', text: 'Get Frida', title: `Frida ${k.version} hooks calls inside the app. ${k.size}, downloaded once from Frida's GitHub release.`, onclick: () => waFridaGet(sec, p) }),
+            h('span', { class: 'muted fine', text: `${k.size}, once.` }),
+            dl.stage === 'failed' ? h('span', { class: 'rerr inline', text: dl.error }) : null,
+          ],
+    );
+  } else if (on) {
+    head = h(
+      'div',
+      { class: 'warec' },
+      st.state === 'hooked' ? h('span', { class: 'cbpill listening' }, h('span', { class: 'cbdot' }), `Hooked into ${st.pid}`) : h('span', { class: 'muted', text: 'Hooking in…' }),
+      h('button', { class: 'btn sm primary', text: 'Stop', onclick: () => waHooksStop(sec, p) }),
+    );
+  } else {
+    const groups = waHookGroups(k);
+    head = h(
+      'div',
+      { class: 'warec' },
+      h('div', { class: 'wachips' }, k.groups.map((g) => h('button', { class: 'chip' + (groups.includes(g.key) ? ' on' : ''), text: g.label, onclick: () => waHookToggle(g.key, sec, p, k) }))),
+      h('button', { class: 'btn sm primary', id: 'wahook', text: 'Hook', disabled: !groups.length || WA.busy, title: `Hook these calls inside process ${p.pid}`, onclick: () => waHooksStart(sec, p) }),
+      mine && st.state === 'failed' ? h('span', { class: 'rerr inline', text: st.message }) : null,
+      mine && st.state === 'stopped' && st.message ? h('span', { class: 'muted fine', text: st.message }) : null,
+    );
+  }
+  const list = h('div', { class: 'walist' });
+  const counts = {};
+  calls.forEach((c) => (counts[c.kind] = (counts[c.kind] || 0) + 1));
+  if (WA.hkind !== 'all' && !counts[WA.hkind]) WA.hkind = 'all';
+  const draw = () => {
+    const shown = calls.filter((c) => (WA.hkind === 'all' || c.kind === WA.hkind) && waHas(WA.hq, c.api, c.detail, c.data && c.data.text));
+    clear(
+      list,
+      shown.length
+        ? waTable(
+            ['Time', 'Kind', 'Call', 'Detail', 'Times'],
+            shown.slice(-800).reverse().flatMap((c) => {
+              const open = WA.hopen === c.n;
+              const peek = c.data && (c.data.text || c.data.hex) ? (c.data.text || c.data.hex).slice(0, 140) : '';
+              const tr = h(
+                'tr',
+                { class: 'waev' + (open ? ' open' : '') + (c.data ? ' hasdata' : ''), onclick: () => c.data && ((WA.hopen = open ? null : c.n), draw()) },
+                h('td', {}, h('span', { class: 'mono nowrap', text: waTime(new Date(c.at).toISOString()) })),
+                h('td', { text: WA_HOOK_KINDS[c.kind] || c.kind }),
+                h('td', {}, h('span', { class: 'mono', text: c.api }), c.dir ? h('span', { class: 'muted', text: ' ' + ({ out: '↑', in: '↓', write: '✎', read: '' }[c.dir] || '') }) : null),
+                h('td', {}, h('span', { class: 'mono', text: c.detail, title: c.detail }), peek ? h('div', { class: 'mono muted wapeek', text: peek }) : null),
+                h('td', { text: c.count > 1 ? String(c.count) : '' }),
+              );
+              if (!open) return [tr];
+              const d = c.data;
+              return [tr, h('tr', { class: 'wadetail' }, h('td', { colspan: 5 }, h('div', { class: 'muted fine', text: `${d.size} bytes${d.size > 2048 ? ', first 2,048 shown' : ''}` }), d.text ? h('pre', { class: 'wapre', text: d.text }) : null, d.hex ? h('pre', { class: 'wapre wahex', text: d.hex.replace(/(..)/g, '$1 ').replace(/((?:.. ){16})/g, '$1\n') }) : null))];
+            }),
+            'wahk',
+          )
+        : waNone(on ? 'Use the app; calls show up here.' : ''),
+    );
+  };
+  const ctl = calls.length
+    ? h(
+        'div',
+        { class: 'wactl' },
+        h('div', { class: 'seg wseg sm' }, Object.entries(WA_HOOK_KINDS).filter(([kk]) => kk === 'all' || counts[kk]).map(([kk, label]) => h('button', { class: WA.hkind === kk ? 'on' : '', text: `${label} ${kk === 'all' ? calls.length : counts[kk]}`, onclick: () => ((WA.hkind = kk), draw(), waHooksDraw(sec, p, k)) }))),
+        h('input', { class: 'wafind', type: 'search', placeholder: 'Find in calls', value: WA.hq, oninput: (e) => ((WA.hq = e.target.value), draw()) }),
+      )
+    : null;
+  clear(sec, h('h3', {}, 'Inside the app', calls.length ? h('span', { class: 'wact', text: String(calls.length) }) : null), head, ctl, list);
+  draw();
+}
+
+function waHookToggle(key, sec, p, k) {
+  const g = waHookGroups(k);
+  WA.hookGroups = g.includes(key) ? g.filter((x) => x !== key) : g.concat(key);
+  pstore('plonix.hookGroups', JSON.stringify(WA.hookGroups));
+  waHooksDraw(sec, p, k);
+}
+
+async function waFridaGet(sec, p) {
+  try {
+    await api('/api/winapps/hooks/download', { method: 'POST' });
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+  waHooksLoad(sec, p);
+}
+
+async function waHooksStart(sec, p) {
+  WA.busy = true;
+  try {
+    await api('/api/winapps/hooks/start', { method: 'POST', body: { app: waExe(), pid: p.pid, groups: WA.hookGroups } });
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+  WA.busy = false;
+  WA.hopen = null;
+  waHooksLoad(sec, p);
+}
+
+async function waHooksStop(sec, p) {
+  try {
+    await api('/api/winapps/hooks/stop', { method: 'POST' });
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+  waHooksLoad(sec, p);
 }
 
 /* ---- Events ---- */

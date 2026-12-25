@@ -119,7 +119,7 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
         "tools/windows-apps.json",
         &[
             "Adds a Windows apps screen for testing a desktop app on this PC. Pick the app, and see what it does where a browser never looks.",
-            "Process: its file, publisher, signature, modules, child processes and open ports, and whether you can write to its folder. Watch lists every file, registry key, connection and process it touches, live.",
+            "Process: its file, publisher, signature, modules, child processes and open ports, and whether you can write to its folder. Watch lists every file, registry key, connection and process it touches, live. Hook goes inside the app: the text it sends and receives over TLS before encryption, the HTTP requests it builds, what it protects with DPAPI, and more. Hooks use Frida (wxWindows Library Licence), downloaded once, about 30 MB.",
             "Events: what the app and Windows wrote to the event logs. LDAP: the directory servers it talks to and, when you press Record, the searches it makes, with their base, filter and attributes. SMB: mapped shares, open sessions, connections to file servers and this PC's named pipes.",
             "Certificates: every certificate in your and the machine's stores, with what each may be used for, ready to save. Certificate services: your domain's certificate authorities and the templates they publish, marked in plain words, and Request to get a certificate for your own account.",
             "Nothing runs on its own. Only Watch and Record ask Windows for administrator rights, each time you press them, and a certificate request goes out only when you press Request. Windows only.",
