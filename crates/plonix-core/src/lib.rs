@@ -86,6 +86,7 @@ pub mod users;
 pub mod userstate;
 pub mod watch;
 pub mod usage;
+pub mod winapps;
 pub mod websocket;
 pub mod whatsnew;
 
