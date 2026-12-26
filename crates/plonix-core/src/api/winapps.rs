@@ -28,6 +28,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/winapps/hooks/start", post(hooks_start))
         .route("/api/winapps/hooks/stop", post(hooks_stop))
         .route("/api/winapps/smb", get(smb))
+        .route("/api/winapps/pipe", post(pipe))
         .route("/api/winapps/certs", get(certs))
         .route("/api/winapps/adcs", get(adcs))
         .route("/api/winapps/adcs/request", post(adcs_request))
@@ -451,4 +452,27 @@ async fn proxy_trust(State(s): State<AppState>, caller: MaybeCaller) -> Response
     }
     let (home, addr) = (s.home.clone(), s.proxy_addr());
     blocking(move || Ok(json!({ "proxy": addr, "state": crate::appcheck::trust_ca(&home, &addr)? }))).await
+}
+
+#[derive(Deserialize)]
+struct PipeBody {
+    name: String,
+    #[serde(default)]
+    data: String,
+    #[serde(default)]
+    hex: bool,
+    #[serde(default)]
+    wait_ms: Option<u32>,
+}
+
+/// Sends one message to a named pipe on this PC, as the user: their click only.
+async fn pipe(State(s): State<AppState>, caller: MaybeCaller, Json(b): Json<PipeBody>) -> Response {
+    if let Some(r) = gate(&s, &caller) {
+        return r;
+    }
+    blocking(move || {
+        let data = winapps::pipe_bytes(&b.data, b.hex)?;
+        winapps::pipe_send(&b.name, &data, b.wait_ms.unwrap_or(1500))
+    })
+    .await
 }

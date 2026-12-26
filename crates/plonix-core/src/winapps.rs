@@ -1227,6 +1227,83 @@ pub fn processes(target: &Target) -> Result<Vec<ProcessInfo>> {
     Ok(out)
 }
 
+/* ---------------- Named pipe sender ---------------- */
+
+/// What came back from a named pipe.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct PipeReply {
+    #[serde(default)]
+    pub connected: bool,
+    #[serde(default)]
+    pub sent: u64,
+    /// Base64 of what the pipe answered within the wait.
+    #[serde(default, deserialize_with = "de_text")]
+    pub reply: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub error: String,
+    #[serde(default)]
+    pub ms: u64,
+}
+
+const PIPE_PS: &str = r#"
+$t = [Diagnostics.Stopwatch]::StartNew()
+$c = [IO.Pipes.NamedPipeClientStream]::new('.', $env:PLONIX_PIPE, [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
+$out = [ordered]@{ connected = $false; sent = 0; reply = ''; error = ''; ms = 0 }
+try {
+  $c.Connect(3000); $out.connected = $true
+  try { $c.ReadMode = [IO.Pipes.PipeTransmissionMode]::Message } catch { }
+  $data = [Convert]::FromBase64String($env:PLONIX_DATA)
+  if ($data.Length) { $c.Write($data, 0, $data.Length); $c.Flush(); $out.sent = $data.Length }
+  $buf = New-Object byte[] 65536; $got = New-Object IO.MemoryStream
+  $deadline = [DateTime]::UtcNow.AddMilliseconds([int]$env:PLONIX_WAIT)
+  while ([DateTime]::UtcNow -lt $deadline -and $got.Length -lt 262144) {
+    $task = $c.ReadAsync($buf, 0, $buf.Length)
+    if (-not $task.Wait([Math]::Max(50, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds))) { break }
+    if ($task.Result -le 0) { break }
+    $got.Write($buf, 0, $task.Result)
+  }
+  $out.reply = [Convert]::ToBase64String($got.ToArray())
+} catch { $out.error = $_.Exception.InnerException.Message; if (-not $out.error) { $out.error = $_.Exception.Message } }
+finally { $c.Dispose() }
+$out.ms = $t.ElapsedMilliseconds
+ConvertTo-Json -InputObject ([pscustomobject]$out) -Compress
+"#;
+
+/// A pipe's name under `\\.\pipe\`: no path separators.
+pub fn valid_pipe(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 256 && !name.contains(['\\', '/', '\0', '\n', '\r'])
+}
+
+/// Connects to a named pipe on this PC as the signed-in user, sends `data`,
+/// and returns what it answers within `wait_ms`. Only on the person's click.
+pub fn pipe_send(name: &str, data: &[u8], wait_ms: u32) -> Result<PipeReply> {
+    let name = name.trim().trim_start_matches(r"\\.\pipe\");
+    if !valid_pipe(name) {
+        bail!("that is not a pipe name");
+    }
+    if data.len() > 64 * 1024 {
+        bail!("send at most 64 KB");
+    }
+    let env = [
+        ("PLONIX_PIPE", name.to_string()),
+        ("PLONIX_DATA", base64::engine::general_purpose::STANDARD.encode(data)),
+        ("PLONIX_WAIT", wait_ms.clamp(100, 10_000).to_string()),
+    ];
+    parse_one(&powershell(PIPE_PS, &env, Duration::from_secs(30))?)
+}
+
+/// Bytes from the sender's box: hex when it is only hex digits and spaces, else the text as UTF-8.
+pub fn pipe_bytes(text: &str, hex: bool) -> Result<Vec<u8>> {
+    if !hex {
+        return Ok(text.as_bytes().to_vec());
+    }
+    let digits: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if digits.len() % 2 != 0 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        bail!("hex needs pairs of digits, such as 01 00 ff");
+    }
+    Ok((0..digits.len()).step_by(2).map(|i| u8::from_str_radix(&digits[i..i + 2], 16).unwrap_or(0)).collect())
+}
+
 /* ---------------- Watch ---------------- */
 
 /// Where Watch keeps its files: `<home>/windows-apps/watch`.
@@ -1605,6 +1682,14 @@ mod tests {
     }
 
     #[test]
+    fn reads_what_to_send_to_a_pipe() {
+        assert_eq!(pipe_bytes("01 00 ff", true).unwrap(), [1, 0, 255]);
+        assert!(pipe_bytes("0g", true).is_err() && pipe_bytes("123", true).is_err());
+        assert_eq!(pipe_bytes("hi", false).unwrap(), b"hi");
+        assert!(valid_pipe("spoolss") && valid_pipe("mojo.1234.5678") && !valid_pipe("..\\x") && !valid_pipe(""));
+    }
+
+    #[test]
     fn marks_templates_in_plain_words() {
         let cas = vec![Authority { name: "Corp CA".into(), host: "ca.corp".into(), templates: vec!["User".into(), "Open".into()] }];
         let t = |name: &str, eku: &[&str], name_flag, enroll_flag, can_enroll| RawTemplate {
@@ -1741,6 +1826,7 @@ mod tests {
                 ("checks", crate::appcheck::scripts()[0]),
                 ("stored secrets", crate::appcheck::scripts()[1]),
                 ("proxy", crate::appcheck::scripts()[2]),
+                ("pipe", PIPE_PS),
             ] {
                 let check = "$e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:PLONIX_SCRIPT, [ref]$null, [ref]$e); @($e).Count";
                 let out = powershell(check, &[("PLONIX_SCRIPT", script.to_string())], Duration::from_secs(60)).unwrap();
@@ -1760,6 +1846,21 @@ mod tests {
             let checks = crate::appcheck::build(&p[0], &extra, Some(0));
             assert_eq!(checks.iter().find(|c| c.id == "account").unwrap().state, "ok", "{checks:#?}");
             crate::appcheck::secrets(&p[0]).unwrap();
+        }
+
+        /// A pipe server in this test answers what it is sent.
+        #[test]
+        fn sends_to_a_named_pipe() {
+            let name = format!("plonix-test-{}", std::process::id());
+            let ps = format!("$s = [IO.Pipes.NamedPipeServerStream]::new('{name}', 'InOut', 1, 'Byte'); $s.WaitForConnection(); $b = New-Object byte[] 5; $n = $s.Read($b, 0, 5); $s.Write([Text.Encoding]::ASCII.GetBytes('pong:'), 0, 5); $s.Write($b, 0, $n); $s.Flush(); Start-Sleep -Milliseconds 500; $s.Dispose()");
+            let mut server = std::process::Command::new("powershell.exe").args(["-NoProfile", "-Command", &ps]).spawn().unwrap();
+            std::thread::sleep(Duration::from_secs(3));
+            let r = pipe_send(&name, b"hello", 2000).unwrap();
+            let _ = server.wait();
+            assert!(r.connected, "{r:?}");
+            assert_eq!(r.sent, 5);
+            let got = base64::engine::general_purpose::STANDARD.decode(&r.reply).unwrap();
+            assert_eq!(got, b"pong:hello");
         }
 
         /// Points the runner's proxy at a made-up address and back.

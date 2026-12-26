@@ -164,6 +164,7 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/domain/computers", "Computers in the domain", Group::Windows),
     cap("/api/domain/shares", "Shares found by the last share sweep", Group::Windows),
     cap("/api/domain/adcs", "The domain's certificate services and templates", Group::Windows),
+    cap("/api/domain/rights", "Who can act on a domain group or account, and paths to it", Group::Windows),
     cap("/api/domain/query", "Run an LDAP search as the signed-in user (read only)", Group::Windows),
     cap("/api/agents", "This access policy", Group::Basics),
     cap("/api/skills", "Skills: playbooks for jobs in Plonix", Group::Basics),

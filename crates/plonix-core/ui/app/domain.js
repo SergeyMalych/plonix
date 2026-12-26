@@ -9,13 +9,14 @@
    computer at a time and stops on Stop.
    ====================================================================== */
 
-const DM = { tab: 'overview', q: '', open: null, timer: null, cache: {}, hosts: null, filter: '', attrs: 'sAMAccountName,description', base: '', result: null };
+const DM = { target: 'Domain Admins', rights: null, tab: 'overview', q: '', open: null, timer: null, cache: {}, hosts: null, filter: '', attrs: 'sAMAccountName,description', base: '', result: null };
 
 const DM_TABS = [
   ['overview', 'Overview'],
   ['me', 'Me'],
   ['accounts', 'Accounts'],
   ['shares', 'Shares'],
+  ['rights', 'Rights'],
   ['adcs', 'Certificate services'],
   ['query', 'Query'],
 ];
@@ -60,7 +61,7 @@ function dmShow() {
   const body = $('#dmbody');
   if (!body) return;
   clear(body, h('div', { class: 'muted waload', text: 'Asking the domain…' }));
-  ({ overview: dmOverview, me: dmMe, accounts: dmAccounts, shares: dmShares, adcs: (b) => waAdcs(b, '/api/domain'), query: dmQuery })[DM.tab](body);
+  ({ overview: dmOverview, me: dmMe, accounts: dmAccounts, shares: dmShares, rights: dmRights, adcs: (b) => waAdcs(b, '/api/domain'), query: dmQuery })[DM.tab](body);
 }
 
 /** Reads once per visit; ↻ reads again. */
@@ -275,4 +276,48 @@ function dmQuery(body) {
   );
   filter.addEventListener('keydown', (e) => e.key === 'Enter' && run());
   drawResult();
+}
+
+/* ---- Rights ---- */
+
+const dmStep = (s, last) => [h('span', { class: 'chip', text: s.from }), h('span', { class: 'muted dmright', text: s.right + ' →' }), last ? h('span', { class: 'chip dmgoal', text: s.to }) : null];
+
+function dmRights(body) {
+  const input = h('input', { class: 'dmtarget', value: DM.target, placeholder: 'Domain Admins', oninput: (e) => (DM.target = e.target.value) });
+  const out = h('div', { class: 'walist' });
+  const run = async () => {
+    clear(out, h('div', { class: 'muted waload', text: 'Reading memberships and permissions… this can take a minute.' }));
+    try {
+      DM.rights = await api('/api/domain/rights?target=' + encodeURIComponent(DM.target));
+    } catch (e) {
+      return clear(out, h('div', { class: 'rerr', text: e.message }));
+    }
+    draw();
+  };
+  const draw = () => {
+    const r = DM.rights;
+    if (!r) return clear(out);
+    clear(
+      out,
+      h('div', { class: 'muted fine', text: `${r.read} objects read` }),
+      waSection(
+        `Your ways to ${r.target}`,
+        r.paths.length,
+        r.paths.length
+          ? r.paths.map((p) =>
+              h(
+                'div',
+                { class: 'dmpath' },
+                p.length ? p.map((s, i) => dmStep(s, i === p.length - 1)) : h('span', { class: 'chip dmgoal', text: 'You are already in it' }),
+                waSaveBtn(() => dmFinding(`A normal account can reach ${r.target}`, ['Path:', ...p.map((s) => `${s.from} ${s.right} ${s.to}`)], 'high')),
+              ),
+            )
+          : waNone(`No path from your account to ${r.target} within the steps read.`),
+      ),
+      waSection(`Who can act on ${r.target}`, r.direct.length, r.direct.length ? waTable(['Who', 'Can'], r.direct.map((s) => [s.from, s.right])) : waNone('Only the built-in admins.')),
+    );
+  };
+  clear(body, h('div', { class: 'warec' }, h('span', { class: 'muted', text: 'Paths to' }), input, h('button', { class: 'btn sm primary', id: 'dmrights', text: 'Find paths', onclick: run })), out);
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && run());
+  draw();
 }

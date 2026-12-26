@@ -505,6 +505,188 @@ pub fn stop_sweep() -> Sweep {
     sweep()
 }
 
+// ---- rights graph --------------------------------------------------------------
+
+/// One edge: `from` may act on `to`. `from` and `to` are DNs, or `SID:<sid>`
+/// for accounts the directory has no object for (Everyone, Authenticated Users).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Edge {
+    #[serde(default, deserialize_with = "de_text")]
+    pub from: String,
+    #[serde(default, deserialize_with = "de_text")]
+    pub to: String,
+    /// `member of`, `full control`, `can write`, `can change permissions`,
+    /// `can take ownership`, `can add members`, `can reset password`, `owns`.
+    #[serde(default, deserialize_with = "de_text")]
+    pub right: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct RawRights {
+    #[serde(default, deserialize_with = "de_text")]
+    target: String,
+    #[serde(default, deserialize_with = "de_list")]
+    edges: Vec<Edge>,
+    /// The signed-in account and its groups, as DNs or `SID:` names.
+    #[serde(default)]
+    me: Vec<String>,
+    /// Display names for SIDs.
+    #[serde(default)]
+    names: BTreeMap<String, String>,
+    #[serde(default)]
+    read: usize,
+}
+
+/// A path from the signed-in account to the target.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Step {
+    pub from: String,
+    pub right: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Rights {
+    pub target: String,
+    /// Shortest paths from you to the target, each a list of steps.
+    pub paths: Vec<Vec<Step>>,
+    /// Who can act on the target directly.
+    pub direct: Vec<Step>,
+    /// Objects whose rights were read.
+    pub read: usize,
+}
+
+const RIGHTS_PS: &str = r#"
+$me = [Security.Principal.WindowsIdentity]::GetCurrent()
+$t = $env:PLONIX_TARGET
+$hit = @(Find "(|(sAMAccountName=$t)(cn=$t))" @('distinguishedName') 1)
+if (-not $hit.Count) { throw "Nothing in the directory is called $t" }
+$target = $hit[0].distinguishedName
+$member = [guid]'bf9679c0-0de6-11d0-a285-00aa003049e2'
+$reset = [guid]'00299570-246d-11d0-a768-00aa006e0529'
+$R = [DirectoryServices.ActiveDirectoryRights]
+$skip = @('S-1-5-18', 'S-1-5-9', 'S-1-5-10', 'S-1-3-0', 'S-1-5-32-544', 'S-1-5-32-548', 'S-1-5-32-549', 'S-1-5-32-550', 'S-1-5-32-551')
+function Dn($sid) { try { $o = [ADSI]"LDAP://<SID=$sid>"; $d = [string]$o.distinguishedName; if ($d) { return $d } } catch { }; return "SID:$sid" }
+$names = @{}
+$edges = [Collections.ArrayList]::new()
+$seen = @{}; $q = [Collections.Queue]::new(); $q.Enqueue(@($target, 0)); $seen[$target] = $true
+$read = 0
+while ($q.Count -and $read -lt [int]$env:PLONIX_MAX) {
+  $dn, $depth = $q.Dequeue()
+  $read++
+  try { $e = [ADSI]"LDAP://$dn"; $null = $e.distinguishedName } catch { continue }
+  $more = @()
+  foreach ($m in @($e.Properties['member'])) { [void]$edges.Add([pscustomobject]@{ from = [string]$m; to = $dn; right = 'member of' }); $more += [string]$m }
+  try {
+    $sd = $e.ObjectSecurity
+    $o = $sd.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($skip -notcontains $o -and $o -notmatch '-(512|516|518|519)$') { $od = Dn $o; [void]$edges.Add([pscustomobject]@{ from = $od; to = $dn; right = 'owns' }); $more += $od }
+    foreach ($a in $sd.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+      if ($a.AccessControlType -ne 'Allow') { continue }
+      $sid = $a.IdentityReference.Value
+      if ($skip -contains $sid -or $sid -match '-(512|516|518|519|498|521)$') { continue }
+      $r = $a.ActiveDirectoryRights; $ty = $a.ObjectType; $right = $null
+      if ($r -band $R::GenericAll) { $right = 'full control' }
+      elseif ($r -band $R::WriteDacl) { $right = 'can change permissions' }
+      elseif ($r -band $R::WriteOwner) { $right = 'can take ownership' }
+      elseif ($r -band $R::GenericWrite) { $right = 'can write' }
+      elseif (($r -band $R::WriteProperty) -and ($ty -eq [guid]::Empty)) { $right = 'can write' }
+      elseif (($r -band $R::WriteProperty) -and ($ty -eq $member)) { $right = 'can add members' }
+      elseif (($r -band $R::ExtendedRight) -and ($ty -eq $reset -or $ty -eq [guid]::Empty)) { $right = 'can reset password' }
+      if (-not $right) { continue }
+      $fd = Dn $sid
+      if ($fd.StartsWith('SID:') -and -not $names.ContainsKey($fd)) { try { $names[$fd] = $a.IdentityReference.Translate([Security.Principal.NTAccount]).Value } catch { $names[$fd] = $sid } }
+      [void]$edges.Add([pscustomobject]@{ from = $fd; to = $dn; right = $right })
+      $more += $fd
+    }
+  } catch { }
+  if ($depth -lt [int]$env:PLONIX_DEPTH) { foreach ($n in $more) { if (-not $n.StartsWith('SID:') -and -not $seen.ContainsKey($n)) { $seen[$n] = $true; $q.Enqueue(@($n, $depth + 1)) } } }
+}
+$mine = @()
+$u = (Find "(&(objectCategory=person)(sAMAccountName=$($me.Name.Split('\')[-1])))" @('distinguishedName') 1)
+if ($u.Count) { $mine += $u[0].distinguishedName }
+foreach ($g in $me.Groups) { $d = Dn $g.Value; $mine += $d; if ($d.StartsWith('SID:') -and -not $names.ContainsKey($d)) { try { $names[$d] = $g.Translate([Security.Principal.NTAccount]).Value } catch { } } }
+ConvertTo-Json -Compress -Depth 4 -InputObject ([pscustomobject]@{ target = $target; edges = @($edges); me = @($mine); names = $names; read = $read })
+"#;
+
+/// A name to look for: letters, digits, spaces and `-_.$`, nothing a filter treats specially.
+pub fn valid_name(n: &str) -> bool {
+    let n = n.trim();
+    !n.is_empty() && n.len() <= 64 && n.chars().all(|c| c.is_alphanumeric() || " -_.$".contains(c))
+}
+
+/// A readable name for a DN or `SID:` entry.
+fn short(id: &str, names: &BTreeMap<String, String>) -> String {
+    if let Some(n) = names.get(id) {
+        return n.clone();
+    }
+    id.strip_prefix("CN=").map(|r| r.split(',').next().unwrap_or(r).replace("\\,", ",")).unwrap_or_else(|| id.to_string())
+}
+
+/// Shortest paths over `edges` from any of `me` to `target`, at most `most`.
+pub fn paths(edges: &[Edge], me: &[String], target: &str, most: usize) -> Vec<Vec<Edge>> {
+    let key = |s: &str| s.to_lowercase();
+    let mut out_edges: BTreeMap<String, Vec<&Edge>> = BTreeMap::new();
+    for e in edges {
+        out_edges.entry(key(&e.from)).or_default().push(e);
+    }
+    let goal = key(target);
+    let mut found = Vec::new();
+    // Breadth first, keeping the path to each frontier node; a node is
+    // visited once so cycles end.
+    let mut frontier: Vec<(String, Vec<&Edge>)> = me.iter().map(|m| (key(m), vec![])).collect();
+    let mut seen: std::collections::BTreeSet<String> = frontier.iter().map(|(k, _)| k.clone()).collect();
+    if seen.contains(&goal) {
+        return vec![vec![]];
+    }
+    for _ in 0..8 {
+        let mut next = Vec::new();
+        for (node, path) in &frontier {
+            for e in out_edges.get(node).into_iter().flatten() {
+                let to = key(&e.to);
+                let mut p = path.clone();
+                p.push(*e);
+                if to == goal {
+                    found.push(p.into_iter().cloned().collect::<Vec<_>>());
+                    if found.len() >= most {
+                        return found;
+                    }
+                } else if seen.insert(to.clone()) {
+                    next.push((to, p));
+                }
+            }
+        }
+        if !found.is_empty() || next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    found
+}
+
+/// Who can act on `target` (default Domain Admins), and how the signed-in
+/// account gets there, from group membership, owners and permissions.
+/// Reads at most `max` objects' permissions, `depth` steps back.
+pub fn rights(target: &str, depth: u32, max: u32) -> Result<Rights> {
+    if !valid_name(target) {
+        bail!("name a group or account, such as Domain Admins");
+    }
+    let env = [("PLONIX_TARGET", target.trim().to_string()), ("PLONIX_DEPTH", depth.clamp(1, 6).to_string()), ("PLONIX_MAX", max.clamp(10, 2000).to_string())];
+    let raw: RawRights = parse_one(&powershell(&format!("{SEARCH}{RIGHTS_PS}"), &env, Duration::from_secs(300))?)?;
+    Ok(build_rights(raw))
+}
+
+fn build_rights(raw: RawRights) -> Rights {
+    let step = |e: &Edge| Step { from: short(&e.from, &raw.names), right: e.right.clone(), to: short(&e.to, &raw.names) };
+    let mut edges = raw.edges.clone();
+    edges.sort();
+    edges.dedup();
+    let found = paths(&edges, &raw.me, &raw.target, 10);
+    let mut direct: Vec<Step> = edges.iter().filter(|e| e.to.eq_ignore_ascii_case(&raw.target)).map(step).collect();
+    direct.dedup();
+    Rights { target: short(&raw.target, &raw.names), paths: found.iter().map(|p| p.iter().map(step).collect()).collect(), direct, read: raw.read }
+}
+
 /// Every script, whole, for the Windows test that parses them.
 pub fn scripts() -> Vec<(&'static str, String)> {
     vec![
@@ -514,6 +696,7 @@ pub fn scripts() -> Vec<(&'static str, String)> {
         ("query", format!("{SEARCH}{QUERY_PS}")),
         ("computers", format!("{SEARCH}{COMPUTERS_PS}")),
         ("shares", SHARES_PS.to_string()),
+        ("rights", format!("{SEARCH}{RIGHTS_PS}")),
     ]
 }
 
@@ -554,6 +737,36 @@ mod tests {
         assert_eq!(g[0].entries[0].detail, "MSSQLSvc/db01:1433");
         assert_eq!(g.iter().find(|x| x.id == "laps").unwrap().entries.len(), 1);
         assert!(g.iter().find(|x| x.id == "preauth").unwrap().entries.is_empty());
+    }
+
+    fn edge(from: &str, right: &str, to: &str) -> Edge {
+        Edge { from: from.into(), to: to.into(), right: right.into() }
+    }
+
+    #[test]
+    fn finds_the_shortest_way_in() {
+        let da = "CN=Domain Admins,CN=Users,DC=corp";
+        let edges = vec![
+            edge("CN=svc_admin,CN=Users,DC=corp", "member of", da),
+            edge("CN=Helpdesk,OU=Groups,DC=corp", "can reset password", "CN=svc_admin,CN=Users,DC=corp"),
+            edge("CN=maya,CN=Users,DC=corp", "member of", "CN=Helpdesk,OU=Groups,DC=corp"),
+            edge("SID:S-1-5-11", "can write", "CN=Old Ops,OU=Groups,DC=corp"),
+            edge("CN=Old Ops,OU=Groups,DC=corp", "full control", "CN=svc_admin,CN=Users,DC=corp"),
+            edge("CN=bob,CN=Users,DC=corp", "member of", da),
+        ];
+        let me = vec!["CN=Helpdesk,OU=Groups,DC=corp".to_string(), "SID:S-1-5-11".to_string()];
+        let p = paths(&edges, &me, da, 10);
+        assert_eq!(p.len(), 1, "{p:#?}");
+        assert_eq!(p[0].iter().map(|e| e.right.as_str()).collect::<Vec<_>>(), ["can reset password", "member of"]);
+        assert!(paths(&edges, &["CN=nobody,DC=corp".into()], da, 10).is_empty());
+        let mut names = BTreeMap::new();
+        names.insert("SID:S-1-5-11".to_string(), "NT AUTHORITY\\Authenticated Users".to_string());
+        let r = build_rights(RawRights { target: da.into(), edges, me: vec!["SID:S-1-5-11".into()], names, read: 5 });
+        assert_eq!(r.target, "Domain Admins");
+        assert_eq!(r.paths[0][0].from, "NT AUTHORITY\\Authenticated Users");
+        assert_eq!(r.paths[0].len(), 3);
+        assert_eq!(r.direct.len(), 2);
+        assert!(valid_name("Domain Admins") && valid_name("WS01$") && !valid_name("a)(b") && !valid_name("*"));
     }
 
     #[test]

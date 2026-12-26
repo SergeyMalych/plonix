@@ -15,6 +15,7 @@ const WA = { hkind: 'all', hq: '', hopen: null, htimer: null, hookGroups: null, 
 const WA_TABS = [
   ['process', 'Process'],
   ['secrets', 'Secrets'],
+  ['timeline', 'Timeline'],
   ['events', 'Events'],
   ['ldap', 'LDAP'],
   ['smb', 'SMB'],
@@ -94,7 +95,7 @@ function waShow() {
   const body = $('#wabody');
   if (!body) return;
   clear(body, h('div', { class: 'muted waload', text: 'Reading Windows…' }));
-  ({ process: waProcess, secrets: waSecrets, events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
+  ({ process: waProcess, secrets: waSecrets, timeline: waTimeline, events: waEvents, ldap: waLdap, smb: waSmb, certs: waCerts, adcs: waAdcs })[WA.tab](body);
 }
 
 /** Keeps a tab fresh while it is on show. */
@@ -382,6 +383,84 @@ async function waSecrets(body, fresh) {
     list,
   );
   draw();
+}
+
+/* ---- Timeline ---- */
+
+const WA_SOURCES = { all: 'All', hook: 'Hooks', watch: 'Watch', event: 'Events' };
+
+/** Hooks, Watch and the event logs on one time line, newest first, so a click lines up with what it caused. */
+async function waTimeline(body) {
+  if (!WA.app) return clear(body, h('div', { class: 'empty' }, h('h3', { text: 'Pick an app' }), h('p', { text: 'Choose a running app at the top.' })));
+  let k, w, ev;
+  try {
+    [k, w, ev] = await Promise.all([api('/api/winapps/hooks'), api('/api/winapps/watch'), api('/api/winapps/events?' + new URLSearchParams({ app: WA.app, minutes: 60, logs: (WA.logs || []).join(',') })).catch(() => ({ events: [] }))]);
+  } catch (e) {
+    return waFail(body, e);
+  }
+  const exe = waExe().toLowerCase();
+  const rows = [];
+  if ((k.status || {}).exe && k.status.exe.toLowerCase() === exe) for (const c of k.calls || []) rows.push({ at: c.at, src: 'hook', kind: WA_HOOK_KINDS[c.kind] || c.kind, what: c.api, target: c.detail + (c.data && c.data.text ? '  ' + c.data.text.slice(0, 120) : '') });
+  if ((w.status || {}).exe && w.status.exe.toLowerCase() === exe) for (const a of w.activity || []) rows.push({ at: Date.parse(a.last), src: 'watch', kind: WA_KINDS[a.kind] || a.kind, what: a.what, target: a.target + (a.count > 1 ? `  ×${a.count}` : '') });
+  for (const e of ev.events || []) rows.push({ at: Date.parse(e.time), src: 'event', kind: e.provider, what: 'Event ' + e.id, target: (e.message || '').split('\n')[0] });
+  rows.sort((a, b) => b.at - a.at);
+  WA.src = WA.src || 'all';
+  const list = h('div', { class: 'walist' });
+  const draw = () => {
+    const shown = rows.filter((r) => (WA.src === 'all' || r.src === WA.src) && waHas(WA.q, r.kind, r.what, r.target));
+    clear(list, shown.length ? waTable(['Time', 'From', 'Kind', 'What', 'Detail'], shown.slice(0, 1000).map((r) => [h('span', { class: 'mono nowrap', text: waTime(new Date(r.at).toISOString()) }), WA_SOURCES[r.src], r.kind, h('span', { class: 'mono', text: r.what }), h('span', { class: 'mono', text: r.target, title: r.target })]), 'watl') : waNone(rows.length ? 'Nothing matches.' : 'Hook or Watch the app on the Process tab, use it, and its calls, activity and events line up here.'));
+  };
+  const counts = {};
+  rows.forEach((r) => (counts[r.src] = (counts[r.src] || 0) + 1));
+  clear(
+    body,
+    h(
+      'div',
+      { class: 'wactl' },
+      h('div', { class: 'seg wseg sm' }, Object.entries(WA_SOURCES).filter(([s2]) => s2 === 'all' || counts[s2]).map(([s2, label]) => h('button', { class: WA.src === s2 ? 'on' : '', text: `${label} ${s2 === 'all' ? rows.length : counts[s2]}`, onclick: () => ((WA.src = s2), waTimeline(body)) }))),
+      waFind('Find in the timeline', draw),
+    ),
+    list,
+  );
+  draw();
+  if (['starting', 'hooked'].includes((k.status || {}).state) || ['watching', 'reading'].includes((w.status || {}).state)) waAgain(body, 3000, () => waTimeline(body));
+}
+
+/* ---- Named pipe sender ---- */
+
+/** Sends one message to a pipe on this PC, as you, and shows what it answers. */
+function waPipe(name) {
+  const box = h('textarea', { class: 'mono wapipein', rows: 5, placeholder: 'Text to send, or hex such as 01 00 00 00', value: WA.pipeData || '' });
+  const hex = h('input', { type: 'checkbox', checked: !!WA.pipeHex });
+  const out = h('div', { class: 'wapipeout' });
+  const send = h('button', {
+    class: 'btn primary',
+    text: 'Send',
+    onclick: async () => {
+      WA.pipeData = box.value;
+      WA.pipeHex = hex.checked;
+      send.disabled = true;
+      clear(out, h('div', { class: 'muted', text: 'Sending…' }));
+      try {
+        const r = await api('/api/winapps/pipe', { method: 'POST', body: { name, data: box.value, hex: hex.checked } });
+        const bytes = Uint8Array.from(atob(r.reply || ''), (c) => c.charCodeAt(0));
+        const text = Array.from(bytes, (b) => (b === 9 || b === 10 || b === 13 || (b >= 32 && b < 127) ? String.fromCharCode(b) : '.')).join('');
+        const hx = Array.from(bytes.slice(0, 1024), (b) => b.toString(16).padStart(2, '0')).join(' ');
+        clear(
+          out,
+          h('div', { class: 'muted fine', text: r.connected ? `Connected, sent ${r.sent} bytes, ${bytes.length} back in ${r.ms} ms` : 'Could not connect' }),
+          r.error ? h('div', { class: 'rerr', text: r.error }) : null,
+          bytes.length ? h('pre', { class: 'wapre', text }) : null,
+          bytes.length ? h('pre', { class: 'wapre wahex', text: hx }) : null,
+          bytes.length || r.connected ? waSaveBtn(() => waFinding(`Named pipe ${name} answers a normal user`, [`Pipe: \\\\.\\pipe\\${name}`, `Sent: ${box.value.slice(0, 500)}`, `Answer: ${text.slice(0, 1000)}`], 'low')) : null,
+        );
+      } catch (e) {
+        clear(out, h('div', { class: 'rerr', text: e.message }));
+      }
+      send.disabled = false;
+    },
+  });
+  modal(`\\\\.\\pipe\\${name}`, [h('div', { class: 'muted fine', text: 'Sent as you. Empty sends nothing and only reads.' }), box, h('label', { class: 'muted fine wachk' }, hex, ' Hex'), out], [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), send]);
 }
 
 /* ---- Hooks inside the app (Frida) ---- */
@@ -738,7 +817,7 @@ async function waSmb(body) {
   const pipes = h('div', { class: 'wapipes' });
   const drawPipes = () => {
     const rows = d.pipes.filter((p) => waHas(WA.q, p));
-    clear(pipes, rows.length ? rows.slice(0, 400).map((p) => h('span', { class: 'mono wapipe', text: '\\\\.\\pipe\\' + p, title: 'Copy', onclick: () => copyText('\\\\.\\pipe\\' + p) })) : waNone('No pipe matches.'));
+    clear(pipes, rows.length ? rows.slice(0, 400).map((p) => h('span', { class: 'mono wapipe', text: '\\\\.\\pipe\\' + p, title: 'Send a message to it', onclick: () => waPipe(p) })) : waNone('No pipe matches.'));
   };
   clear(
     body,

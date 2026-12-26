@@ -44,7 +44,7 @@ For GraphQL, `list_graphql_operations` lists the operations seen and who sent th
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
-For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares` and `ldap_query` read the \
+For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
 domain as the person's own account. \
 The user decides what you can see: by default only hosts accepted into scope, and some tools may be switched off. \
 If the user turned on Yolo mode, `send_request` is also offered: it sends a request to a host in scope and returns the response, so you can try \
@@ -508,6 +508,24 @@ computers whose LAPS password the person can read. Each with why it matters.",
             let max = a["max"].as_u64().unwrap_or(200).min(2000);
             let base = a["base"].as_str().unwrap_or("");
             Ok(pretty(&c.get(&format!("/api/domain/query?filter={}&attributes={}&base={}&max={max}", encode(filter), encode(&attrs.join(",")), encode(base)))?))
+        },
+    },
+    Tool {
+        name: "domain_rights",
+        route: "/api/domain/rights",
+        title: "Paths to a domain group",
+        description: "Who can act on a domain group or account (default Domain Admins) through membership, ownership and permissions, and the \
+shortest paths from the person's own account to it. Reads permissions a few steps back; slow on big domains.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "target": { "type": "string", "description": "A group or account name, such as Domain Admins" } },
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let t = a["target"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Domain Admins");
+            Ok(pretty(&c.get(&format!("/api/domain/rights?target={}", encode(t)))?))
         },
     },
 ];

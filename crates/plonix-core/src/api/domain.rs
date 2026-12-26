@@ -14,6 +14,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/domain/shares/start", post(shares_start))
         .route("/api/domain/shares/stop", post(shares_stop))
         .route("/api/domain/adcs", get(adcs))
+        .route("/api/domain/rights", get(rights))
         .route("/api/domain/adcs/request", post(adcs_request))
 }
 
@@ -148,4 +149,32 @@ async fn adcs_request(State(s): State<AppState>, caller: MaybeCaller, Json(b): J
         return r;
     }
     blocking(move || crate::winapps::enroll(&b.template)).await
+}
+
+#[derive(Deserialize)]
+struct RightsParams {
+    #[serde(default = "default_target")]
+    target: String,
+    #[serde(default = "default_depth")]
+    depth: u32,
+    #[serde(default = "default_objects")]
+    max: u32,
+}
+
+fn default_target() -> String {
+    "Domain Admins".into()
+}
+fn default_depth() -> u32 {
+    3
+}
+fn default_objects() -> u32 {
+    400
+}
+
+/// Who can act on a group or account, and how the signed-in account gets there.
+async fn rights(State(s): State<AppState>, Query(p): Query<RightsParams>) -> Response {
+    if let Some(r) = gate_read(&s) {
+        return r;
+    }
+    blocking(move || domain::rights(&p.target, p.depth, p.max)).await
 }
