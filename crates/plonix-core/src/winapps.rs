@@ -714,7 +714,15 @@ struct RawTemplate {
     signatures: i64,
     #[serde(default)]
     can_enroll: bool,
+    /// The signed-in user may change the template itself.
+    #[serde(default)]
+    can_write: bool,
 }
+
+/// EKU: certificate request agent, which requests certificates for others.
+const REQUEST_AGENT_EKU: &str = "1.3.6.1.4.1.311.20.2.1";
+/// EKU: any purpose.
+const ANY_PURPOSE_EKU: &str = "2.5.29.37.0";
 
 /// A certificate template, with what it allows in plain words.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -734,8 +742,12 @@ pub struct Template {
     pub needs_signatures: bool,
     /// A certificate from it can sign someone in.
     pub signs_in: bool,
+    /// The signed-in user may change the template.
+    pub can_write: bool,
+    /// Why it is worth a look, in plain words; empty when it isn't.
+    pub notes: Vec<String>,
     /// A request names any account it likes, can sign in and goes through
-    /// without anyone approving it: worth a look.
+    /// without anyone approving it, or another of [`Template::notes`].
     pub worth_a_look: bool,
 }
 
@@ -759,6 +771,7 @@ $sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value })
 $enroll = [guid]'0e10c968-78fb-11d2-90d4-00c04f79dc55'
 $ext = [DirectoryServices.ActiveDirectoryRights]::ExtendedRight
 $all = [DirectoryServices.ActiveDirectoryRights]::GenericAll
+$wr = [DirectoryServices.ActiveDirectoryRights]::WriteDacl -bor [DirectoryServices.ActiveDirectoryRights]::WriteOwner -bor [DirectoryServices.ActiveDirectoryRights]::GenericWrite -bor [DirectoryServices.ActiveDirectoryRights]::WriteProperty
 $cas = [System.Collections.ArrayList]::new()
 $s = New-Object DirectoryServices.DirectorySearcher([ADSI]"LDAP://CN=Enrollment Services,$pks", '(objectClass=pKIEnrollmentService)')
 foreach ($r in $s.FindAll()) {
@@ -770,11 +783,12 @@ $t = New-Object DirectoryServices.DirectorySearcher([ADSI]"LDAP://CN=Certificate
 $t.PageSize = 500
 foreach ($r in $t.FindAll()) {
   $p = $r.Properties
-  $can = $false
+  $can = $false; $write = $false
   try {
     foreach ($a in $r.GetDirectoryEntry().ObjectSecurity.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
       if ($a.AccessControlType -ne 'Allow' -or $sids -notcontains $a.IdentityReference.Value) { continue }
-      if (($a.ActiveDirectoryRights -band $all) -or (($a.ActiveDirectoryRights -band $ext) -and ($a.ObjectType -eq $enroll -or $a.ObjectType -eq [guid]::Empty))) { $can = $true; break }
+      if (($a.ActiveDirectoryRights -band $all) -or (($a.ActiveDirectoryRights -band $ext) -and ($a.ObjectType -eq $enroll -or $a.ObjectType -eq [guid]::Empty))) { $can = $true }
+      if ($a.ActiveDirectoryRights -band ($all -bor $wr)) { $write = $true }
     }
   } catch { }
   [void]$tpls.Add([pscustomobject]@{
@@ -783,7 +797,7 @@ foreach ($r in $t.FindAll()) {
     name_flag = [int64]($p['mspki-certificate-name-flag'] | Select-Object -First 1)
     enroll_flag = [int64]($p['mspki-enrollment-flag'] | Select-Object -First 1)
     signatures = [int64]($p['mspki-ra-signature'] | Select-Object -First 1)
-    can_enroll = $can
+    can_enroll = $can; can_write = $write
   })
 }
 ConvertTo-Json -InputObject ([pscustomobject]@{ cas = @($cas); templates = @($tpls) }) -Compress -Depth 4
@@ -815,12 +829,28 @@ fn build_services(authorities: Vec<Authority>, raw: Vec<RawTemplate>) -> CertSer
             let needs_approval = t.enroll_flag & PEND_ALL_REQUESTS != 0;
             let needs_signatures = t.signatures > 0;
             let uses = if t.eku.is_empty() { vec![eku_name("2.5.29.37.0")] } else { t.eku.iter().map(|e| eku_name(e)).collect() };
+            let open = t.can_enroll && !published.is_empty() && !needs_approval && !needs_signatures;
+            let mut notes = Vec::new();
+            if open && you_name_subject && signs_in {
+                notes.push("You name the subject, it signs in, and nobody approves the request".to_string());
+            }
+            if open && (t.eku.is_empty() || t.eku.iter().any(|e| e == ANY_PURPOSE_EKU)) {
+                notes.push("Good for any purpose, and you can request it".to_string());
+            }
+            if open && t.eku.iter().any(|e| e == REQUEST_AGENT_EKU) {
+                notes.push("Lets you request certificates for other people".to_string());
+            }
+            if t.can_write {
+                notes.push("You can change this template".to_string());
+            }
             Template {
                 display: if t.display.is_empty() { t.name.clone() } else { t.display },
                 name: t.name,
                 uses,
                 can_enroll: t.can_enroll,
-                worth_a_look: t.can_enroll && !published.is_empty() && you_name_subject && signs_in && !needs_approval && !needs_signatures,
+                worth_a_look: !notes.is_empty(),
+                can_write: t.can_write,
+                notes,
                 authorities: published,
                 you_name_subject,
                 needs_approval,
@@ -1585,9 +1615,14 @@ mod tests {
             enroll_flag,
             signatures: 0,
             can_enroll,
+            can_write: false,
         };
+        let mut agent = t("Agent", &["1.3.6.1.4.1.311.20.2.1"], 0, 0, true);
+        agent.name = "User".into();
+        let mut mine = t("Mine", &["1.3.6.1.5.5.7.3.1"], 0, 0, false);
+        mine.can_write = true;
         let s = build_services(
-            cas,
+            cas.clone(),
             vec![
                 t("WebServer", &["1.3.6.1.5.5.7.3.1"], 1, 0, true),
                 t("User", &["1.3.6.1.5.5.7.3.2", "1.3.6.1.5.5.7.3.4"], 0, 0, true),
@@ -1595,6 +1630,10 @@ mod tests {
                 t("Locked", &[], 1, 2, false),
             ],
         );
+        let more = build_services(cas, vec![agent, mine, t("Any", &[], 0, 0, true)]);
+        assert_eq!(more.templates.iter().find(|t| t.name == "User").unwrap().notes, ["Lets you request certificates for other people"]);
+        assert_eq!(more.templates.iter().find(|t| t.name == "Mine").unwrap().notes, ["You can change this template"]);
+        assert!(more.templates.iter().find(|t| t.name == "Any").unwrap().notes.is_empty(), "not published");
         let by = |n: &str| s.templates.iter().find(|t| t.name == n).unwrap();
         assert_eq!(s.templates[0].name, "Open", "published and requestable first");
         assert!(by("Open").worth_a_look);

@@ -64,6 +64,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
+    ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
     ("skills/explain-request.md", include_str!("../../../store/skills/explain-request.md")),
     ("skills/review-sign-in.md", include_str!("../../../store/skills/review-sign-in.md")),
@@ -127,6 +128,16 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "tools/domain.json",
+        &[
+            "Adds a Domain screen for testing an Active Directory domain from this Windows PC, as the account you are signed in with.",
+            "Overview: domain controllers, trusts, the password and lockout policy, and how many computers each user may add. Me: your account and every group in your sign-in, nested ones included.",
+            "Accounts: user accounts with a service name, accounts that sign in without pre-authentication, delegation, admin accounts, passwords that never expire, passwords in descriptions, and computers whose LAPS password you can read. Each ready to save as a finding.",
+            "Shares: every share you can open across the domain's computers, read or write, with files whose names suggest scripts or credentials. It goes one computer at a time and stops when you press Stop. Certificate services: templates marked in plain words. Query: any LDAP search, with saved searches to start from.",
+            "Everything is a plain read with your own account. Nothing elevates or changes the directory. Windows only.",
+        ],
+    ),
+    (
         "tools/programs.json",
         &[
             "Adds a Programs screen. Bring in a bug bounty or disclosure program from a connected platform such as HackerOne, from its pasted policy, or from a domain's security.txt, and review it before you follow it.",
@@ -145,7 +156,7 @@ fn builtin_tool_packages() -> Vec<Package> {
             let bytes = SNAPSHOT.iter().find(|(p, _)| p == url)?.1.as_bytes();
             let t = tool::parse(bytes).ok()?;
             // Windows apps reads Windows itself, so other systems never list it.
-            if t.doc.feature == crate::winapps::FEATURE && !crate::winapps::AVAILABLE {
+            if (t.doc.feature == crate::winapps::FEATURE || t.doc.feature == crate::domain::FEATURE) && !crate::winapps::AVAILABLE {
                 return None;
             }
             Some(Package {
@@ -1825,6 +1836,7 @@ mod tests {
         assert!(official().index.get("graphql-explorer").is_none());
         assert!(official().index.get("graphql").is_some());
         assert_eq!(official().index.get("windows-apps").is_some(), cfg!(windows), "Windows apps is listed on Windows only");
+        assert_eq!(official().index.get("domain").is_some(), cfg!(windows), "Domain is listed on Windows only");
         let raw = registry::parse(SNAPSHOT[0].1.as_bytes()).unwrap();
         let mut cat = official();
         cat.index.packages.push(raw.packages.iter().find(|p| p.name == "graphql-explorer").unwrap().clone());

@@ -61,6 +61,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",
     },
     Feature {
+        id: "domain",
+        title: "Domain",
+        summary: "A screen for testing an Active Directory domain from this Windows PC: the domain at a glance, your account and groups, accounts worth a look, shares you can reach, certificate templates and an LDAP search box.",
+    },
+    Feature {
         id: "programs",
         title: "Programs",
         summary: "A screen that brings in a bug bounty or disclosure program, turns its assets into scope and keeps its rules while you test.",

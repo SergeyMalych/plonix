@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "domain",
+  "version": "1.0.0",
+  "description": "Test an Active Directory domain from this Windows PC: policy and trusts, your groups, accounts worth a look, shares you can reach, certificate templates and LDAP searches.",
+  "author": "Plonix contributors",
+  "feature": "domain"
+}

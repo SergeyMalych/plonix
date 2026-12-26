@@ -557,6 +557,14 @@ const TOUR_STEPS = [
           test: 'winapps',
           text: 'Testing a desktop app? Pick it at the top. Process shows what it is made of, and Watch lists every file, registry key and connection it touches. Then its events, LDAP searches, SMB and named pipes, every certificate on this PC, and your domain’s certificate templates, requested in a click, no mmc.',
         },
+        {
+          view: 'domain',
+          prep: () => ((DM.tab = 'overview'), (DM.q = '')),
+          target: ['#dmseg', '#main .view'],
+          title: 'Domain',
+          test: 'domain',
+          text: 'On a PC in a domain? Domain reads it as you: policy and trusts, your groups, accounts worth a look, shares you can open, certificate templates and any LDAP search. One click saves what you find.',
+        },
       ]
     : []),
   {
@@ -837,6 +845,17 @@ async function tourSaveDraft(t) {
 }
 
 const TOUR_TESTS = {
+  domain: {
+    run: async (t) => {
+      const tab = await t.until(() => $('#dmtab-overview'));
+      if (!tab) return 'Open Domain from the sidebar, then try again.';
+      await t.press(tab);
+      const done = await t.until(() => $('#dmbody .wafacts') || $('#dmbody .rerr'), 60000);
+      t.ring(['#dmbody', '#main .view']);
+      if (!done || done.classList.contains('rerr')) return (done && done.textContent) || 'The domain did not answer in time.';
+      return 'Read your domain as you: its controllers, policy and trusts. Accounts and Shares show what your account can reach.';
+    },
+  },
   winapps: {
     run: async (t) => {
       const tab = await t.until(() => $('#watab-certs'));
