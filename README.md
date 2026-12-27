@@ -28,7 +28,7 @@ Free and open source, for Mac and Windows.
 
 > **If Plonix saves you time, please [⭐ star the repo](https://github.com/SergeyMalych/plonix).** It is the single best way to help more researchers find it.
 
-**Status:** early and usable today. [v0.5.10](https://github.com/SergeyMalych/plonix/releases/latest) brought names for your Bench tabs, and Traffic now lists every request instead of only the newest 500. Every release is in [CHANGELOG.md](CHANGELOG.md).
+**Status:** early and usable today. [v0.5.11](https://github.com/SergeyMalych/plonix/releases/latest) brought Windows apps and Domain tools for testing desktop apps and Active Directory on Windows, and a calmer Scope page. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

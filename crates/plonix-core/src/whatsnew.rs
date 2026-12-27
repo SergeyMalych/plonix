@@ -327,7 +327,7 @@ mod tests {
         let all = releases();
         assert!(all.len() > 5);
         assert!(all.iter().all(|r| r.items.iter().all(|i| !i.title.is_empty() && !i.title.contains("**"))));
-        let views = ["traffic", "bench", "scope", "map", "users", "access", "callbacks", "findings", "agents", "graphql", "market", "scans", "programs", "rules", "settings"];
+        let views = ["traffic", "bench", "scope", "map", "users", "access", "callbacks", "findings", "agents", "graphql", "market", "scans", "programs", "rules", "settings", "winapps", "domain"];
         for it in all.iter().flat_map(|r| &r.items) {
             if let Some(v) = &it.try_view {
                 assert!(views.contains(&v.split('/').next().unwrap()), "unknown try target {v} in CHANGELOG.md");

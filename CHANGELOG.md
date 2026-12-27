@@ -4,6 +4,8 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+## [0.5.11] - 2026-12-26
+
 ### Added
 - **Test Windows desktop apps.** A new **Windows apps** tool in the Market (Windows only). Pick a running app and see its **Process**: file, publisher, signature, who runs it, its modules (the ones from outside Windows first), child processes, listening ports and whether its folder is writable by you, plus **Watch** for a live list of every file, registry key, connection and process it touches. Then its **Events** from the event logs, the **LDAP** servers it talks to and, after **Record searches**, every search it makes with its base, filter and attributes, and its **SMB** shares, sessions, file server connections and this PC's named pipes. **Certificates** lists your and the machine's certificates with what each is for, ready to save as `.pem`. **Certificate services** shows your domain's certificate authorities and templates, marked in plain words, and **Request** gets a certificate for your own account. No mmc needed. Only Watch and Record ask Windows for admin rights. <!-- try: winapps -->
 - **Hook inside a Windows app.** On the Process tab, press **Hook** to see calls inside the app as they happen: what it sends and receives over TLS before encryption, the HTTP requests it builds, the hosts it connects to, what it protects or unprotects with DPAPI, encryption and hashing, the programs it starts, and optionally files, registry and libraries. Pick the kinds of call, click a row to see its data as text and hex, and Stop takes the hooks out. Hooks use [Frida](https://github.com/frida/frida) (wxWindows Library Licence), downloaded once when you press **Get Frida** (about 30 MB, checked against a pinned SHA-256). No admin rights needed for your own apps. <!-- try: winapps -->
@@ -12,6 +14,13 @@ What changed in each Plonix release. The newest release is at the top.
 - **Paths to Domain Admins.** The Domain tool's new **Rights** tab reads group memberships, owners and permissions a few steps back from a group or account you name, and shows who can act on it and the shortest ways your own account gets there, step by step, ready to save as a finding.
 - **Timeline and named pipes.** Windows apps has a **Timeline** that puts hooked calls, Watch activity and event log entries on one time line, so a click lines up with what it caused. Click a named pipe on the SMB tab to send it a message as you (text or hex) and see what it answers.
 - **Two new skills** for Claude in the Market on Windows: **Test a Windows desktop app** and **Assess an Active Directory domain**. <!-- try: winapps -->
+
+### Changed
+- **A calmer Scope page.** Your rules come first, in Allowed and Rejected lists that fold, and a search box finds any rule, suggestion or excluded domain. Built-in exclusions now cover 472 noisy domains (ads, tag managers, cookie banners, browser background traffic), and ones you switched off stay off. <!-- try: scope -->
+- **Scans start with Crawl.** The Crawl card sits above the checks, so you map the site before you test it. <!-- try: scans -->
+
+### Fixed
+- **Typing on the Scope page is no longer wiped** when new traffic comes in.
 
 ## [0.5.10] - 2026-12-22
 
