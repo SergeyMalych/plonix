@@ -56,6 +56,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "A screen with every GraphQL operation seen in traffic and the schema behind it, and a Bench editor that autocompletes queries.",
     },
     Feature {
+        id: "saml",
+        title: "SAML",
+        summary: "A screen with every SAML sign-on message seen in traffic, decoded and editable, and checks for how the app verifies their signatures.",
+    },
+    Feature {
         id: "windows-apps",
         title: "Windows apps",
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",

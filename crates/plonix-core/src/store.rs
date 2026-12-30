@@ -539,6 +539,33 @@ impl Store {
         Ok((found, max))
     }
 
+    /// The newest requests that may carry a SAML message, in the query
+    /// string or the body. [`crate::saml::find`] tells which really do.
+    pub fn saml_candidates(&self, limit: usize) -> Result<Vec<Exchange>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {EXCHANGE_COLS} FROM exchanges WHERE query LIKE '%SAMLRe%' OR instr(req_body, CAST('SAMLRe' AS BLOB)) > 0 ORDER BY id DESC LIMIT ?1"
+        ))?;
+        let rows = stmt.query_map(params![limit as i64], row_to_exchange)?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
+    /// Whether a request after `after` carried a SAML parameter, and the
+    /// newest id looked at. Cheap enough to ask on every status poll.
+    pub fn saml_after(&self, after: i64) -> Result<(bool, i64)> {
+        let conn = self.conn.lock().unwrap();
+        let max: i64 = conn.query_row("SELECT COALESCE(MAX(id), 0) FROM exchanges", [], |r| r.get(0))?;
+        if max <= after {
+            return Ok((false, max));
+        }
+        let found: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM exchanges WHERE id > ?1 AND (query LIKE '%SAMLRe%' OR instr(req_body, CAST('SAMLRe' AS BLOB)) > 0))",
+            [after],
+            |r| r.get(0),
+        )?;
+        Ok((found, max))
+    }
+
     /// Stores WebSocket messages, in the order given.
     pub fn insert_ws_messages(&self, messages: &[WsMessage]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();

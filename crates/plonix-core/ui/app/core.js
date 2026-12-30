@@ -541,6 +541,14 @@ const TOUR_STEPS = [
     text: 'The Access tab sends every operation again as each saved user and signed out, and reads each answer: data, or an error. An order someone looked up by its id is also sent as everyone else, and operations nobody called are tried as the user with the fewest rights. Only queries go out unless you tick mutations.',
   },
   {
+    view: 'saml',
+    prep: () => ((SA.tab = 'message'), (SA.view = 'pretty'), (SA.report = null)),
+    target: ['#samldetail .samlfacts', '#samldetail', '#main .view'],
+    title: 'SAML',
+    test: 'saml',
+    text: 'Every single sign-on message in your traffic, decoded: who it signs in, for which app, and whether its signatures hold. Edit one and open it on the Bench, or let Checks send changed copies and see which ones the app takes.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -1574,6 +1582,31 @@ const TOUR_TESTS = {
       if (S.view === 'graphql' && GQ.tab === 'access') (drawGqlList(), drawGqlDetail());
     },
   },
+  saml: {
+    run: async (t) => {
+      const tab = await t.until(() => $('#samltab-checks'));
+      if (!tab) return 'The SAML screen did not open.';
+      await t.press(tab);
+      const input = await t.until(() => $('#samluser'));
+      if (!input) return 'The checks did not open.';
+      input.value = SA.user = 'ari.chen@brightcart.example';
+      t.ring('#samldetail .samlbar');
+      await t.wait(500);
+      await t.press($('#samlrun'));
+      await t.until(() => SA.report && !SA.running && $('#samldetail .samltable'), 20000);
+      if (!SA.report) return SA.err || 'The checks did not finish.';
+      const took = SA.report.rows.filter((r) => !r.control && !r.still_valid && r.verdict === 'accepted');
+      t.ring(['#samldetail tr.samlhit', '#samldetail .samltable']);
+      if (!took.length) return 'The shop refused every changed copy. Try it on your own app.';
+      return `The shop took ${took.length} of ${SA.report.rows.length - 1} changed copies as Ari, an admin, including ${took[0].label.toLowerCase()}. Anyone could sign in as anyone. Add one to Findings to write it up.`;
+    },
+    undo: async () => {
+      SA.report = null;
+      SA.user = '';
+      SA.tab = 'message';
+      if (S.view === 'saml') drawSamlDetail();
+    },
+  },
   tidy: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
@@ -2198,7 +2231,7 @@ async function poll() {
     }
     if (S.view === 'agents' && (Date.now() - (S.agentsAt || 0) > 4000 || st.agent_inbox_unread !== prev.agent_inbox_unread)) loadAgents();
     if (st.intercept && st.intercept.seq !== IC.seq) loadIntercept();
-    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && !!st.graphql !== !!prev.graphql)) redrawNav();
+    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && (!!st.graphql !== !!prev.graphql || !!st.saml !== !!prev.saml))) redrawNav();
     if (S.view === 'scope' && JSON.stringify(st.extensions) !== JSON.stringify(prev.extensions)) renderScopeBody();
     if (st.callbacks !== prev.callbacks || (S.view === 'callbacks' && CB.data && CB.data.phase === 'starting')) callbacksChanged();
   } catch (e) {
