@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "saml",
+  "version": "1.0.0",
+  "description": "A SAML screen: every sign-on message in traffic decoded, its signatures checked, and one-click checks for how the app verifies them.",
+  "author": "Plonix contributors",
+  "feature": "saml"
+}

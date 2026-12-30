@@ -27,6 +27,7 @@ use crate::users::SavedUser;
 use crate::upstream::{InboundResponse, OutboundRequest};
 
 mod graphql;
+mod saml;
 
 pub const NAME: &str = "Demo: Brightcart shop";
 const FOLDER: &str = "plonix-demo";
@@ -199,6 +200,12 @@ fn respond(req: &OutboundRequest) -> Option<InboundResponse> {
         return None;
     }
     let (path, query) = req.target.split_once('?').unwrap_or((&req.target, ""));
+    if req.host == WWW && path == saml::ACS && req.method == "POST" {
+        let (status, extra, body) = saml::acs(&req.body);
+        let mut page = inbound(req, status, "text/html; charset=utf-8", body);
+        page.headers.extend(extra);
+        return Some(page);
+    }
     if req.host == WWW {
         if let Some(page) = www(req, path, query) {
             return Some(page);
@@ -1015,6 +1022,30 @@ export async function api(path, opts = {{}}) {{
         req("GET", "https://api.brightcart.example/v1/admin/orders?limit=10").h("Accept", "application/json").h("Authorization", unsigned.clone()),
         resp(401, "application/json").api().json(json!({ "error": "invalid_token", "message": "unsupported algorithm: none" })),
         Source::Replay,
+    )?;
+
+    // A support agent signs in to the staff area through the shop's single
+    // sign-on: the shop sends a SAML request to the sign-in service, which
+    // posts a signed response back. The SAML screen opens on it.
+    let authn = format!(
+        r#"<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_bcreq5d21" Version="2.0" IssueInstant="2026-12-30T09:11:51Z" Destination="https://{}/sso" AssertionConsumerServiceURL="https://{WWW}{}" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"><saml:Issuer>https://{WWW}</saml:Issuer><samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/></samlp:AuthnRequest>"#,
+        saml::IDP,
+        saml::ACS
+    );
+    let idp_url = format!("https://{}/sso?SAMLRequest={}&RelayState=%2Fstaff", saml::IDP, crate::saml::pct_encode(&crate::saml::encode_value(&authn, true)));
+    s.add(
+        req("GET", &idp_url).h("Accept", "text/html").h("User-Agent", UA).h("Referer", page("/staff")),
+        resp(200, "text/html; charset=utf-8").body("<!doctype html><title>Sign in · Brightcart staff</title><form method=post action=/sso/login><input name=email><input name=password type=password><button>Sign in</button></form>"),
+    )?;
+    let form = format!("SAMLResponse={}&RelayState=%2Fstaff", crate::saml::pct_encode(&crate::saml::encode_value(saml::RESPONSE, false)));
+    let (status, extra, body) = saml::acs(form.as_bytes());
+    let mut answer = resp(status, "text/html; charset=utf-8").body(body);
+    for (k, v) in &extra {
+        answer = answer.h(if k == "Location" { "Location" } else { "Set-Cookie" }, v.clone());
+    }
+    s.add(
+        req("POST", &page(saml::ACS)).h("Origin", format!("https://{}", saml::IDP)).h("User-Agent", UA).form(&form),
+        answer,
     )?;
 
     // Scope: the two shop hosts are accepted. Everything else waits as a

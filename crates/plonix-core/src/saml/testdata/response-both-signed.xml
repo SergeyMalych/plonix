@@ -1,0 +1,33 @@
+<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_resp1" Version="2.0" IssueInstant="2026-12-30T10:00:00Z" Destination="https://sp.example.com/acs" InResponseTo="_req1"><saml:Issuer>https://idp.example.com</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_resp1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>Nz4dBS0bWqCzTxy2URpFnvwHS6yuGHSju7jtaGlzwZM=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>P9aJ85w4SV3Lg768hLLdgsW1mR6WbNOjLMJRB+GMo4GU7agrH8pvFsEr9y8xpBg0T9qJVV1cbhlAdHZBynAjWRS1mgFIf4OHIfwz8cXotAS/nSYpcvDe7lI15yUD4TnX59gKxFoVnSU2EY7xEpo2tjZwXzIEJWlcQvqcNfXCjsuZ2nox7NsRhqD55aDVlHDf77R6z6bPaIJAX0CXY1HNC0CQovx315SufVapZ3Z+H8/eKMOBeDxNWRaXNz/xhm0Tut8X0ANuekx9KeVW4eq1dVj9xfCcmhg5hUcdC/9OmTsqXQop8aulYZqix/X8Pnxklrfg27SDTkvq3QVAm7P1Ig==</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIIC2jCCAcKgAwIBAgICEJIwDQYJKoZIhvcNAQELBQAwMDEYMBYGA1UEAwwPaWRw
+LmV4YW1wbGUuY29tMRQwEgYDVQQKDAtFeGFtcGxlIElkUDAeFw0yNjAxMDEwMDAw
+MDBaFw0zNTEyMzAwMDAwMDBaMDAxGDAWBgNVBAMMD2lkcC5leGFtcGxlLmNvbTEU
+MBIGA1UECgwLRXhhbXBsZSBJZFAwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+AoIBAQCgY486bStqDJGH1rFTHdFPHJ9jFA8LJftz0RBq/RlrMA8wZMionUyhlBw0
+eag450zWuCoSNPsNEonWWpOJzZrDndmEGb5D+KsHouDxxcDUeIaR2I7l5VReMS1y
+NMzjGp3rGwRU/hY40ttwxd22v3kfQC42qJAsT4a035yQ3fE0gpj4ufHykBYvzRw4
+ka5AWn5LL51lTUc9reR8SocFJhRMdgA2wDh/uFTfOyUgCcKpWgnBWQztzJZpLzJS
+ETYugw/19dT77QoytfCa+L68Efl5qJ83I0Agfsh5CWbuqfWVAqmh9+eLGfAqpW67
+8lsO2AiyYWlx+q13CKJHgs3kUq0NAgMBAAEwDQYJKoZIhvcNAQELBQADggEBAG7W
+Fi5Er+lyQi+sP0fqS1wSr4+3OpUeaXXFEDdXuOEtR/2Zt02hTuNESkkVyaZcPedW
+jB/Dlj6s6y1xmPjZoyMcgRDJtGgCnujM4CA4lDb6Trd6mydzmH/M9KRhbBYFzw31
+i3L+K+KsZwG64c2a1+W9KpY0hrPL03VHJhBzUhSzPtIPf5DJiibaH3x+6awP319n
+ShGyjlj5xa3eNXa8dYzdo9DnjWdXAAcm7M9Od5/x4MWhHQ+1V/ypfkae5BP0q439
+BL45DAkjoBASw2UC2OuHXMa+PIW68TN6ZQ4cxaosbI1b4CO+9pL2kMlLO9sLxlXO
+isJsDOc4nmvbatYzRyw=
+</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status><saml:Assertion ID="_assert1" Version="2.0" IssueInstant="2026-12-30T10:00:00Z"><saml:Issuer>https://idp.example.com</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_assert1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>qfvbAwPAylxsrgxIazycNK5hTDNT36wNSbqjiXtZwcg=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>cTsWVmn2kScJLEfwnxkynyKRIkBjUcAnI4OL2n2DMLqHvzymDVfHgU7WCl+vOMmjw+QFtkg8ImPPfQHc86lgH+aB+UT+HtVdrkUS6+87ud7aXFnw67sRM6BuVB+iQ4Q42/dwJXPRsDHxPXhTOo292wVtEVbC+BsVzJ5msluEO4qnGA+OJohU+i+n0udKip1hz65RUGMFhGTCEG7R1AkcreMWWYYYW14mWCQBiqtXeWrcOJf+cxT35I3JUL/ERnSsPWJ8N2KIwB5iP4MzlL30QFFjVDU8/ocfQBuYpQHdspTcxHLqOSHQLIbkGjooJc+9GhpU/57IWznEydnZLtrBaQ==</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>MIIC2jCCAcKgAwIBAgICEJIwDQYJKoZIhvcNAQELBQAwMDEYMBYGA1UEAwwPaWRw
+LmV4YW1wbGUuY29tMRQwEgYDVQQKDAtFeGFtcGxlIElkUDAeFw0yNjAxMDEwMDAw
+MDBaFw0zNTEyMzAwMDAwMDBaMDAxGDAWBgNVBAMMD2lkcC5leGFtcGxlLmNvbTEU
+MBIGA1UECgwLRXhhbXBsZSBJZFAwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK
+AoIBAQCgY486bStqDJGH1rFTHdFPHJ9jFA8LJftz0RBq/RlrMA8wZMionUyhlBw0
+eag450zWuCoSNPsNEonWWpOJzZrDndmEGb5D+KsHouDxxcDUeIaR2I7l5VReMS1y
+NMzjGp3rGwRU/hY40ttwxd22v3kfQC42qJAsT4a035yQ3fE0gpj4ufHykBYvzRw4
+ka5AWn5LL51lTUc9reR8SocFJhRMdgA2wDh/uFTfOyUgCcKpWgnBWQztzJZpLzJS
+ETYugw/19dT77QoytfCa+L68Efl5qJ83I0Agfsh5CWbuqfWVAqmh9+eLGfAqpW67
+8lsO2AiyYWlx+q13CKJHgs3kUq0NAgMBAAEwDQYJKoZIhvcNAQELBQADggEBAG7W
+Fi5Er+lyQi+sP0fqS1wSr4+3OpUeaXXFEDdXuOEtR/2Zt02hTuNESkkVyaZcPedW
+jB/Dlj6s6y1xmPjZoyMcgRDJtGgCnujM4CA4lDb6Trd6mydzmH/M9KRhbBYFzw31
+i3L+K+KsZwG64c2a1+W9KpY0hrPL03VHJhBzUhSzPtIPf5DJiibaH3x+6awP319n
+ShGyjlj5xa3eNXa8dYzdo9DnjWdXAAcm7M9Od5/x4MWhHQ+1V/ypfkae5BP0q439
+BL45DAkjoBASw2UC2OuHXMa+PIW68TN6ZQ4cxaosbI1b4CO+9pL2kMlLO9sLxlXO
+isJsDOc4nmvbatYzRyw=
+</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature><saml:Subject><saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">dana@example.com</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData NotOnOrAfter="2099-01-01T00:00:00Z" Recipient="https://sp.example.com/acs" InResponseTo="_req1"/></saml:SubjectConfirmation></saml:Subject><saml:Conditions NotBefore="2026-12-30T09:55:00Z" NotOnOrAfter="2099-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.example.com</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement AuthnInstant="2026-12-30T10:00:00Z" SessionIndex="_s1"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement><saml:AttributeStatement><saml:Attribute Name="role"><saml:AttributeValue>member</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion></samlp:Response>

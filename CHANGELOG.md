@@ -4,6 +4,9 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+### Added
+- **Test SAML sign-ins.** A new **SAML** tool in the Market, switched on. Every SAML message in your traffic, decoded: who it signs in, for which app, until when, and whether each signature holds. Edit it, take its signatures out or sign it with a fresh key, and open it on the Bench encoded the way it came. **Checks** sends changed copies of a response (no signature, signature kept on changed content, a new key, a comment in the name, eight ways of wrapping a signed part) and shows which ones the app took. <!-- try: saml -->
+
 ## [0.5.11] - 2026-12-26
 
 ### Added

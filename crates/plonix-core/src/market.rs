@@ -63,6 +63,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/callbacks.json", include_str!("../../../store/tools/callbacks.json")),
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
+    ("tools/saml.json", include_str!("../../../store/tools/saml.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -116,6 +117,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a GraphQL screen. Every query and mutation your traffic carried, grouped by endpoint, with who sent it, its variables and the requests that used it.",
             "It shows the schema behind each endpoint: the one the server hands over when you press Load schema, a schema file you import, or, when the server keeps it to itself, the part your traffic reveals. Operations nobody was seen using, fields such as role or email, and arguments that take an id are marked, so you know where to look first.",
             "On the Bench, a GraphQL request opens with its query and variables side by side, and the query autocompletes from the schema. Nothing is sent on its own: the schema request goes out only when you press Load schema, through the same scope-gated path as the Bench.",
+        ],
+    ),
+    (
+        "tools/saml.json",
+        &[
+            "Adds a SAML screen. Every single sign-on message your traffic carried, in the query string or a form, decoded to readable XML: who it signs in, for which app, until when, and whether each signature matches the certificate it carries.",
+            "Edit any message and open it on the Bench encoded the way it came. Take its signatures out, or sign it again with a fresh key whose certificate copies the original's names, in one click.",
+            "Run checks sends the captured response again, then copies that ask one question each: is a signature required, is it checked, is any certificate trusted, can a signed part be wrapped around a changed one, does a comment cut the name short. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
         ],
     ),
     (
@@ -230,7 +239,7 @@ const SUPERSEDED: &[&str] = &["graphql-explorer"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

@@ -42,6 +42,8 @@ To suggest a new request to try (say, a captured request with another id), use `
 `list_users` names the users the person saved to test as (never their credentials) and `get_access_check` reads their last Access check. \
 For GraphQL, `list_graphql_operations` lists the operations seen and who sent them, `get_graphql_schema` reads the schema behind an endpoint \
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
+For single sign-on, `list_saml_messages` lists the SAML messages seen, `get_saml_message` decodes one with its signatures checked \
+and `get_saml_checks` reads the person's last SAML signature checks on it. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
@@ -387,6 +389,65 @@ Rows with `look: true` are worth a look; `public` rows answered everyone the sam
                 return Ok("No GraphQL access check has been run on that endpoint. The person runs one from the GraphQL screen (Access tab).".into());
             }
             Ok(pretty(&v["report"]))
+        },
+    },
+    Tool {
+        name: "list_saml_messages",
+        route: "/api/saml",
+        title: "SAML messages",
+        description: "Every SAML message in the traffic (SAMLResponse or SAMLRequest, in a query string or a form): the request id, \
+host and path, the kind (Response, AuthnRequest…), who it signs in (NameID), the issuer and how many XML signatures it carries.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/saml")?;
+            if v["messages"].as_array().is_none_or(Vec::is_empty) {
+                return Ok("No SAML messages in the traffic yet.".into());
+            }
+            Ok(pretty(&v["messages"]))
+        },
+    },
+    Tool {
+        name: "get_saml_message",
+        route: "/api/saml/message",
+        title: "SAML message",
+        description: "One SAML message decoded: the XML laid out for reading, and a summary with the issuer, NameID, audience, validity window, \
+attributes and each signature: what it covers, its algorithms, whether its digest and value match the certificate the message carries \
+(not whether the app trusts it), and that certificate.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "id": { "type": "integer", "description": "The request id, as list_saml_messages gives it" } },
+                "required": ["id"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let id = a["id"].as_i64().ok_or_else(|| anyhow!("`id` is required"))?;
+            Ok(pretty(&c.get(&format!("/api/saml/message?id={id}"))?))
+        },
+    },
+    Tool {
+        name: "get_saml_checks",
+        route: "/api/saml/test",
+        title: "Last SAML signature checks",
+        description: "The last SAML signature checks the person ran on a message: the original sent again, then each changed copy \
+(no signature, changed with the signature kept, signed with a new key, a comment in the name, eight ways of wrapping a signed part), \
+each answer's status and redirect, and `verdict`: accepted (answered like the original), refused (like a broken signature), different or unclear.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "id": { "type": "integer", "description": "The request id, as list_saml_messages gives it" } },
+                "required": ["id"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let id = a["id"].as_i64().ok_or_else(|| anyhow!("`id` is required"))?;
+            let v = c.get(&format!("/api/saml/test?id={id}"))?;
+            if v["rows"].as_array().is_none_or(Vec::is_empty) {
+                return Ok("No SAML checks have been run on that message. The person runs them from the SAML screen (Checks tab).".into());
+            }
+            Ok(pretty(&v))
         },
     },
     Tool {

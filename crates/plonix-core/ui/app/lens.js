@@ -576,6 +576,10 @@ async function drawLensSuggestions(slot, ex, list) {
     if (rd) {
       chips.push(h('button', { class: 'chip k-bench', title: `The “${rd.name}” parameter carries a URL the server may follow. Open this request on the Bench to change it and watch where it lands.`, onclick: () => benchWithNote(ex.id, `“${rd.name}” carries a redirect target — change it and follow where it goes.`, rd.name) }, h('span', { text: 'Trace this redirect' })));
     }
+    // SAML: decode the sign-on message and check its signatures.
+    if (isSaml(ex)) {
+      chips.push(h('button', { class: 'chip k-bench', title: 'Decode this SAML message, see who it signs in and whether its signatures hold, and check how the app verifies them.', onclick: () => openInSaml(ex) }, h('span', { text: 'Open in SAML' })));
+    }
     // GraphQL — enumerate the schema in Scans, or open it on the Bench.
     if (isGraphql(ex)) {
       chips.push(
