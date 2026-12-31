@@ -45,6 +45,7 @@ mod browser;
 mod callbacks;
 mod findings;
 mod graphql;
+mod libraries;
 mod saml;
 mod market;
 mod programs;
@@ -138,6 +139,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(callbacks::routes())
         .merge(findings::routes())
         .merge(graphql::routes())
+        .merge(libraries::routes())
         .merge(saml::routes())
         .merge(winapps::routes())
         .merge(domain::routes())

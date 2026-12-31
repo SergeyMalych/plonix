@@ -36,6 +36,7 @@ pub mod graphql_access;
 pub mod saml;
 pub mod exclude;
 pub mod insight;
+pub mod libraries;
 pub mod interactsh;
 pub mod listpack;
 pub mod intercept;

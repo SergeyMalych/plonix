@@ -44,6 +44,7 @@ For GraphQL, `list_graphql_operations` lists the operations seen and who sent th
 and `get_graphql_access_check` reads the person's last GraphQL access check. \
 For single sign-on, `list_saml_messages` lists the SAML messages seen, `get_saml_message` decodes one with its signatures checked \
 and `get_saml_checks` reads the person's last SAML signature checks on it. \
+`list_libraries` names the JavaScript libraries in captured scripts with their versions and the known issues of each. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
@@ -446,6 +447,21 @@ each answer's status and redirect, and `verdict`: accepted (answered like the or
             let v = c.get(&format!("/api/saml/test?id={id}"))?;
             if v["rows"].as_array().is_none_or(Vec::is_empty) {
                 return Ok("No SAML checks have been run on that message. The person runs them from the SAML screen (Checks tab).".into());
+            }
+            Ok(pretty(&v))
+        },
+    },
+    Tool {
+        name: "list_libraries",
+        route: "/api/libraries",
+        title: "JavaScript libraries",
+        description: "The JavaScript libraries found in captured scripts (from the Retire.js patterns): each library and version, how it was \
+recognised, the scripts it was in, and its known issues with severity, summary, CVE or advisory ids and links. Worst first, in-scope first.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/libraries")?;
+            if v["libraries"].as_array().is_none_or(Vec::is_empty) {
+                return Ok(format!("No known library found in {} captured scripts.", v["scripts"]));
             }
             Ok(pretty(&v))
         },

@@ -638,6 +638,16 @@ export async function api(path, opts = {{}}) {{
         req("GET", "https://cdn.bcstatic.example/assets/app.3f9c1e.js").h("Referer", referer.clone()),
         resp(200, "application/javascript").h("Server", "cdn").h("Cache-Control", "public, max-age=31536000, immutable").h("Age", "8140").body(js).ms(22),
     )?;
+    // The shop still serves old copies of two libraries from its own host,
+    // so the Libraries screen has known issues to show.
+    s.add(
+        req("GET", "https://www.brightcart.example/static/js/jquery-1.8.3.min.js").h("Referer", referer.clone()),
+        resp(200, "application/javascript").h("Server", "nginx/1.25.4").body("/*! jQuery v1.8.3 jquery.com | jquery.org/license */\n(function(e,t){var n,r,i=typeof t,s=e.document;})(window);").ms(14),
+    )?;
+    s.add(
+        req("GET", "https://www.brightcart.example/static/js/vendor.4b1e.js").h("Referer", referer.clone()),
+        resp(200, "application/javascript").h("Server", "nginx/1.25.4").body("/**\n * @license\n * Lodash v4.17.15 <https://lodash.com/>\n * Released under MIT license\n */\n;(function(){var VERSION='4.17.15';}.call(this));").ms(17),
+    )?;
     s.add(
         req("GET", "https://cdn.bcstatic.example/assets/app.3f9c1e.css").h("Referer", referer.clone()),
         resp(200, "text/css").h("Server", "cdn").h("Cache-Control", "public, max-age=31536000, immutable").body(":root{--brand:#2f5bea}body{font-family:Inter,system-ui,sans-serif;margin:0}").ms(19),

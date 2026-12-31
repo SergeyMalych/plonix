@@ -25,7 +25,7 @@ Plonix · connect Claude Code
   ✓ Claude Code  added MCP server "plonix" for all your projects: /Users/you/.cargo/bin/plonix mcp
 
 What the agent can do (read-only; a Bench edit is only suggested, for you to apply):
-  status · search_traffic · get_request · get_insights · get_messages · list_hosts · list_endpoints · detected_tech · get_scope · list_findings · list_users · get_access_check · list_graphql_operations · get_graphql_schema · get_graphql_access_check · list_saml_messages · get_saml_message · get_saml_checks · list_skills · get_skill · findings_report · propose_bench_edit · propose_request
+  status · search_traffic · get_request · get_insights · get_messages · list_hosts · list_endpoints · detected_tech · get_scope · list_findings · list_users · get_access_check · list_graphql_operations · get_graphql_schema · get_graphql_access_check · list_saml_messages · get_saml_message · get_saml_checks · list_libraries · list_skills · get_skill · findings_report · propose_bench_edit · propose_request
 Not allowed:
   ✗ Send or replay requests
   ✗ Accept, reject or remove scope rules
@@ -90,6 +90,7 @@ Set `PLONIX_HOME` in the server's environment if your data is not in `~/.plonix`
 | `list_saml_messages` | Each SAML message in the traffic: the request id, host and path, the kind, who it signs in, the issuer and how many signatures it carries |
 | `get_saml_message` | One SAML message decoded, with the issuer, NameID, audience, validity, attributes and each signature checked against the certificate the message carries |
 | `get_saml_checks` | The last SAML signature checks on a message: each changed copy, its answer and whether the app took it |
+| `list_libraries` | The JavaScript libraries in captured scripts: each library and version, the scripts it came in and its known issues |
 | `propose_bench_edit` | Leaves a suggested edit to a Bench draft for you to review: the draft id, a summary and the complete edited request. Sends nothing and changes nothing |
 | `propose_request` | Leaves a new request for you to try, such as a captured request with another id: a summary, and a captured request id to start from or the full request. It waits above the Bench with **Open on the Bench** and **Discard**. Sends nothing |
 | `send_request` | **Yolo mode only.** Sends a request to a host accepted into scope and returns the response: a summary, and a captured request id to start from or the full request. Hosts outside scope are refused |

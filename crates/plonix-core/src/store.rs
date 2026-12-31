@@ -471,6 +471,19 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(Into::into)
     }
 
+    /// Scripts that loaded (a 2xx JavaScript response), as (id, host, path),
+    /// newest first.
+    pub fn script_responses(&self, limit: usize) -> Result<Vec<(i64, String, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, host, path FROM exchanges
+             WHERE status BETWEEN 200 AND 299 AND (mime LIKE '%javascript%' OR mime LIKE '%ecmascript%' OR path LIKE '%.js' OR path LIKE '%.mjs')
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
     /// The most recent exchanges, newest first.
     pub fn recent_exchanges(&self, limit: usize) -> Result<Vec<Exchange>> {
         let conn = self.conn.lock().unwrap();

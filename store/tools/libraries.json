@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "libraries",
+  "version": "1.0.0",
+  "description": "A Libraries screen: the JavaScript libraries in your captured scripts, their versions, and the known issues of each version.",
+  "author": "Plonix contributors",
+  "feature": "libraries"
+}
