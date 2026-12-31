@@ -125,6 +125,15 @@
         "Names that change the response show in the result and in an unconfirmed finding for you to check."
       ]
     },
+    "more-checks": {
+      "where": "Scans",
+      "open": "scans",
+      "steps": [
+        "Open Scans and pick an in-scope host, or right-click a request in Traffic and choose Scan this endpoint.",
+        "Choose Thorough. The new checks are listed with the others, under the categories they belong to.",
+        "Press Run scan. Each check tries every parameter the endpoint takes; what it finds becomes a finding with the request attached."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [

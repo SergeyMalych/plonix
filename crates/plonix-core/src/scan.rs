@@ -49,6 +49,8 @@ const REGEX_SIZE_LIMIT: usize = 256 * 1024;
 pub const MAX_PROPOSALS_PER_TACTIC: usize = 25;
 /// Overall ceiling on proposals in one plan, so the review list stays readable.
 pub const MAX_PLAN_PROPOSALS: usize = 300;
+/// How many of an endpoint's query parameters a parameter check varies.
+pub const MAX_PARAMS_PER_TARGET: usize = 6;
 
 const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
@@ -60,6 +62,14 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("probes", include_str!("../../../store/scanpacks/probes.json")),
     ("graphql", include_str!("../../../store/scanpacks/graphql.json")),
 ];
+
+/// The Market feature that adds [`MORE_CHECKS`] to the catalog.
+pub const MORE_CHECKS_FEATURE: &str = "more-checks";
+
+/// Extra active checks, in the catalog only while the More checks tool is
+/// on: inputs that get evaluated, read files, split headers, or steer
+/// links and redirects.
+pub const MORE_CHECKS: (&str, &str) = ("more-checks", include_str!("../../../store/scanpacks/more-checks.json"));
 
 /// How serious a finding from a tactic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +167,9 @@ pub enum InjectLocation {
     Header,
     /// Appended to the request path.
     PathSuffix,
+    /// Into each query parameter the endpoint already takes, one at a time,
+    /// keeping the others as captured. Built-in packs only.
+    Param,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -183,6 +196,10 @@ pub struct ExpectDef {
     /// The response body contains the payload that was sent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reflects_payload: bool,
+    /// A regex that must match one response header line, `name: value`
+    /// (name in lower case). Built-in packs only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
 }
 
 /// A tactic's bounded request plan plus how to judge the response.
@@ -281,6 +298,7 @@ pub struct Tactic {
     pub def: TacticDef,
     pub pack: String,
     body_re: Option<Regex>,
+    header_re: Option<Regex>,
 }
 
 impl Tactic {
@@ -731,6 +749,15 @@ impl Catalog {
                             let why = format!("{} {} would be sent with a crafted `{name}` header.", e.method, e.path);
                             proposals.push(mk(insertion, why, vec![e.sample_id]));
                         }
+                        InjectLocation::Param => {
+                            let names: Vec<&str> = e.params.iter().filter_map(|p| p.strip_prefix("query:")).take(MAX_PARAMS_PER_TARGET).collect();
+                            if names.is_empty() {
+                                continue;
+                            }
+                            let insertion = InsertionPoint { method: e.method.clone(), path: e.path.clone(), param: names.join(", "), location: loc };
+                            let why = format!("{} {} takes {}; {} would vary each one.", e.method, e.path, names.join(", "), t.def.title);
+                            proposals.push(mk(insertion, why, vec![e.sample_id]));
+                        }
                         InjectLocation::None => {
                             let insertion = InsertionPoint { method: e.method.clone(), path: e.path.clone(), param: String::new(), location: loc };
                             let why = format!("{} {} is a discovered endpoint {} would re-request.", e.method, e.path, t.def.title);
@@ -888,14 +915,14 @@ pub fn compile_tactic(def: TacticDef, pack: &str) -> Result<Tactic, String> {
                 return Err("check.inject.name: 1-128 printable characters without `:`, `=` or `;`".into());
             }
         }
-        InjectLocation::None | InjectLocation::PathSuffix => {}
+        InjectLocation::None | InjectLocation::PathSuffix | InjectLocation::Param => {}
     }
     if injecting && def.check.payloads.is_empty() {
         return Err("check.payloads: an injection location needs at least one payload".into());
     }
     let e = &def.check.expect;
-    if e.status.is_empty() && e.body.is_none() && !e.reflects_payload {
-        return Err("check.expect: set at least one of status, body or reflects_payload".into());
+    if e.status.is_empty() && e.body.is_none() && !e.reflects_payload && e.header.is_none() {
+        return Err("check.expect: set at least one of status, body, header or reflects_payload".into());
     }
     for s in &e.status {
         if !(100..=599).contains(s) {
@@ -903,7 +930,8 @@ pub fn compile_tactic(def: TacticDef, pack: &str) -> Result<Tactic, String> {
         }
     }
     let body_re = e.body.as_deref().map(build_regex).transpose().map_err(|e| format!("check.expect.body: {e}"))?;
-    Ok(Tactic { def, pack: pack.to_string(), body_re })
+    let header_re = e.header.as_deref().map(build_regex).transpose().map_err(|e| format!("check.expect.header: {e}"))?;
+    Ok(Tactic { def, pack: pack.to_string(), body_re, header_re })
 }
 
 /// Parses and validates one scan-pack document into compiled detectors and
@@ -952,8 +980,13 @@ pub fn parse_pack(bytes: &[u8], source: &str) -> Result<(ScanPackDoc, Vec<Detect
 /// before anything is installed. Panics only on a build bug (a malformed
 /// built-in pack), which the tests catch.
 pub fn builtin_catalog() -> Catalog {
+    catalog_with(false)
+}
+
+/// The built-in catalog, with the More checks pack when `more` is set.
+pub fn catalog_with(more: bool) -> Catalog {
     let mut cat = Catalog::default();
-    for (name, body) in BUILTIN {
+    for (name, body) in BUILTIN.iter().chain(more.then_some(&MORE_CHECKS)) {
         let (_, mut d, mut t) = parse_pack(body.as_bytes(), name).unwrap_or_else(|e| panic!("built-in scan pack `{name}` is invalid: {e}"));
         cat.detectors.append(&mut d);
         cat.tactics.append(&mut t);
@@ -966,6 +999,9 @@ pub fn builtin_catalog() -> Catalog {
 pub struct ScanTarget {
     pub method: String,
     pub path: String,
+    /// The query a captured request sent here, still encoded, for checks
+    /// that vary the parameters the endpoint takes.
+    pub query: String,
 }
 
 /// One concrete request a tactic wants sent, already resolved against a host
@@ -981,6 +1017,9 @@ pub struct PlannedRequest {
     /// A request body, for a fixed-path probe that sends one (e.g. GraphQL
     /// introspection). `None` for every injecting check.
     pub body: Option<String>,
+    /// The input this request varies, when a check varies several in turn:
+    /// one finding per input is enough.
+    pub input: Option<String>,
 }
 
 /// A host's catch-all fingerprint, learned by asking for paths that cannot
@@ -1081,20 +1120,20 @@ impl Tactic {
                 Some(b) => (vec![("content-type".to_string(), self.def.check.content_type.clone().unwrap_or_else(|| "application/json".to_string()))], Some(b.clone())),
                 None => (vec![], None),
             };
-            return vec![PlannedRequest { method, url: format!("{base}{path}"), headers, payload: None, body }];
+            return vec![PlannedRequest { method, url: format!("{base}{path}"), headers, payload: None, body, input: None }];
         }
         let Some(t) = target else { return vec![] };
         let path = if t.path.starts_with('/') { t.path.clone() } else { format!("/{}", t.path) };
         match self.def.check.inject.location {
             InjectLocation::None => {
-                vec![PlannedRequest { method, url: format!("{base}{path}"), headers: vec![], payload: None, body: None }]
+                vec![PlannedRequest { method, url: format!("{base}{path}"), headers: vec![], payload: None, body: None, input: None }]
             }
             InjectLocation::PathSuffix => self
                 .def
                 .check
                 .payloads
                 .iter()
-                .map(|p| PlannedRequest { method: method.clone(), url: format!("{base}{path}{}", encode_component(p)), headers: vec![], payload: Some(p.clone()), body: None })
+                .map(|p| PlannedRequest { method: method.clone(), url: format!("{base}{path}{}", encode_component(p)), headers: vec![], payload: Some(p.clone()), body: None, input: None })
                 .collect(),
             InjectLocation::Query => {
                 let name = self.def.check.inject.name.as_deref().unwrap_or("q");
@@ -1108,6 +1147,7 @@ impl Tactic {
                         headers: vec![],
                         payload: Some(p.clone()),
                         body: None,
+                        input: None,
                     })
                     .collect()
             }
@@ -1117,8 +1157,23 @@ impl Tactic {
                     .check
                     .payloads
                     .iter()
-                    .map(|p| PlannedRequest { method: method.clone(), url: format!("{base}{path}"), headers: vec![(name.clone(), p.clone())], payload: Some(p.clone()), body: None })
+                    .map(|p| PlannedRequest { method: method.clone(), url: format!("{base}{path}"), headers: vec![(name.clone(), p.clone())], payload: Some(p.clone()), body: None, input: None })
                     .collect()
+            }
+            InjectLocation::Param => {
+                let pairs: Vec<(&str, &str)> = t.query.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, ""))).collect();
+                let mut out = vec![];
+                for i in 0..pairs.len().min(MAX_PARAMS_PER_TARGET) {
+                    // The same name twice is one input.
+                    if pairs[..i].iter().any(|(k, _)| *k == pairs[i].0) {
+                        continue;
+                    }
+                    for p in &self.def.check.payloads {
+                        let q: Vec<String> = pairs.iter().enumerate().map(|(j, (k, v))| if j == i { format!("{k}={}", encode_component(p)) } else { format!("{k}={v}") }).collect();
+                        out.push(PlannedRequest { method: method.clone(), url: format!("{base}{path}?{}", q.join("&")), headers: vec![], payload: Some(p.clone()), body: None, input: None });
+                    }
+                }
+                out
             }
         }
     }
@@ -1133,6 +1188,11 @@ impl Tactic {
         let text = crate::codec::body_text(&resp_headers.to_vec(), resp_body).unwrap_or_default();
         if let Some(re) = &self.body_re {
             if !re.is_match(&text) {
+                return None;
+            }
+        }
+        if let Some(re) = &self.header_re {
+            if !resp_headers.iter().any(|(k, v)| re.is_match(&format!("{}: {v}", k.to_ascii_lowercase()))) {
                 return None;
             }
         }
@@ -1415,6 +1475,51 @@ mod tests {
     }
 
     #[test]
+    fn more_checks_join_only_when_switched_on() {
+        let off = catalog_with(false);
+        let on = catalog_with(true);
+        assert!(!off.tactics.iter().any(|t| t.pack == "more-checks"));
+        let more: Vec<&Tactic> = on.tactics.iter().filter(|t| t.pack == "more-checks").collect();
+        assert!(more.len() >= 10);
+        assert!(on.unmet_requirements().is_empty());
+        assert!(more.iter().all(|t| t.def.intrusiveness == Intrusiveness::Active), "every probe is harmless");
+        // The arithmetic checks look for the product, never the payload itself.
+        for t in more.iter().filter(|t| t.def.check.expect.body.as_deref() == Some("9801547")) {
+            assert!(t.def.check.payloads.iter().all(|p| !p.contains("9801547")));
+        }
+    }
+
+    #[test]
+    fn param_checks_vary_each_parameter_in_turn() {
+        let cat = catalog_with(true);
+        let t = cat.tactics.iter().find(|t| t.def.id == "template-expression").unwrap();
+        let target = ScanTarget { method: "GET".into(), path: "/search".into(), query: "q=shoes&limit=20&q=x".into() };
+        let reqs = t.plan("https", "h", Some(&target));
+        let n = t.def.check.payloads.len();
+        assert_eq!(reqs.len(), 2 * n, "q twice is one input");
+        assert_eq!(reqs[0].url, "https://h/search?q=%7B%7B1337%2A7331%7D%7D&limit=20&q=x");
+        assert_eq!(reqs[n].url, "https://h/search?q=shoes&limit=%7B%7B1337%2A7331%7D%7D&q=x");
+        assert!(t.plan("https", "h", Some(&ScanTarget { query: String::new(), ..target })).is_empty());
+        assert!(t.evaluate(&reqs[0], Some(200), &[], b"Results for 9801547").is_some());
+        assert!(t.evaluate(&reqs[0], Some(200), &[], b"Results for {{1337*7331}}").is_none());
+    }
+
+    #[test]
+    fn header_expectations_read_response_headers() {
+        let cat = catalog_with(true);
+        let t = cat.tactics.iter().find(|t| t.def.id == "redirect-param").unwrap();
+        let req = &t.plan("https", "h", Some(&ScanTarget { method: "GET".into(), path: "/login".into(), query: "next=/".into() }))[0];
+        let loc = |v: &str| vec![("Location".to_string(), v.to_string())];
+        assert!(t.evaluate(req, Some(302), &loc("https://plonix-redirect.example/"), b"").is_some());
+        assert!(t.evaluate(req, Some(302), &loc("/account"), b"").is_none());
+        assert!(t.evaluate(req, Some(200), &loc("https://plonix-redirect.example/"), b"").is_none());
+        let split = cat.tactics.iter().find(|t| t.def.id == "header-split").unwrap();
+        let req = &split.plan("https", "h", Some(&ScanTarget { method: "GET".into(), path: "/x".into(), query: "a=1".into() }))[0];
+        assert!(req.url.contains("plx%0D%0AX-Plonix-Check%3A%20crlf7q"));
+        assert!(split.evaluate(req, Some(200), &[("X-Plonix-Check".into(), "crlf7q".into())], b"").is_some());
+    }
+
+    #[test]
     fn unknown_fields_are_rejected() {
         let json = br#"{"plonix_scanpack":1,"name":"x","version":"0.1.0","description":"d","author":"a","detectors":[{"id":"d","signal":"s","surprise":true,"tech":["php"]}]}"#;
         assert!(parse_pack(json, "test").is_err());
@@ -1464,7 +1569,7 @@ mod tests {
             },
             Intrusiveness::Active,
         );
-        let reqs = t.plan("https", "h", Some(&ScanTarget { method: "GET".into(), path: "/search".into() }));
+        let reqs = t.plan("https", "h", Some(&ScanTarget { method: "GET".into(), path: "/search".into(), query: String::new() }));
         assert_eq!(reqs.len(), 2);
         assert_eq!(reqs[0].url, "https://h/search?q=a%20b");
         assert_eq!(reqs[1].url, "https://h/search?q=x%26y");
@@ -1512,11 +1617,11 @@ mod tests {
                 path: None,
                 inject: InjectDef { location: InjectLocation::Query, name: Some("q".into()) },
                 payloads: vec!["<xyz>".into()],
-                body: None, content_type: None, expect: ExpectDef { status: vec![200], body: Some("error".into()), reflects_payload: true },
+                body: None, content_type: None, expect: ExpectDef { status: vec![200], body: Some("error".into()), reflects_payload: true, header: None },
             },
             Intrusiveness::Active,
         );
-        let req = PlannedRequest { method: "GET".into(), url: "https://h/s?q=%3Cxyz%3E".into(), headers: vec![], payload: Some("<xyz>".into()), body: None };
+        let req = PlannedRequest { method: "GET".into(), url: "https://h/s?q=%3Cxyz%3E".into(), headers: vec![], payload: Some("<xyz>".into()), body: None, input: None };
         let hdr = vec![("content-type".to_string(), "text/html".to_string())];
         // All three hold: status 200, body has "error", payload reflected.
         assert!(t.evaluate(&req, Some(200), &hdr, b"<h1>error</h1> echo <xyz>").is_some());
@@ -1534,7 +1639,7 @@ mod tests {
             CheckDef { method: "GET".into(), path: Some("/.well-known/security.txt".into()), inject: InjectDef::default(), payloads: vec![], body: None, content_type: None, expect: ExpectDef { status: vec![200], ..Default::default() } },
             Intrusiveness::Safe,
         );
-        let req = PlannedRequest { method: "GET".into(), url: "https://h/.well-known/security.txt".into(), headers: vec![], payload: None, body: None };
+        let req = PlannedRequest { method: "GET".into(), url: "https://h/.well-known/security.txt".into(), headers: vec![], payload: None, body: None, input: None };
         assert!(t.evaluate(&req, Some(200), &[], b"Contact: mailto:x").is_some());
         assert!(t.evaluate(&req, Some(404), &[], b"not found").is_none());
     }
@@ -1759,7 +1864,7 @@ mod tests {
         let cat = builtin_catalog();
         let fire = |id: &str, body: &[u8]| -> bool {
             let t = cat.tactics.iter().find(|t| t.def.id == id).unwrap_or_else(|| panic!("missing tactic {id}"));
-            let req = PlannedRequest { method: "GET".into(), url: "https://h/x".into(), headers: vec![], payload: None, body: None };
+            let req = PlannedRequest { method: "GET".into(), url: "https://h/x".into(), headers: vec![], payload: None, body: None, input: None };
             t.evaluate(&req, Some(200), &[], body).is_some()
         };
         // Each check fires on a real signature and stays quiet on a decoy page.

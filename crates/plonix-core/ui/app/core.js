@@ -590,6 +590,19 @@ const TOUR_STEPS = [
     text: 'Plonix lists what it sees in an in-scope host and recommends checks that fit it. You pick the checks and press Run; nothing scans on its own. Quick runs the low-volume passive and safe checks, Thorough adds active probes per endpoint, and the bar shows how many requests a pick will send. Afterwards every request the scan sent is listed here, ready to open.',
   },
   {
+    view: 'scans',
+    prep: () => {
+      SC.host = 'www.brightcart.example';
+      SC.focus = { mode: 'path', method: 'GET', path: '/search', label: '', categories: null, title: 'GET /search', note: '' };
+      SC.suggest = null;
+      SC.report = null;
+    },
+    target: ['#scanbody .scansug', '#scanbody'],
+    title: 'More checks',
+    test: 'morechecks',
+    text: 'Thorough scans also try each parameter an endpoint takes: is it worked out as a template, code or a shell command, does it read files, break the database, split headers, steer a redirect or come back as markup. Every probe is harmless, such as arithmetic or a marker.',
+  },
+  {
     view: 'rules',
     target: ['.rllist', '#main .view'],
     title: 'Rules',
@@ -1848,6 +1861,43 @@ const TOUR_TESTS = {
     },
     undo: () => $('.modal.tourmodal') && closeModal(),
   },
+  morechecks: (() => {
+    let made = [];
+    return {
+      run: async (t) => {
+        if (!toolOn('more-checks')) return 'More checks is off. Switch it on in the Market under Tools.';
+        const sug = await t.until(() => SC.suggest, 8000);
+        if (!sug) return 'The shop’s search page is gone; start the demo over to get it back.';
+        SC.depth = 'thorough';
+        SC.picks = new Set(['template-expression', 'markup-reflected', 'sql-error', 'file-path-unix'].filter((id) => sug.recommended.some((x) => x.id === id)));
+        drawScans();
+        const go = await t.until(() => [...document.querySelectorAll('#scanbody button.btn.primary')].find((b) => /run scan/i.test(b.textContent) && !b.disabled));
+        if (!go) return 'The scan could not start.';
+        go.scrollIntoView({ block: 'center' });
+        await t.press(go);
+        await t.until(() => !SC.running && SC.report, 30000);
+        const r = SC.report;
+        if (!r) return 'The scan did not finish.';
+        made = (r.findings || []).map((f) => f.id);
+        const card = await t.until(() => $('#scanbody .scanreport'));
+        if (card) {
+          card.scrollIntoView({ block: 'start' });
+          t.ring([card.querySelector('.sechead + .stack'), card]);
+        }
+        const mine = new Set(sug.recommended.filter((x) => SC.picks.has(x.id)).map((x) => x.title));
+        const found = [...new Set(r.findings.map((f) => f.title))].filter((x) => mine.has(x));
+        if (!found.length) return `Sent ${plural(r.requests_sent, 'request')} to the search page. Nothing to report.`;
+        return `Sent ${plural(r.requests_sent, 'request')} to the search page and recorded ${andList(found.map((x) => '“' + x + '”'))}. The search words go through a template and back into the page unencoded.`;
+      },
+      undo: () => {
+        const ids = made;
+        made = [];
+        SC.report = null;
+        SC.focus = null;
+        if (ids.length) Promise.all(ids.map((id) => api('/api/findings/' + id, { method: 'DELETE' }).catch(() => {}))).then(refreshFindingsCount);
+      },
+    };
+  })(),
   scan: (() => {
     let made = [];
     return {

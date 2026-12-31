@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "more-checks",
+  "version": "1.0.0",
+  "description": "More active scan checks for the parameters an app already takes: template, code and shell evaluation, file paths, database errors, header splitting, redirects and more.",
+  "author": "Plonix contributors",
+  "feature": "more-checks"
+}
