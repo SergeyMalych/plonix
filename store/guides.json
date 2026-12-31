@@ -278,6 +278,15 @@
         "Click ▾ beside ⇄ and pick JSON, XML or form.",
         "Send it and compare the answer with the original format's."
       ]
+    },
+    "tokens": {
+      "where": "Tokens, and the Lens",
+      "open": "tokens",
+      "steps": [
+        "Sign in to the app through Plonix, so its requests carry their tokens.",
+        "Open Tokens, or click Open in Tokens on a request in the Lens.",
+        "Guess the secret, edit and sign a token, or open Checks and press Run checks."
+      ]
     }
   }
 }

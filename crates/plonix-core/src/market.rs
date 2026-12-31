@@ -66,6 +66,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/saml.json", include_str!("../../../store/tools/saml.json")),
     ("tools/live-encodings.json", include_str!("../../../store/tools/live-encodings.json")),
     ("tools/body-formats.json", include_str!("../../../store/tools/body-formats.json")),
+    ("tools/tokens.json", include_str!("../../../store/tools/tokens.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -143,6 +144,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds XML to the Bench's ⇄ menu, beside form and JSON. One click turns the body into the format you pick, sets the Content-Type, and keeps the values.",
             "Servers often read more formats than the app sends. An API that takes XML as well as JSON is worth a closer look, since XML brings its own parser and its own kinds of bugs.",
             "Press ⇄ again to go straight back to the body exactly as it was.",
+        ],
+    ),
+    (
+        "tools/tokens.json",
+        &[
+            "Adds a Tokens screen. Every JSON web token your requests carried, in a header, a cookie, the URL or a body, decoded: whose it is, which algorithm signs it, and when it runs out.",
+            "Edit any claim and make the token again: keep its signature, take it off, set alg to none, sign with a secret, or sign with a fresh key whose public half goes in the token's header. Open it on the Bench in the request that carried it. Guess the secret tries common secrets against it here on your computer, and sends nothing.",
+            "Run checks sends the request again, then once with each changed token: signature removed, alg none, changed with the old signature, signed with a key in the header, the app's own public key used as a secret, and, when the secret is known, signed properly and expired. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
         ],
     ),
     (
@@ -257,7 +266,7 @@ const SUPERSEDED: &[&str] = &["graphql-explorer"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept
