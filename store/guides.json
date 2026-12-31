@@ -125,6 +125,15 @@
         "Names that change the response show in the result and in an unconfirmed finding for you to check."
       ]
     },
+    "race": {
+      "where": "Bench, beside Send",
+      "open": "bench",
+      "steps": [
+        "Open a request on the Bench that should work only once, such as redeeming a code.",
+        "Press ⇉ beside Send and pick how many copies to send together.",
+        "Read the answers: more than one success means the limit can be passed."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [

@@ -57,6 +57,20 @@ numbers and header order included. If you edited it in between, the parameters
 move over as they now are. Each switch you send shows up in Attempts as `POST`
 or `GET`, and the Fuzz panel's • marks move with their values.
 
+## Send together
+
+With the **Send together** tool (on by default, in the Market under Tools),
+**⇉** beside Send sends 5, 10, 20 or 30 copies of the request so they reach the
+server at the same moment. Each copy opens its own connection and sends all but
+its last byte; then every last byte leaves at once. That finds limits that are
+checked before they are stored: a gift card or coupon used twice, one vote
+counted twice, a balance spent twice.
+
+The answers come back grouped by status and size, so one odd answer stands out.
+Each copy is kept in the tab's history and in Traffic. Copies go only to hosts
+in scope, over HTTP/1.1, and never to a program that asks for paced requests.
+In the demo project, the **Redeem gift card** tab pays out more than once.
+
 ## Attempts
 
 Every send in a tab is an attempt. The **Attempts** row above the request lists

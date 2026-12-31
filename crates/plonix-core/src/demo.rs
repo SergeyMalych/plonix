@@ -242,6 +242,44 @@ fn www(req: &OutboundRequest, path: &str, query: &str) -> Option<InboundResponse
     }
 }
 
+/// The demo gift card: worth 50 EUR once. A redemption checks the card,
+/// works for 150 ms, then marks it used; the card is fresh again after two
+/// quiet minutes so the demo can be tried more than once.
+fn redeem_gift_card() -> (u16, &'static str, String) {
+    use std::time::{Duration, Instant};
+    struct Card {
+        used_at: Instant,
+        last: Instant,
+        credited: u32,
+    }
+    static CARD: std::sync::Mutex<Option<Card>> = std::sync::Mutex::new(None);
+    let now = Instant::now();
+    let mut g = CARD.lock().unwrap();
+    if g.as_ref().is_some_and(|c| now.duration_since(c.last) > Duration::from_secs(120)) {
+        *g = None;
+    }
+    let ok = match g.as_mut() {
+        None => {
+            *g = Some(Card { used_at: now + Duration::from_millis(150), last: now, credited: 1 });
+            true
+        }
+        Some(c) => {
+            c.last = now;
+            let still_unused = now < c.used_at;
+            if still_unused {
+                c.credited += 1;
+            }
+            still_unused
+        }
+    };
+    let credited = g.as_ref().map_or(0, |c| c.credited);
+    if ok {
+        (200, "application/json", json!({ "code": "BC-GIFT-7Q2M", "redeemed": 50, "currency": "EUR", "store_credit": 50 * credited }).to_string())
+    } else {
+        (409, "application/json", json!({ "error": "already_redeemed", "message": "this gift card has already been used" }).to_string())
+    }
+}
+
 /// Routes one demo request to a status and body.
 fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -> (u16, &'static str, String) {
     let json = "application/json";
@@ -301,6 +339,11 @@ fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -
             } else {
                 (401, json, json!({ "error": "unauthorized", "message": "sign in to continue" }).to_string())
             };
+        }
+        // Gift cards are checked, then marked used 150 ms later: copies that
+        // arrive together all pass the check, so Send together has a race to find.
+        if path == "/v1/giftcards/redeem" && method == "POST" {
+            return if has_session(headers) { redeem_gift_card() } else { (401, json, json!({ "error": "unauthorized", "message": "sign in to continue" }).to_string()) };
         }
         if path == "/v1/seller/session" && method == "POST" && has_session(headers) {
             return (201, json, json!({ "seller_token": SELLER_TOKEN, "token_type": "Bearer", "expires_in": 1800 }).to_string());
@@ -879,6 +922,10 @@ export async function api(path, opts = {{}}) {{
         authed("GET", "https://api.brightcart.example/v1/orders/1042"),
         resp(200, "application/json").api().json(order(1042, "Maya Lopez", "maya.lopez@mail.example", "4111 1111 1111 1111", 16300)),
     )?;
+    let gift = s.add(
+        authed("POST", "https://api.brightcart.example/v1/giftcards/redeem").json(json!({ "code": "BC-GIFT-7Q2M" })),
+        resp(200, "application/json").api().json(json!({ "code": "BC-GIFT-7Q2M", "redeemed": 50, "currency": "EUR", "store_credit": 50 })),
+    )?;
     s.add(
         authed("GET", "https://api.brightcart.example/v1/orders/1042/invoice.pdf"),
         resp(200, "application/pdf").api().body("%PDF-1.7\n% demo invoice\n").ms(140),
@@ -1173,7 +1220,19 @@ export async function api(path, opts = {{}}) {{
         "panel": "run",
         "run": { "mode": "sweep", "lists": [{ "kind": "range", "from": 1032, "to": 1052, "step": 1 }], "base": true, "max": "", "delay": "40" }
     });
-    store.set_view_state("bench", &json!({ "tabs": [order_run, lookup, none_tab], "active": 0 }))?;
+    // The gift card redemption, ready to send together.
+    let gift_tab = json!({
+        "name": "Redeem gift card",
+        "from": gift,
+        "method": "POST",
+        "url": "https://api.brightcart.example/v1/giftcards/redeem",
+        "raw": format!("Accept: application/json\nContent-Type: application/json\nAuthorization: {bearer}\nCookie: {cookies}\n\n{{\"code\":\"BC-GIFT-7Q2M\"}}"),
+        "bodyB64": null,
+        "history": [],
+        "cur": null,
+        "picks": []
+    });
+    store.set_view_state("bench", &json!({ "tabs": [order_run, lookup, none_tab, gift_tab], "active": 0 }))?;
 
     // Two saved users for the Access check: the shopper from the capture and a
     // second one, each with their own session cookie. Install the Saved users
@@ -1352,7 +1411,7 @@ mod tests {
             assert!(n > 0, "{} shows something ({q})", v["title"]);
         }
         let bench = store.view_state("bench").unwrap().unwrap();
-        assert_eq!(bench["tabs"].as_array().unwrap().len(), 3);
+        assert_eq!(bench["tabs"].as_array().unwrap().len(), 4);
         let all = store.exchanges_after(0, 500).unwrap();
         let kinds: std::collections::BTreeSet<String> =
             all.iter().flat_map(|ex| insight::analyze(ex, insight::detectors()).into_iter().map(|i| i.kind)).collect();

@@ -548,6 +548,19 @@ function renderBench(main) {
     renderBench(main);
   };
   R.send = send;
+  // The request as Send would send it, for Send together.
+  const collect = () => {
+    tab.method = method.value.trim().toUpperCase() || 'GET';
+    tab.url = url.value.trim();
+    editorToTab(tab, editor.value);
+    const { headers, body, bad } = parseRaw(withoutMarks(tab.raw));
+    if (bad.length) return toast('Not a header line: ' + bad[0], 'err'), null;
+    const req = { method: tab.method, url: withoutMarks(tab.url), headers };
+    if (toolOn('saved-users') && tabUser(tab)) req.as_user = tabUser(tab);
+    if (tab.bodyB64 && !body) req.body_base64 = tab.bodyB64;
+    else if (body) req.body = body;
+    return req;
+  };
 
   const runMode = tab.panel === 'run';
   // Refresh just the run column (positions, preview, lists) as the request is
@@ -651,7 +664,7 @@ function renderBench(main) {
       'div',
       { class: 'rbody' },
       h('datalist', { id: 'methods' }, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => h('option', { value: m }))),
-      h('div', { class: 'reqbar' }, panelToggle, method, tab.bodyB64 ? null : swapControl(tab, main), h('div', { class: 'urlwrap' }, url), urlMarkBtn, toolOn('saved-users') ? userSwitcher(tab, main) : null, runMode ? null : sendBtn),
+      h('div', { class: 'reqbar' }, panelToggle, method, tab.bodyB64 ? null : swapControl(tab, main), h('div', { class: 'urlwrap' }, url), urlMarkBtn, toolOn('saved-users') ? userSwitcher(tab, main) : null, runMode ? null : sendBtn, runMode || !toolOn('race') ? null : togetherButton(tab, main, collect)),
       h('div', { id: 'scopehint' }),
       runMode ? null : attemptStrip(tab, main),
       runMode ? null : h('div', { id: 'propslot' }),
