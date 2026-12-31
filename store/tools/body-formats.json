@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "body-formats",
+  "version": "1.0.0",
+  "description": "Turn a Bench request's body into JSON, XML or a form in one click, with the Content-Type to match, to see which formats the server takes.",
+  "author": "Plonix contributors",
+  "feature": "body-formats"
+}

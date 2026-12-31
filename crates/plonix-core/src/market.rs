@@ -64,6 +64,10 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
     ("tools/saml.json", include_str!("../../../store/tools/saml.json")),
+    ("tools/live-encodings.json", include_str!("../../../store/tools/live-encodings.json")),
+    ("tools/body-formats.json", include_str!("../../../store/tools/body-formats.json")),
+    ("tools/tokens.json", include_str!("../../../store/tools/tokens.json")),
+    ("tools/hidden-inputs.json", include_str!("../../../store/tools/hidden-inputs.json")),
     ("tools/more-checks.json", include_str!("../../../store/tools/more-checks.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
@@ -126,6 +130,38 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a SAML screen. Every single sign-on message your traffic carried, in the query string or a form, decoded to readable XML: who it signs in, for which app, until when, and whether each signature matches the certificate it carries.",
             "Edit any message and open it on the Bench encoded the way it came. Take its signatures out, or sign it again with a fresh key whose certificate copies the original's names, in one click.",
             "Run checks sends the captured response again, then copies that ask one question each: is a signature required, is it checked, is any certificate trusted, can a signed part be wrapped around a changed one, does a comment cut the name short. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
+        ],
+    ),
+    (
+        "tools/live-encodings.json",
+        &[
+            "Select text in a Bench request and pick Encode on send. It stays readable in the editor, marked «base64:like this», and is encoded only as the request goes out.",
+            "URL (once, twice or every character), Base64 and its URL-safe form, HTML entities, hex, Unicode and JavaScript escapes, upper and lower case, SHA-1 and SHA-256. Put one inside another and the inner one runs first.",
+            "It works in the URL, headers and body, and in every request of a Bench run, so a payload dropped into a marked spot is encoded the same way each time. History shows what really went out.",
+        ],
+    ),
+    (
+        "tools/body-formats.json",
+        &[
+            "Adds XML to the Bench's ⇄ menu, beside form and JSON. One click turns the body into the format you pick, sets the Content-Type, and keeps the values.",
+            "Servers often read more formats than the app sends. An API that takes XML as well as JSON is worth a closer look, since XML brings its own parser and its own kinds of bugs.",
+            "Press ⇄ again to go straight back to the body exactly as it was.",
+        ],
+    ),
+    (
+        "tools/tokens.json",
+        &[
+            "Adds a Tokens screen. Every JSON web token your requests carried, in a header, a cookie, the URL or a body, decoded: whose it is, which algorithm signs it, and when it runs out.",
+            "Edit any claim and make the token again: keep its signature, take it off, set alg to none, sign with a secret, or sign with a fresh key whose public half goes in the token's header. Open it on the Bench in the request that carried it. Guess the secret tries common secrets against it here on your computer, and sends nothing.",
+            "Run checks sends the request again, then once with each changed token: signature removed, alg none, changed with the old signature, signed with a key in the header, the app's own public key used as a secret, and, when the secret is known, signed properly and expired. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
+        ],
+    ),
+    (
+        "tools/hidden-inputs.json",
+        &[
+            "Finds the inputs an endpoint reads that no captured request sends: query parameters, body fields, headers and cookies. Right-click a request in Traffic and choose Find hidden inputs.",
+            "It tries the names this project's traffic already uses first, then a few hundred common ones, in batches with a value of its own for each name. A value that comes back names its input at once; a batch that changes the status, the headers or the size is halved until the one name is left, and that one is sent again alone to make sure.",
+            "Plain copies of the request and a batch of made-up names come first, so ordinary noise is not reported. Nothing is sent until you press Find, every copy goes through the scope-gated send path and shows in Traffic, and one search sends at most 400 requests.",
         ],
     ),
     (
@@ -243,12 +279,13 @@ fn builtin_skill_packages() -> Vec<Package> {
 }
 
 /// Catalog entries that a built-in tool replaced: the GraphQL tool does what
-/// the planned GraphQL explorer extension was listed for.
-const SUPERSEDED: &[&str] = &["graphql-explorer"];
+/// the planned GraphQL explorer extension was listed for, and Hidden inputs
+/// does what the parameter probe did, in more places.
+const SUPERSEDED: &[&str] = &["graphql-explorer", "parameter-probe"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "more-checks"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs", "more-checks"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "hidden-inputs",
+  "version": "1.0.0",
+  "description": "Finds the query parameters, body fields, headers and cookies a request's endpoint reads although nothing sends them.",
+  "author": "Plonix contributors",
+  "feature": "hidden-inputs"
+}

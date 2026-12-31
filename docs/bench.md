@@ -48,14 +48,40 @@ places:
 - On a POST, PUT or PATCH, **⇄ GET** moves a form, JSON or multipart body into
   the query string and drops the body headers. JSON nests as `user[name]=…` and
   lists repeat their name; file fields of a multipart body are left out.
-- **▾** picks the format: a form body or a JSON body (`{"q":"shoes","limit":"20"}`).
-  Your pick is remembered, and on a POST it converts the body between form and
-  JSON in place.
+- **▾** picks the format: a form body, a JSON body (`{"q":"shoes","limit":"20"}`)
+  or, with the **Body formats** tool from the Market (on by default), an XML body
+  (`<root><q>shoes</q><limit>20</limit></root>`). Your pick is remembered, and on
+  a POST it converts the body between the three in place. XML keeps its root
+  element's name and nests `user[name]` as `<user><name>…</name></user>`.
 
 Press **⇄** again, or ⇧⌘M, and the request is back exactly as it was, JSON
 numbers and header order included. If you edited it in between, the parameters
 move over as they now are. Each switch you send shows up in Attempts as `POST`
 or `GET`, and the Fuzz panel's • marks move with their values.
+
+## Encode on send
+
+With the **Live encodings** tool from the Market (on by default), part of a
+request can be encoded only as it goes out. Select the text, click **Encode ▾**
+and pick an encoding under **Encode on send**: the text is wrapped in a mark
+such as `«base64:admin»`, stays readable in the editor, and is sent as
+`YWRtaW4=`.
+
+| Mark | Sends |
+| --- | --- |
+| `«url:…»`, `«url-all:…»`, `«url2:…»` | URL-encoded: reserved characters, every character, or twice |
+| `«base64:…»`, `«base64url:…»` | Base64, or its URL-safe form without padding |
+| `«html:…»`, `«html-all:…»` | HTML entities: the five special characters, or every character |
+| `«hex:…»`, `«unicode:…»`, `«js:…»` | Hex bytes, `\uXXXX` escapes, JavaScript string escapes |
+| `«upper:…»`, `«lower:…»` | The text in upper or lower case |
+| `«sha1:…»`, `«sha256:…»` | The hash of the text, in hex |
+
+Marks nest and the inner one runs first: `«url:«base64:a&b»»` sends
+`YSZi`, URL-encoded. They work in the URL, headers and body, and in every
+request of a Fuzz run, so a payload placed between • marks inside a mark is
+encoded the same way each time. A « that is not followed by one of these names
+is sent as typed. A mark that is never closed stops the send with a note.
+History shows what really went out.
 
 ## Attempts
 
