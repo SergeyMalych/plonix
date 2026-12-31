@@ -42,10 +42,17 @@ fn simctl(args: &[&str], timeout: Duration) -> Result<Out> {
     exec(c, timeout)
 }
 
+/// simctl puts the reason on the line after "An error was encountered".
+fn full_why(o: &super::Out) -> String {
+    let e = if o.err.trim().is_empty() { o.text() } else { o.err.clone() };
+    let s: Vec<&str> = e.lines().map(str::trim).filter(|l| !l.is_empty()).take(3).collect();
+    if s.is_empty() { o.why() } else { s.join(" ").chars().take(400).collect() }
+}
+
 fn simctl_ok(args: &[&str], timeout: Duration) -> Result<String> {
     let o = simctl(args, timeout)?;
     if !o.ok {
-        bail!("{}", o.why());
+        bail!("{}", full_why(&o));
     }
     Ok(o.text())
 }
@@ -106,16 +113,20 @@ pub fn state() -> Result<State> {
     Ok(parse_list(&serde_json::from_str(&t).context("reading simctl's list")?))
 }
 
-fn device_types() -> Result<Vec<(String, String)>> {
-    let t = simctl_ok(&["list", "-j", "devicetypes"], SHORT)?;
-    let v: Value = serde_json::from_str(&t)?;
-    Ok(v["devicetypes"]
-        .as_array()
-        .into_iter()
-        .flatten()
+/// A plain current iPhone the runtime can run: the newest that is not a
+/// Plus, Max, mini, SE or e. Taken from the runtime's own list, since a
+/// newer iPhone than the runtime knows makes `simctl create` fail.
+pub fn pick_iphone(runtimes: &Value, runtime: &str) -> Option<(String, String)> {
+    let r = runtimes["runtimes"].as_array()?.iter().find(|r| r["identifier"].as_str() == Some(runtime))?;
+    let types: Vec<(String, String)> = r["supportedDeviceTypes"]
+        .as_array()?
+        .iter()
         .filter(|d| d["productFamily"].as_str() == Some("iPhone") || d["name"].as_str().is_some_and(|n| n.starts_with("iPhone")))
         .map(|d| (d["identifier"].as_str().unwrap_or_default().to_string(), d["name"].as_str().unwrap_or_default().to_string()))
-        .collect())
+        .filter(|(id, _)| !id.is_empty())
+        .collect();
+    let plain = |n: &str| !["Max", "Plus", "mini", "SE", "Air"].iter().any(|w| n.contains(w)) && !n.ends_with('e');
+    types.iter().rev().find(|(_, n)| plain(n)).or(types.last()).cloned()
 }
 
 /// The Plonix iPhone, made if there is none.
@@ -125,10 +136,9 @@ fn plonix_device() -> Result<Sim> {
         return Ok(d.clone());
     }
     let runtime = st.runtimes.last().cloned().ok_or_else(|| anyhow!("Xcode has no iOS Simulator runtime yet: open Xcode › Settings › Components and get iOS, then try again"))?;
-    // A plain current iPhone: the newest one that is not a Plus, Max or mini.
-    let types = device_types()?;
-    let pick = types.iter().rev().find(|(_, n)| !n.contains("Max") && !n.contains("Plus") && !n.contains("mini") && !n.contains("SE")).or(types.last()).ok_or_else(|| anyhow!("Xcode lists no iPhone to simulate"))?;
-    let udid = simctl_ok(&["create", NAME, &pick.0, &runtime], SHORT)?.trim().to_string();
+    let list: Value = serde_json::from_str(&simctl_ok(&["list", "-j", "runtimes"], SHORT)?)?;
+    let pick = pick_iphone(&list, &runtime).ok_or_else(|| anyhow!("Xcode lists no iPhone for {runtime}"))?;
+    let udid = simctl_ok(&["create", NAME, &pick.0, &runtime], SHORT).map_err(|e| anyhow!("making the Plonix iPhone ({} on {runtime}): {e}", pick.1))?.trim().to_string();
     Ok(Sim { udid, name: NAME.into(), state: "Shutdown".into(), runtime, plonix: true })
 }
 
@@ -155,7 +165,7 @@ pub fn start(udid: Option<&str>, ca_pem: &str, steps: &Steps) -> Result<()> {
     if dev.state != "Booted" {
         let o = simctl(&["boot", &dev.udid], SHORT)?;
         if !o.ok && !o.why().contains("current state: Booted") {
-            bail!("starting the simulator: {}", o.why());
+            bail!("starting the simulator: {}", full_why(&o));
         }
     }
     let mut open = command("/usr/bin/open");
@@ -178,7 +188,7 @@ pub fn trust_ca(udid: &str, ca_pem: &str) -> Result<()> {
     let _ = std::fs::remove_file(&tmp);
     let o = o?;
     if !o.ok {
-        bail!("adding the certificate: {}", o.why());
+        bail!("adding the certificate: {}", full_why(&o));
     }
     Ok(())
 }
@@ -695,6 +705,24 @@ mod tests {
         let ids: Vec<&str> = r.checks.iter().map(|c| c.id).collect();
         assert_eq!(ids, vec!["ats-off", "ats-domains", "links", "debuggable"]);
         assert!(read_info(&json!({}), "<key>get-task-allow</key><false/>").checks.is_empty());
+    }
+
+    #[test]
+    fn picks_an_iphone_the_runtime_can_run() {
+        let v = json!({"runtimes": [
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-2", "supportedDeviceTypes": [
+                {"identifier": "t.iPhone-16", "name": "iPhone 16", "productFamily": "iPhone"},
+                {"identifier": "t.iPhone-16-Pro-Max", "name": "iPhone 16 Pro Max", "productFamily": "iPhone"},
+                {"identifier": "t.iPhone-16e", "name": "iPhone 16e", "productFamily": "iPhone"},
+                {"identifier": "t.iPad", "name": "iPad Pro", "productFamily": "iPad"}
+            ]},
+            {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-17-5", "supportedDeviceTypes": [
+                {"identifier": "t.iPhone-15", "name": "iPhone 15", "productFamily": "iPhone"}
+            ]}
+        ]});
+        assert_eq!(pick_iphone(&v, "com.apple.CoreSimulator.SimRuntime.iOS-18-2").unwrap().0, "t.iPhone-16");
+        assert_eq!(pick_iphone(&v, "com.apple.CoreSimulator.SimRuntime.iOS-17-5").unwrap().0, "t.iPhone-15");
+        assert!(pick_iphone(&v, "nope").is_none());
     }
 
     /// A real simulator: create, boot, trust the certificate, list and open an app.
