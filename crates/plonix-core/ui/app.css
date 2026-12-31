@@ -2559,3 +2559,27 @@ textarea.samlxml { background: var(--surface); }
 .wapeek { font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px; }
 .wapre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
 .wahex { color: var(--fg-2); }
+
+/* Hidden inputs dialog */
+.hihead { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.hiurl { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-2); }
+.hihead .row { display: flex; flex-direction: row; gap: 12px; flex-wrap: wrap; align-items: center; }
+.hiplaces { display: flex; gap: 6px; flex-wrap: wrap; }
+.mcard label.hiplace { flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--fg); }
+.mcard label.hiplace input { margin: 0; flex: none; }
+.hiplace small { color: var(--fg-3); font-size: 11px; }
+.mcard select.hias { width: auto; flex: none; max-width: 200px; margin-left: auto; padding: 4px 8px; font-size: 13px; }
+.hiout { display: flex; flex-direction: column; gap: 10px; min-height: 40px; }
+.hiwait, .hisum { font-size: 13px; color: var(--fg-2); }
+.hitable td { font-size: 13px; }
+.hitable th:nth-child(1) { width: 90px; }
+.hitable th:nth-child(2) { width: 28%; }
+.hitable th:nth-child(4) { width: 120px; }
+.hitable td code { word-break: break-all; }
+.hiwhy { color: var(--fg-2); }
+.hiact { text-align: right; white-space: nowrap; }
+.hiact .link + .link { margin-left: 10px; }
+.hitag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.hitag.header { background: var(--warn-soft); color: var(--warn); }
+.hitag.cookie { background: var(--ok-soft); color: var(--ok); }
+.hitag.body { background: var(--crit-soft); color: var(--crit); }

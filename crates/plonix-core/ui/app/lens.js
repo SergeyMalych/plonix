@@ -584,6 +584,10 @@ async function drawLensSuggestions(slot, ex, list) {
     if (hasToken(ex)) {
       chips.push(h('button', { class: 'chip k-bench', title: 'Decode this request’s token, sign changed copies of it, and check how the app verifies them.', onclick: () => openInTokens(ex) }, h('span', { text: 'Open in Tokens' })));
     }
+    // Hidden inputs: parameters, fields, headers and cookies nothing sends.
+    if (toolOn('hidden-inputs') && canFindHidden(ex) && ex.status < 400 && (ex.query || ex.method !== 'GET')) {
+      chips.push(h('button', { class: 'chip k-bench', title: 'Find the query parameters, body fields, headers and cookies this endpoint reads although no request sends them.', onclick: () => findHiddenInputs(ex) }, h('span', { text: 'Hidden inputs' })));
+    }
     // GraphQL — enumerate the schema in Scans, or open it on the Bench.
     if (isGraphql(ex)) {
       chips.push(

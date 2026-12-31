@@ -33,7 +33,7 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : [])];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs'];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
@@ -42,6 +42,7 @@ const TOOL_ASK = {
   graphql: { label: 'GraphQL', what: 'lists every GraphQL operation in your traffic with the schema behind it, and autocompletes queries on the Bench' },
   saml: { label: 'SAML', what: 'decodes every SAML sign-on message in your traffic and checks how the app verifies their signatures' },
   tokens: { label: 'Tokens', what: 'decodes every JSON web token in your traffic, signs changed copies and checks how the app verifies them' },
+  'hidden-inputs': { label: 'Hidden inputs', what: 'finds the query parameters, body fields, headers and cookies an endpoint reads although nothing sends them' },
 };
 
 /** Makes sure the built-in tool a suggestion needs is on. If it is off, asks once and

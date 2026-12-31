@@ -46,6 +46,7 @@ For single sign-on, `list_saml_messages` lists the SAML messages seen, `get_saml
 and `get_saml_checks` reads the person's last SAML signature checks on it. \
 For JSON web tokens, `list_tokens` lists the tokens seen (what each claims, its algorithm and expiry, never the token) \
 and `get_token_checks` reads the person's last token checks on a request. \
+`get_hidden_inputs` reads the query parameters, body fields, headers and cookies the person's last Hidden inputs search found on a request. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
@@ -488,6 +489,30 @@ signed with a guessed secret, expired), each answer's status, and `verdict`: acc
             let v = c.get(&format!("/api/tokens/test?id={id}"))?;
             if v["rows"].as_array().is_none_or(Vec::is_empty) {
                 return Ok("No token checks have been run on that request. The person runs them from the Tokens screen (Checks tab).".into());
+            }
+            Ok(pretty(&v))
+        },
+    },
+    Tool {
+        name: "get_hidden_inputs",
+        route: "/api/hidden",
+        title: "Hidden inputs found",
+        description: "The last Hidden inputs search the person ran on a request: the query parameters, body fields, headers and cookies \
+that change its answer although the captured request never sends them, each with `why` (the value came back, another status, \
+a header added or dropped, a longer or shorter answer) and the request that showed it.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "id": { "type": "integer", "description": "The request id, as the traffic tools give it" } },
+                "required": ["id"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let id = a["id"].as_i64().ok_or_else(|| anyhow!("`id` is required"))?;
+            let v = c.get(&format!("/api/hidden?id={id}"))?;
+            if v["last"].is_null() {
+                return Ok("No Hidden inputs search has been run on that request. The person runs one from Traffic (right-click › Find hidden inputs).".into());
             }
             Ok(pretty(&v))
         },

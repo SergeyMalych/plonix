@@ -331,6 +331,14 @@ fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -
             let debug = json!({ "db": "products-replica-2.internal", "query_ms": 14, "cache": "miss", "build": "2026.09.3-rc1", "feature_flags": ["new-checkout", "bulk-pricing"] });
             return (200, json, json!({ "ok": true, "path": path, "debug": debug }).to_string());
         }
+        // It also builds its paging links from X-Forwarded-Host when a proxy
+        // sends one, so Hidden inputs has a header to find.
+        if method == "GET" && path.starts_with("/v1/products") {
+            if let Some((_, fwd)) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-forwarded-host")) {
+                let fwd: String = fwd.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')).take(80).collect();
+                return (200, json, json!({ "ok": true, "path": path, "next": format!("https://{fwd}{path}?page=2") }).to_string());
+            }
+        }
         if method == "GET" {
             // The catalog is public; everything else wants a session. So the
             // Access check shows signed-out turned away from the account

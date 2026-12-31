@@ -67,6 +67,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/live-encodings.json", include_str!("../../../store/tools/live-encodings.json")),
     ("tools/body-formats.json", include_str!("../../../store/tools/body-formats.json")),
     ("tools/tokens.json", include_str!("../../../store/tools/tokens.json")),
+    ("tools/hidden-inputs.json", include_str!("../../../store/tools/hidden-inputs.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -152,6 +153,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a Tokens screen. Every JSON web token your requests carried, in a header, a cookie, the URL or a body, decoded: whose it is, which algorithm signs it, and when it runs out.",
             "Edit any claim and make the token again: keep its signature, take it off, set alg to none, sign with a secret, or sign with a fresh key whose public half goes in the token's header. Open it on the Bench in the request that carried it. Guess the secret tries common secrets against it here on your computer, and sends nothing.",
             "Run checks sends the request again, then once with each changed token: signature removed, alg none, changed with the old signature, signed with a key in the header, the app's own public key used as a secret, and, when the secret is known, signed properly and expired. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
+        ],
+    ),
+    (
+        "tools/hidden-inputs.json",
+        &[
+            "Finds the inputs an endpoint reads that no captured request sends: query parameters, body fields, headers and cookies. Right-click a request in Traffic and choose Find hidden inputs.",
+            "It tries the names this project's traffic already uses first, then a few hundred common ones, in batches with a value of its own for each name. A value that comes back names its input at once; a batch that changes the status, the headers or the size is halved until the one name is left, and that one is sent again alone to make sure.",
+            "Plain copies of the request and a batch of made-up names come first, so ordinary noise is not reported. Nothing is sent until you press Find, every copy goes through the scope-gated send path and shows in Traffic, and one search sends at most 400 requests.",
         ],
     ),
     (
@@ -261,12 +270,13 @@ fn builtin_skill_packages() -> Vec<Package> {
 }
 
 /// Catalog entries that a built-in tool replaced: the GraphQL tool does what
-/// the planned GraphQL explorer extension was listed for.
-const SUPERSEDED: &[&str] = &["graphql-explorer"];
+/// the planned GraphQL explorer extension was listed for, and Hidden inputs
+/// does what the parameter probe did, in more places.
+const SUPERSEDED: &[&str] = &["graphql-explorer", "parameter-probe"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

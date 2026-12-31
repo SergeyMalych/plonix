@@ -1262,6 +1262,7 @@ function rowMenu(e, ex) {
     actions.push({ label: 'Replay signed out', run: () => replaySignedOut(ex) });
   }
   if (decide(ex.host) === 'accepted') {
+    if (canFindHidden(ex)) actions.push({ label: 'Find hidden inputs…', run: () => findHiddenInputs(ex) });
     for (const name of extsThat('probe')) actions.push({ label: 'Probe for hidden parameters', run: () => probeExchange(name, ex) });
     const leads = scanLeadsFor(ex);
     actions.push({ label: leads.length ? leads[0].chip : 'Scan this endpoint', run: () => scanEndpoint(ex, leads[0] || null) });

@@ -33,6 +33,7 @@ pub mod encodings;
 pub mod engine;
 pub mod gather;
 pub mod graphql;
+pub mod hidden;
 pub mod graphql_access;
 pub mod saml;
 pub mod exclude;
