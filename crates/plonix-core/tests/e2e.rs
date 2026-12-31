@@ -641,6 +641,33 @@ async fn send_together_sends_every_copy_and_stays_in_scope() {
 }
 
 #[tokio::test]
+async fn smuggling_check_finds_nothing_on_a_server_that_reads_lengths_one_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let up = serve_http().await;
+    let r = start(&home, None).await;
+    let ex = plonix_core::model::Exchange {
+        scheme: "http".into(),
+        host: "localhost".into(),
+        port: up.port(),
+        method: "GET".into(),
+        path: "/echo".into(),
+        req_headers: vec![("Accept".into(), "*/*".into())],
+        status: Some(200),
+        ..Default::default()
+    };
+    let id = r.engine.store.insert_exchange(&ex).unwrap();
+    assert!(matches!(r.engine.smuggling_check(id, "test").await, Err(SendError::OutOfScope { .. })), "an un-accepted host is refused");
+
+    r.engine.decide("localhost", Decision::Accepted, false, "").unwrap();
+    let report = r.engine.smuggling_check(id, "test").await.unwrap();
+    assert_eq!(report.baseline.status, Some(200));
+    assert!(report.found().is_empty(), "{report:?}");
+    assert_eq!(report.requests, 1 + 2 * plonix_core::smuggle::VARIANTS.len(), "CL.TE and TE.CL once per variant, nothing repeated");
+    assert!(report.probes.iter().all(|p| !p.first.timed_out && p.first.exchange_id.is_some()));
+}
+
+#[tokio::test]
 async fn demo_responder_answers_a_run_with_no_network() {
     use plonix_core::runs::{Payloads, RunMode, RunRequest};
 

@@ -92,7 +92,7 @@ mod tests {
     fn every_market_item_has_a_guide() {
         let guides = parse(DATA).unwrap();
         let index = crate::registry::parse(crate::market::SNAPSHOT[0].1.as_bytes()).unwrap();
-        let tools = ["saved-users", "access-check", "callbacks", "programs", "race"];
+        let tools = ["saved-users", "access-check", "callbacks", "programs", "race", "smuggling"];
         for name in index.packages.iter().map(|p| p.name.as_str()).chain(tools) {
             assert!(guides.contains_key(name), "{name} has no guide in store/guides.json");
         }

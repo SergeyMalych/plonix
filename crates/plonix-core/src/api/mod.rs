@@ -46,6 +46,7 @@ mod callbacks;
 mod findings;
 mod graphql;
 mod saml;
+mod smuggling;
 mod market;
 mod programs;
 mod proxy;
@@ -139,6 +140,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(findings::routes())
         .merge(graphql::routes())
         .merge(saml::routes())
+        .merge(smuggling::routes())
         .merge(winapps::routes())
         .merge(domain::routes())
         .merge(market::routes())

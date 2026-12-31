@@ -134,6 +134,15 @@
         "Read the answers: more than one success means the limit can be passed."
       ]
     },
+    "smuggling": {
+      "where": "Traffic, right-click an in-scope request",
+      "open": "traffic",
+      "steps": [
+        "In Traffic, right-click an in-scope request and choose Check request smuggling.",
+        "Press Run check. Each probe waits up to 15 seconds, so it takes a minute or two.",
+        "Probes left waiting twice point at CL.TE or TE.CL: check those by hand."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [

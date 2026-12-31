@@ -149,6 +149,7 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/saml", "SAML sign-on messages seen in traffic, with who each one signs in", Group::Traffic),
     cap("/api/saml/message", "One SAML message decoded, with its signatures checked", Group::Traffic),
     cap("/api/saml/test", "The last SAML signature checks the user ran on a message", Group::Traffic),
+    cap("/api/smuggling", "The last request smuggling check the user ran on a request", Group::Traffic),
     cap("/api/winapps/apps", "Running Windows apps", Group::Windows),
     cap("/api/winapps/checks", "Checks for a Windows app", Group::Windows),
     cap("/api/winapps/process", "What a Windows app is made of", Group::Windows),

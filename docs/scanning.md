@@ -32,6 +32,28 @@ exists:
 3. **Checks** (tactics, shipped in signature packages) run only where their
    detector is active, and record findings.
 
+## Request smuggling
+
+With the **Request smuggling** tool (in the Market under Tools, off until you
+install it), right-click an in-scope request in Traffic and choose **Check
+request smuggling**. It sends a plain copy of the request as a POST, then
+timing probes whose `Content-Length` and `Transfer-Encoding` disagree, with
+`Transfer-Encoding` written four ways (plain, a tab, a space before the colon,
+doubled).
+
+- **CL.TE**: the length covers only the start of a chunk. A back end that reads
+  chunks waits for the rest.
+- **TE.CL**: the chunked body ends at once, but the length asks for one byte
+  more. A back end that reads the length waits for it. Sent only after CL.TE
+  was answered at once, so a front end that reads the length never forwards a
+  stray byte.
+
+A probe that gets no answer in time, or a 504 or 408, while the plain copy was
+answered, is sent again. Both waiting marks it. Detection only: nothing is
+smuggled, every request stays in scope, follows the program's pace, and shows
+in Traffic. Agents read the last check with `get_smuggling_check`. In the demo
+project, any request to www.brightcart.example shows a CL.TE finding.
+
 ## Detectors and tactics
 
 The core idea, kept deliberately separate:

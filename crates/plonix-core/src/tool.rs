@@ -66,6 +66,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "A Bench button that sends up to 30 copies of a request so they arrive at the same moment, and shows which answers differ.",
     },
     Feature {
+        id: "smuggling",
+        title: "Request smuggling",
+        summary: "A Traffic right-click check that times probes whose length headers disagree, to find front and back ends that read a request differently.",
+    },
+    Feature {
         id: "windows-apps",
         title: "Windows apps",
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",

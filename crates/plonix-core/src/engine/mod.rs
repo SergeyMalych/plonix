@@ -35,6 +35,7 @@ use crate::upstream::{InboundResponse, OutboundRequest, Upstream, UpstreamOption
 mod automation;
 mod extensions;
 mod raw;
+mod smuggle;
 mod send;
 pub use raw::MAX_TOGETHER;
 
