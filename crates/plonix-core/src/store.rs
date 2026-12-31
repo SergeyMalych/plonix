@@ -579,6 +579,40 @@ impl Store {
         Ok((found, max))
     }
 
+    /// Requests that may carry a JSON web token, newest first.
+    pub fn token_candidates(&self, limit: usize) -> Result<Vec<Exchange>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {EXCHANGE_COLS} FROM exchanges WHERE instr(req_headers, 'eyJ') > 0 OR instr(query, 'eyJ') > 0 OR instr(req_body, CAST('eyJ' AS BLOB)) > 0 ORDER BY id DESC LIMIT ?1"
+        ))?;
+        let rows = stmt.query_map(params![limit as i64], row_to_exchange)?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
+    /// Whether a request after `after` may carry a token, and the newest id
+    /// looked at. Cheap enough to ask on every status poll.
+    pub fn tokens_after(&self, after: i64) -> Result<(bool, i64)> {
+        let conn = self.conn.lock().unwrap();
+        let max: i64 = conn.query_row("SELECT COALESCE(MAX(id), 0) FROM exchanges", [], |r| r.get(0))?;
+        if max <= after {
+            return Ok((false, max));
+        }
+        let found: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM exchanges WHERE id > ?1 AND instr(req_headers, 'eyJ') > 0)", [after], |r| r.get(0))?;
+        Ok((found, max))
+    }
+
+    /// Responses that may publish a public key: a key set, a certs or
+    /// well-known path, or PEM text. Newest first.
+    pub fn public_key_candidates(&self, limit: usize) -> Result<Vec<Exchange>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {EXCHANGE_COLS} FROM exchanges WHERE lower(path) LIKE '%jwks%' OR lower(path) LIKE '%/certs%' OR lower(path) LIKE '%/.well-known/%' \
+             OR instr(resp_body, CAST('\"kty\"' AS BLOB)) > 0 OR instr(resp_body, CAST('BEGIN PUBLIC KEY' AS BLOB)) > 0 ORDER BY id DESC LIMIT ?1"
+        ))?;
+        let rows = stmt.query_map(params![limit as i64], row_to_exchange)?;
+        rows.collect::<Result<_, _>>().map_err(Into::into)
+    }
+
     /// Stores WebSocket messages, in the order given.
     pub fn insert_ws_messages(&self, messages: &[WsMessage]) -> Result<()> {
         let mut conn = self.conn.lock().unwrap();

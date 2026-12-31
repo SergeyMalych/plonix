@@ -74,7 +74,7 @@ A program extension has no code of its own. Its manifest has `"runtime": "progra
 - **A kind may ask only for the capabilities it uses.** A scanner cannot ask for `scoped-requests`; an enumerator cannot ask for `read-traffic`. The manifest parser enforces this.
 - **When an installed program is missing**, nothing is switched off: the extension's Market page says how to install it, and `plonix extensions run` says so too.
 
-The Market ships three: `secret-sweep` (scan), `subdomain-discovery` (enumerate), and `parameter-probe` (probe).
+The Market ships two: `secret-sweep` (scan) and `subdomain-discovery` (enumerate). The `parameter-probe` probe is no longer listed: the built-in [Hidden inputs](hidden-inputs.md) tool does its work in more places, and an installed copy keeps working.
 
 A code extension can also be a passive analyzer with no program, like the Market's `js-endpoints`: it reads captured JavaScript and pulls out the API paths and URLs the code references, so endpoints nothing has visited yet stand out: in the Lens on the script, and in the [Map](map.md) under the host they belong to. It is a WebAssembly extension in [`examples/extensions/js-endpoints`](../examples/extensions/js-endpoints), built the same way as `security-headers`.
 
