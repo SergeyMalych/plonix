@@ -241,7 +241,12 @@ fn www(req: &OutboundRequest, path: &str, query: &str) -> Option<InboundResponse
     let param = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('=')).map(crate::insight::percent_decode);
     match path {
         "/search" => {
-            let q = param("q").unwrap_or_default();
+            let mut q = param("q").unwrap_or_default();
+            // The results heading goes through a template engine with the
+            // words in it, so an expression in the search is worked out.
+            static EXPR: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+            let expr = EXPR.get_or_init(|| regex::Regex::new(r"\{\{\s*(\d{1,6})\s*\*\s*(\d{1,6})\s*\}\}").unwrap());
+            q = expr.replace_all(&q, |c: &regex::Captures| (c[1].parse::<u64>().unwrap_or(0) * c[2].parse::<u64>().unwrap_or(0)).to_string()).into_owned();
             Some(inbound(req, 200, "text/html; charset=utf-8", format!("<!doctype html><title>Search · Brightcart</title><h2>Results for {q}</h2><p>Nothing else matches {q}.</p>")))
         }
         "/login" if has_session(&req.headers) => {

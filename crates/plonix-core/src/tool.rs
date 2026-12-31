@@ -81,6 +81,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "Finds the query parameters, body fields, headers and cookies an endpoint reads although no captured request sends them.",
     },
     Feature {
+        id: "more-checks",
+        title: "More checks",
+        summary: "Adds active scan checks that try each parameter an endpoint takes: template, code and shell evaluation, file paths, database errors, header splitting, redirects, markup and forwarded hosts.",
+    },
+    Feature {
         id: "windows-apps",
         title: "Windows apps",
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",

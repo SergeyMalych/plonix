@@ -135,6 +135,15 @@
         "Each input it finds shows what changed. Open it on the Bench or save it as a finding."
       ]
     },
+    "more-checks": {
+      "where": "Scans",
+      "open": "scans",
+      "steps": [
+        "Open Scans and pick an in-scope host, or right-click a request in Traffic and choose Scan this endpoint.",
+        "Choose Thorough. The new checks are listed with the others, under the categories they belong to.",
+        "Press Run scan. Each check tries every parameter the endpoint takes; what it finds becomes a finding with the request attached."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [

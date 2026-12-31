@@ -1,0 +1,399 @@
+{
+  "plonix_scanpack": 1,
+  "name": "more-checks",
+  "version": "1.0.0",
+  "description": "More active checks for the inputs an app already takes: template, code and shell evaluation, file paths, database errors, header splitting, redirects, unencoded markup, edge side includes and forwarded hosts. Every probe is harmless: arithmetic, a file read, or a marker.",
+  "author": "Plonix",
+  "license": "Apache-2.0",
+  "tactics": [
+    {
+      "id": "template-expression",
+      "title": "Input evaluated as a template expression",
+      "description": "A query parameter was put through a template engine: an arithmetic expression in template syntax came back calculated (1337 × 7331 = 9801547). Templates that render user input can often read server data or run code.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "remediation": "Never build templates from user input: pass it to the template as data, and use a sandboxed engine.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "{{1337*7331}}",
+          "${1337*7331}",
+          "<%= 1337*7331 %>",
+          "#{1337*7331}",
+          "{1337*7331}"
+        ],
+        "expect": {
+          "body": "9801547"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-18"
+      ]
+    },
+    {
+      "id": "code-expression",
+      "title": "Input evaluated as code",
+      "description": "A query parameter was evaluated by the application's own language: a quoted arithmetic expression came back calculated (1337 × 7331 = 9801547). Input that reaches eval-style functions can usually run any code.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "remediation": "Remove eval-style calls on user input; parse the value into the type you expect instead.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "'+(1337*7331)+'",
+          "\"+(1337*7331)+\"",
+          "'.(1337*7331).'",
+          "\".(1337*7331).\""
+        ],
+        "expect": {
+          "body": "9801547"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-11"
+      ]
+    },
+    {
+      "id": "shell-expression",
+      "title": "Input run by a shell",
+      "description": "A query parameter reached a system shell: a harmless arithmetic command came back calculated (1337 × 7331 = 9801547). Whoever controls this value can run commands on the server.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "remediation": "Do not pass user input to a shell. Call the program directly with an argument list, and validate the value against what it may be.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          ";expr 1337 \\* 7331",
+          "|expr 1337 \\* 7331",
+          "$(expr 1337 \\* 7331)",
+          "`expr 1337 \\* 7331`"
+        ],
+        "expect": {
+          "body": "9801547"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-12"
+      ]
+    },
+    {
+      "id": "file-path-unix",
+      "title": "Input reads files from the server",
+      "description": "A query parameter is used as a file path: walking up the folder tree reached /etc/passwd and the response shows its contents.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "variant": "unix",
+      "remediation": "Map the value to a fixed list of files, or resolve the path and refuse anything outside the folder it belongs in.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "../../../../../../../../etc/passwd",
+          "....//....//....//....//....//....//etc/passwd",
+          "/etc/passwd",
+          "..%2f..%2f..%2f..%2f..%2f..%2f..%2fetc%2fpasswd"
+        ],
+        "expect": {
+          "body": "root:[x*!]?:0:0:"
+        }
+      },
+      "owasp": [
+        "A01"
+      ],
+      "wstg": [
+        "WSTG-ATHZ-01"
+      ]
+    },
+    {
+      "id": "file-path-windows",
+      "title": "Input reads files from the server",
+      "description": "A query parameter is used as a file path: walking up the folder tree reached the Windows win.ini file and the response shows its contents.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "variant": "windows",
+      "remediation": "Map the value to a fixed list of files, or resolve the path and refuse anything outside the folder it belongs in.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "..\\..\\..\\..\\..\\..\\..\\windows\\win.ini",
+          "../../../../../../../windows/win.ini",
+          "C:\\windows\\win.ini"
+        ],
+        "expect": {
+          "body": "; for 16-bit app support|\\[fonts\\][\\s\\S]{0,200}\\[extensions\\]"
+        }
+      },
+      "owasp": [
+        "A01"
+      ],
+      "wstg": [
+        "WSTG-ATHZ-01"
+      ]
+    },
+    {
+      "id": "sql-error",
+      "title": "Database error from a quote",
+      "description": "A quote in a query parameter made the database report a syntax error in the response, so the value is pasted into SQL. That is usually enough to read or change data.",
+      "requires": [
+        "web"
+      ],
+      "severity": "high",
+      "intrusiveness": "active",
+      "remediation": "Send values to the database as parameters of a prepared statement, never inside the SQL text.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "'",
+          "\"",
+          "')",
+          "\\'"
+        ],
+        "expect": {
+          "body": "You have an error in your SQL syntax|Warning: (mysql|mysqli|pg)_|PostgreSQL.{0,40}ERROR|unterminated quoted string at or near|ORA-0[0-9]{4}:|SQLite3?::|SQLITE_ERROR|near \"[^\"]{0,20}\": syntax error|Microsoft OLE DB Provider for SQL Server|Unclosed quotation mark after the character string|quoted string not properly terminated|SQLSTATE\\[|Npgsql\\.|JDBC.{0,40}SQL"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-05"
+      ]
+    },
+    {
+      "id": "header-split",
+      "title": "Input splits response headers",
+      "description": "Line breaks in a query parameter came back as a new response header (X-Plonix-Check), so the value is written into headers unfiltered. That can set cookies, split the response or poison caches.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Refuse or strip carriage returns and line feeds in any value written into a header; most frameworks do this when you use their header API.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "plx\r\nX-Plonix-Check: crlf7q",
+          "plx\nX-Plonix-Check: crlf7q"
+        ],
+        "expect": {
+          "header": "^x-plonix-check: crlf7q"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-15"
+      ]
+    },
+    {
+      "id": "redirect-param",
+      "title": "Parameter steers a redirect to another site",
+      "description": "A query parameter decides where the server redirects, and it accepted a site outside the app. Links like this make phishing look like the real app, and can leak tokens in sign-in flows.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Redirect only to paths on your own site, or to a list of allowed hosts.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "https://plonix-redirect.example/",
+          "//plonix-redirect.example/",
+          "/\\plonix-redirect.example/"
+        ],
+        "expect": {
+          "status": [
+            301,
+            302,
+            303,
+            307,
+            308
+          ],
+          "header": "^location: (https?:)?[/\\\\]{2}plonix-redirect\\.example"
+        }
+      },
+      "owasp": [
+        "A01"
+      ],
+      "wstg": [
+        "WSTG-CLNT-04"
+      ]
+    },
+    {
+      "id": "markup-reflected",
+      "title": "Markup reflected unencoded",
+      "description": "HTML sent in a query parameter came back in the page exactly as sent, so the browser would run it as markup. Script in the same place makes this cross-site scripting.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Encode values for where they land in the page, or use a template engine that does it by default.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "plx<b>m7q</b>",
+          "plx\"><i>m7q</i>"
+        ],
+        "expect": {
+          "reflects_payload": true,
+          "header": "^content-type: text/html"
+        }
+      },
+      "owasp": [
+        "A03"
+      ],
+      "wstg": [
+        "WSTG-INPV-01"
+      ]
+    },
+    {
+      "id": "edge-include",
+      "title": "Edge side includes processed",
+      "description": "A comment in edge side include syntax disappeared from the response while the text around it stayed, so a cache or proxy in front processes includes in user input. Includes can pull other pages in or read cookies.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Switch off edge side include processing for responses that carry user input, or encode < and > before they reach the edge.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "param"
+        },
+        "payloads": [
+          "esi7q<!--esi-->k3"
+        ],
+        "expect": {
+          "body": "esi7qk3"
+        }
+      },
+      "owasp": [
+        "A05"
+      ],
+      "wstg": [
+        "WSTG-INPV-17"
+      ]
+    },
+    {
+      "id": "forwarded-host-reflected",
+      "title": "Forwarded host written into the response",
+      "description": "A host name sent in X-Forwarded-Host came back in the response, so links or scripts are built from it. If a cache keeps the response, every visitor gets links to that host.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Build absolute links from a configured host name, and only trust X-Forwarded-Host from proxies you run.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "header",
+          "name": "X-Forwarded-Host"
+        },
+        "payloads": [
+          "plonix-fwd7q.example"
+        ],
+        "expect": {
+          "reflects_payload": true
+        }
+      },
+      "owasp": [
+        "A05"
+      ],
+      "wstg": [
+        "WSTG-INPV-17"
+      ]
+    },
+    {
+      "id": "forwarded-host-redirect",
+      "title": "Forwarded host steers a redirect",
+      "description": "A host name sent in X-Forwarded-Host became the target of a redirect. With a shared cache, every visitor can be sent to that host.",
+      "requires": [
+        "web"
+      ],
+      "severity": "medium",
+      "intrusiveness": "active",
+      "remediation": "Build redirects from a configured host name, and only trust X-Forwarded-Host from proxies you run.",
+      "check": {
+        "method": "GET",
+        "inject": {
+          "location": "header",
+          "name": "X-Forwarded-Host"
+        },
+        "payloads": [
+          "plonix-fwd7q.example"
+        ],
+        "expect": {
+          "status": [
+            301,
+            302,
+            303,
+            307,
+            308
+          ],
+          "header": "^location: (https?:)?//plonix-fwd7q\\.example"
+        }
+      },
+      "owasp": [
+        "A05"
+      ],
+      "wstg": [
+        "WSTG-INPV-17"
+      ]
+    }
+  ]
+}

@@ -33,7 +33,7 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs'];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs', 'more-checks'];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
