@@ -29,6 +29,7 @@ pub mod crash;
 pub mod demo;
 pub mod detect;
 pub mod dialogs;
+pub mod encodings;
 pub mod engine;
 pub mod gather;
 pub mod graphql;

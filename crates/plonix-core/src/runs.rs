@@ -138,6 +138,10 @@ pub struct RunRequest {
     /// Send every request as this saved user (its cookies and headers).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_user: Option<String>,
+    /// Encode «name:…» marks in each request before it goes out (the Live
+    /// encodings tool). Set by the API from the installed tools, never by the caller.
+    #[serde(skip)]
+    pub encode: bool,
 }
 
 fn get() -> String {

@@ -452,7 +452,18 @@ const TOUR_STEPS = [
     target: ['.reqbar', '#main .view'],
     title: 'GET ⇄ POST',
     test: 'swap',
-    text: `⇄ beside the method moves the request’s parameters between the URL and the body in one click: a GET to …/orders?limit=10 becomes a POST with limit=10 as its form body and the Content-Type to match. ▾ picks a JSON body instead. Press ⇄ again, or ${ON_WINDOWS ? 'Ctrl+Shift+M' : '⇧⌘M'}, and the request is back exactly as it was.`,
+    text: `⇄ beside the method moves the request’s parameters between the URL and the body in one click: a GET to …/orders?limit=10 becomes a POST with limit=10 as its form body and the Content-Type to match. ▾ picks a JSON or XML body instead. Press ⇄ again, or ${ON_WINDOWS ? 'Ctrl+Shift+M' : '⇧⌘M'}, and the request is back exactly as it was.`,
+  },
+  {
+    view: 'bench',
+    prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
+    },
+    target: ['.rsplit > .rcol:first-child', '#main .view'],
+    title: 'Encode on send',
+    test: 'liveEnc',
+    text: 'Select text in the request, click Encode ▾ and pick an encoding under Encode on send. It stays readable here as «base64:like this» and goes out encoded. Marks nest, and work in every request of a run.',
   },
   {
     view: 'bench',
@@ -1448,6 +1459,36 @@ const TOUR_TESTS = {
       await t.until(() => $('.rtab.on .nm') && R.tabs[i].name === 'IDOR test');
       t.ring('.rtab.on');
       return 'This tab is now called IDOR test, and the name stays with the project. Double-click it to change it again.';
+    },
+  },
+  liveEnc: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i < 0) return 'The order lookup experiment is gone; start the demo over to get it back.';
+      const tab = R.tabs[i];
+      R.active = i;
+      tab.panel = 'send';
+      if (!/^X-Trace:/m.test(tab.raw)) tab.raw = 'X-Trace: «base64:tour of Plonix»\n' + tab.raw;
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#bencheditor'));
+      t.ring('.rsplit > .rcol:first-child');
+      await t.wait(900);
+      const before = tab.cur;
+      await t.press(await t.until(() => $('.reqbar .btn.primary:not([disabled])')));
+      await t.until(() => tab.cur && tab.cur !== before && !$('.reqbar .btn.primary[disabled]'), 8000);
+      const ex = tab.cur && tab.cur !== before ? await getExchange(tab.cur).catch(() => null) : null;
+      const sent = ex && (ex.req_headers || []).find(([k]) => /^x-trace$/i.test(k));
+      if (!sent) return 'The request did not go out. Press Send yourself and look at the X-Trace header in History.';
+      return `It went out as X-Trace: ${sent[1]}. The editor still shows «base64:tour of Plonix», so you can keep editing it.`;
+    },
+    undo: () => {
+      const tab = R.tabs.find((x) => x.name === 'Order lookup');
+      if (tab && /^X-Trace: «base64:tour of Plonix»\n/.test(tab.raw)) {
+        tab.raw = tab.raw.replace(/^X-Trace: «base64:tour of Plonix»\n/, '');
+        saveBench();
+        if (S.view === 'bench') renderBench($('#main'));
+      }
     },
   },
   swap: {
