@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "mobile",
+  "version": "1.0.0",
+  "description": "Test Android and iOS apps: a ready emulator or simulator with its traffic in Plonix, the Plonix certificate trusted, Frida to switch off certificate pinning, and the app's files, logs and checks.",
+  "author": "Plonix contributors",
+  "feature": "mobile"
+}

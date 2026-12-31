@@ -546,6 +546,7 @@ fn group_label(g: Group) -> &'static str {
         Group::Users => "users",
         Group::Bench => "bench",
         Group::Windows => "windows",
+        Group::Mobile => "mobile",
         Group::Send => "send",
     }
 }

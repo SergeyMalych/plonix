@@ -20,6 +20,7 @@ const VIEWS = {
   scans: { label: 'Scans', ico: '⌖', render: renderScans },
   programs: { label: 'Programs', ico: '◈', render: renderPrograms, tool: 'programs' },
   winapps: { label: 'Windows apps', ico: '⊟', render: renderWinapps, tool: 'windows-apps' },
+  mobile: { label: 'Mobile', ico: '▯', render: renderMobile, tool: 'mobile' },
   domain: { label: 'Domain', ico: '⌂', render: renderDomain, tool: 'domain' },
   rules: { label: 'Rules', ico: '⇄', render: renderRules },
   settings: { label: 'Settings', ico: '⚙', render: renderSettings, footer: true },
@@ -32,7 +33,7 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : [])];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'mobile', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : [])];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
@@ -86,7 +87,7 @@ const shownView = (key) => !!VIEWS[key] && !VIEWS[key].footer && (!VIEWS[key].to
 
 /** Screens that sit under "More tools" until opened, so a new project starts
  * with the everyday ones. The screen on show is never hidden. */
-const MORE_VIEWS = ['callbacks', 'scans', 'market', 'programs', 'rules', 'winapps', 'domain'];
+const MORE_VIEWS = ['callbacks', 'scans', 'market', 'programs', 'rules', 'winapps', 'domain', 'mobile'];
 /** GraphQL and SAML join the everyday screens once the project has traffic for them. */
 const isMoreView = (key) => MORE_VIEWS.includes(key) || ((key === 'graphql' || key === 'saml') && !(S.status && S.status[key]));
 /** All screens in the sidebar: chosen once, and always in the demo, whose tour visits each. */

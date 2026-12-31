@@ -39,6 +39,7 @@ const FILES: &[(&str, &'static str, &str)] = &[
     ("app/graphql.js", "text/javascript; charset=utf-8", include_str!("../ui/app/graphql.js")),
     ("app/saml.js", "text/javascript; charset=utf-8", include_str!("../ui/app/saml.js")),
     ("app/winapps.js", "text/javascript; charset=utf-8", include_str!("../ui/app/winapps.js")),
+    ("app/mobile.js", "text/javascript; charset=utf-8", include_str!("../ui/app/mobile.js")),
     ("app/domain.js", "text/javascript; charset=utf-8", include_str!("../ui/app/domain.js")),
     ("app/findings.js", "text/javascript; charset=utf-8", include_str!("../ui/app/findings.js")),
     ("app/scans.js", "text/javascript; charset=utf-8", include_str!("../ui/app/scans.js")),

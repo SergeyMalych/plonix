@@ -54,6 +54,7 @@ mod scope;
 mod settings;
 mod traffic;
 mod domain;
+mod mobile;
 mod winapps;
 
 #[derive(Clone)]
@@ -140,6 +141,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(graphql::routes())
         .merge(saml::routes())
         .merge(winapps::routes())
+        .merge(mobile::routes())
         .merge(domain::routes())
         .merge(market::routes())
         .merge(programs::routes())

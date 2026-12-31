@@ -90,6 +90,7 @@ pub mod usage;
 pub mod appcheck;
 pub mod domain;
 pub mod hooks;
+pub mod mobile;
 pub mod winapps;
 pub mod websocket;
 pub mod whatsnew;

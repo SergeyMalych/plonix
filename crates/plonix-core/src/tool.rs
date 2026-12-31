@@ -71,6 +71,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "A screen for testing an Active Directory domain from this Windows PC: the domain at a glance, your account and groups, accounts worth a look, shares you can reach, certificate templates and an LDAP search box.",
     },
     Feature {
+        id: "mobile",
+        title: "Mobile",
+        summary: "A screen for testing Android and iOS apps: an emulator or simulator Plonix sets up, with its traffic in Plonix, the Plonix certificate trusted, Frida to switch off certificate pinning, and each app's files, logs and checks.",
+    },
+    Feature {
         id: "programs",
         title: "Programs",
         summary: "A screen that brings in a bug bounty or disclosure program, turns its assets into scope and keeps its rules while you test.",

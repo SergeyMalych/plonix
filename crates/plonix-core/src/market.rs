@@ -65,6 +65,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
     ("tools/saml.json", include_str!("../../../store/tools/saml.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
+    ("tools/mobile.json", include_str!("../../../store/tools/mobile.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
     ("skills/explain-request.md", include_str!("../../../store/skills/explain-request.md")),
@@ -125,6 +126,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a SAML screen. Every single sign-on message your traffic carried, in the query string or a form, decoded to readable XML: who it signs in, for which app, until when, and whether each signature matches the certificate it carries.",
             "Edit any message and open it on the Bench encoded the way it came. Take its signatures out, or sign it again with a fresh key whose certificate copies the original's names, in one click.",
             "Run checks sends the captured response again, then copies that ask one question each: is a signature required, is it checked, is any certificate trusted, can a signed part be wrapped around a changed one, does a comment cut the name short. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
+        ],
+    ),
+    (
+        "tools/mobile.json",
+        &[
+            "Adds a Mobile screen. Press Start and Plonix gets an Android emulator ready by itself: it downloads Google's Android tools and a test image the first time (no Android Studio needed), sends the device's traffic through Plonix, trusts the Plonix certificate as a system certificate, and copies Frida onto it. A rooted phone on USB gets the same.",
+            "Install the app under test from its APK, then Open with Frida: certificate pinning and root checks are switched off inside the app, so its HTTPS shows up in Traffic. Each app also has Checks read from its manifest (debuggable, backups, plain HTTP, exported components, links it opens), its Files with databases and settings opened in place, and its Log.",
+            "On a Mac with Xcode, the same for the iOS Simulator: start a simulated iPhone, trust the certificate, send its traffic through Plonix, install a simulator build and open it with Frida. The Simulator runs builds made for it, not App Store apps. Nothing is installed or changed on a device until you press the button.",
         ],
     ),
     (

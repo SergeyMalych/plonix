@@ -1,0 +1,48 @@
+name: mobile
+
+on:
+  pull_request:
+    paths:
+      - 'crates/plonix-core/src/mobile/**'
+      - 'crates/plonix-core/src/api/mobile.rs'
+      - 'scripts/mobile-agent/**'
+      - '.github/workflows/mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Real Android emulator, setup to Frida
+        env:
+          PLONIX_EMULATOR_HEADLESS: '1'
+          PLONIX_E2E_HOME: ${{ runner.temp }}/plonix-mobile
+        run: cargo test -p plonix-core --lib mobile::android::tests::on_a_real_emulator -- --ignored --nocapture
+      - name: Emulator log
+        if: failure()
+        run: tail -n 200 "${{ runner.temp }}/plonix-mobile/tools/android/emulator.log" || true
+
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Real iOS Simulator, start and trust the certificate
+        env:
+          PLONIX_E2E_HOME: ${{ runner.temp }}/plonix-mobile
+        run: cargo test -p plonix-core --lib mobile::ios::tests::on_a_real_simulator -- --ignored --nocapture

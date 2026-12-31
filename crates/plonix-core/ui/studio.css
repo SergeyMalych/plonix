@@ -97,6 +97,7 @@
 [data-style="studio"] .nav button[data-v="graphql"] .ico { background: linear-gradient(180deg, var(--st-red) 50%, var(--st-blue) 50%); clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
 [data-style="studio"] .nav button[data-v="saml"] .ico { background: linear-gradient(90deg, var(--st-green) 50%, var(--st-red) 50%); clip-path: polygon(50% 0, 100% 25%, 100% 70%, 50% 100%, 0 70%, 0 25%); }
 [data-style="studio"] .nav button[data-v="winapps"] .ico { background: linear-gradient(180deg, var(--st-ink) 0 32%, var(--st-blue) 32%); border-radius: 2px; }
+[data-style="studio"] .nav button[data-v="mobile"] .ico { background: linear-gradient(180deg, var(--st-green) 0 78%, var(--st-ink) 78%); border-radius: 3px; width: 10px; flex-basis: 10px; margin: 0 4px; }
 [data-style="studio"] .nav button[data-v="domain"] .ico { background: linear-gradient(180deg, var(--st-yellow) 0 40%, var(--st-ink) 40%); border-radius: 2px; }
 [data-style="studio"] .nav button[data-v="settings"] .ico { background: transparent; border: 3px solid var(--st-ink); border-radius: 50%; }
 [data-style="studio"] .nav button#fbbtn .ico { background: transparent; border: 3px solid var(--st-ink); border-radius: 50% 50% 50% 0; }

@@ -511,6 +511,63 @@ DPAPI protect and unprotect data, encryption and hashing, programs started, and 
         },
     },
     Tool {
+        name: "list_mobile_devices",
+        route: "/api/mobile/status",
+        title: "Mobile devices",
+        description: "Android devices and iOS simulators the Mobile tool can use: each one's id (`device`), model, Android or iOS version and whether it runs. \
+Use `platform` (android or ios) and `device` in the other mobile tools.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/mobile/status")?;
+            Ok(pretty(&json!({ "android": v["android"]["devices"], "ios": v["ios"]["state"]["devices"], "frida": { "running": v["frida"]["running"], "app": v["frida"]["app"] } })))
+        },
+    },
+    Tool {
+        name: "list_mobile_apps",
+        route: "/api/mobile/apps",
+        title: "Apps on a mobile device",
+        description: "The apps the person installed on an Android device or iOS simulator, with their ids (`app`).",
+        schema: mobile_schema,
+        call: |c, a| Ok(pretty(&c.get(&format!("/api/mobile/apps?{}", mobile_query(a, false)?))?)),
+    },
+    Tool {
+        name: "mobile_app_checks",
+        route: "/api/mobile/checks",
+        title: "Mobile app checks",
+        description: "What an app's manifest (Android) or Info.plist (iOS) says, as a tester reads it: debuggable, backups, plain HTTP, exported components and \
+the permissions they need, links the app opens, and secrets kept in its settings files. Suggest what to test next; the person runs it.",
+        schema: mobile_app_schema,
+        call: |c, a| Ok(pretty(&c.get(&format!("/api/mobile/checks?{}", mobile_query(a, true)?))?)),
+    },
+    Tool {
+        name: "mobile_app_log",
+        route: "/api/mobile/logs",
+        title: "Mobile app log",
+        description: "The app's recent log lines (logcat on Android, the unified log on the iOS Simulator). Look for tokens, personal data and errors it writes.",
+        schema: mobile_app_schema,
+        call: |c, a| {
+            let v = c.get(&format!("/api/mobile/logs?{}", mobile_query(a, true)?))?;
+            let log = v["log"].as_str().unwrap_or_default();
+            let tail: Vec<&str> = log.lines().rev().take(400).collect();
+            Ok(if tail.is_empty() { "The app has written nothing to its log lately.".into() } else { tail.into_iter().rev().collect::<Vec<_>>().join("\n") })
+        },
+    },
+    Tool {
+        name: "mobile_frida",
+        route: "/api/mobile/frida",
+        title: "Frida inside a mobile app",
+        description: "What Plonix's Frida script reported inside the app the person opened with Frida: which pinning and root checks it found and switched off, \
+and for which hosts.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/mobile/frida")?;
+            if v["events"].as_array().is_none_or(Vec::is_empty) {
+                return Ok("Frida is not running in an app. The person opens an app with Frida from the Mobile screen.".into());
+            }
+            Ok(pretty(&v))
+        },
+    },
+    Tool {
         name: "domain_overview",
         route: "/api/domain/overview",
         title: "Domain overview",
@@ -831,6 +888,34 @@ fn app_schema() -> Value {
 
 fn app_arg(a: &Value) -> Result<&str> {
     a["app"].as_str().map(str::trim).filter(|u| !u.is_empty()).ok_or_else(|| anyhow!("`app` is required"))
+}
+
+fn mobile_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "platform": { "type": "string", "enum": ["android", "ios"] },
+            "device": { "type": "string", "description": "The device id from list_mobile_devices: an adb serial or a simulator udid" }
+        },
+        "required": ["platform", "device"],
+        "additionalProperties": false
+    })
+}
+
+fn mobile_app_schema() -> Value {
+    let mut s = mobile_schema();
+    s["properties"]["app"] = json!({ "type": "string", "description": "The app id from list_mobile_apps, e.g. com.example.shop" });
+    s["required"] = json!(["platform", "device", "app"]);
+    s
+}
+
+fn mobile_query(a: &Value, app: bool) -> Result<String> {
+    let get = |k: &str| a[k].as_str().map(str::trim).filter(|v| !v.is_empty()).ok_or_else(|| anyhow!("`{k}` is required"));
+    let mut q = format!("platform={}&device={}", encode(get("platform")?), encode(get("device")?));
+    if app {
+        q.push_str(&format!("&app={}", encode(get("app")?)));
+    }
+    Ok(q)
 }
 
 fn no_args() -> Value {
