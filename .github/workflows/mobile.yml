@@ -6,6 +6,7 @@ on:
       - 'crates/plonix-core/src/mobile/**'
       - 'crates/plonix-core/src/api/mobile.rs'
       - 'scripts/mobile-agent/**'
+      - 'scripts/mobile-demo/**'
       - '.github/workflows/mobile.yml'
   workflow_dispatch:
 
@@ -34,6 +35,52 @@ jobs:
       - name: Emulator log
         if: failure()
         run: tail -n 200 "${{ runner.temp }}/plonix-mobile/tools/android/emulator.log" || true
+
+  # The pinned test app through the real Plonix engine: screenshots of the
+  # phone and of Plonix, kept as the run's "mobile-demo" artifact.
+  android-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Plonix and the pinned test app
+        run: |
+          cargo build -p plonix
+          bash scripts/mobile-demo/build-apk.sh "$RUNNER_TEMP/pinned"
+      - name: Playwright
+        working-directory: scripts/mobile-demo
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run the demo
+        env:
+          PLONIX_HOME: ${{ runner.temp }}/plonix-home
+          PLONIX_ACCEPT_TERMS: '1'
+          PLONIX_EMULATOR_HEADLESS: '1'
+          PLONIX_API: http://127.0.0.1:7804
+        run: |
+          plonix="$GITHUB_WORKSPACE/target/debug/plonix"
+          mkdir -p "$PLONIX_HOME"
+          "$plonix" projects new "Mobile demo" --location "$RUNNER_TEMP/projects"
+          "$plonix" ui --no-open --json -p "Mobile demo" --api-port 7804
+          cd scripts/mobile-demo
+          node demo.mjs "$RUNNER_TEMP/pinned/pinned.apk" "$RUNNER_TEMP/shots" "$plonix"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-demo
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
 
   ios-simulator:
     runs-on: macos-latest
