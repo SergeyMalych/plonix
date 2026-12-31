@@ -646,6 +646,41 @@ async fn demo_responder_answers_a_run_with_no_network() {
 }
 
 #[tokio::test]
+async fn hidden_inputs_finds_what_the_demo_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let r = start(&home, None).await;
+    r.engine.set_responder(plonix_core::demo::responder());
+    r.engine.decide("api.brightcart.example", Decision::Accepted, false, "").unwrap();
+    let send = SendRequest { method: "GET".into(), url: "https://api.brightcart.example/v1/products?category=new&page=1".into(), ..Default::default() };
+    let ex = r.engine.send(send, "test").await.unwrap();
+    let base = format!("http://{}", r.api_addr);
+    let (token, agent) = (r.token.clone(), r.agent_token.clone());
+    let id = ex.id;
+
+    tokio::task::spawn_blocking(move || {
+        let body = serde_json::json!({ "id": id, "places": ["query", "header"] });
+        let refused = ureq::post(&format!("{base}/api/hidden/run")).set("Authorization", &format!("Bearer {agent}")).send_json(body.clone());
+        assert!(matches!(refused, Err(ureq::Error::Status(403, _))), "agents cannot send");
+        let report: serde_json::Value = ureq::post(&format!("{base}/api/hidden/run")).set("Authorization", &format!("Bearer {token}")).send_json(body).unwrap().into_json().unwrap();
+        let found: Vec<(String, String, bool)> = report["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (f["place"].as_str().unwrap().to_string(), f["name"].as_str().unwrap().to_string(), f["reflected"].as_bool().unwrap()))
+            .collect();
+        assert_eq!(found, [("query".to_string(), "debug".to_string(), false), ("header".to_string(), "X-Forwarded-Host".to_string(), true)], "{report}");
+        assert!(report["sent"].as_u64().unwrap() < 100, "batches keep it short: {report}");
+        // The report is kept, and an agent can read it.
+        let last: serde_json::Value = ureq::get(&format!("{base}/api/hidden?id={id}")).set("Authorization", &format!("Bearer {agent}")).call().unwrap().into_json().unwrap();
+        assert_eq!(last["last"]["found"].as_array().unwrap().len(), 2);
+        assert!(last["places"].as_array().unwrap().iter().all(|p| p["place"] != "body"), "a GET has no body to add to");
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn active_requests_are_refused_until_scope_is_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let home = Home { root: dir.path().into() };

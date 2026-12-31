@@ -32,7 +32,7 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : [])];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'hidden-inputs', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : [])];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
@@ -40,6 +40,7 @@ const TOOL_ASK = {
   'access-check': { label: 'Access check', what: 'replays a request as each saved user and once signed out, and lines up who got what' },
   graphql: { label: 'GraphQL', what: 'lists every GraphQL operation in your traffic with the schema behind it, and autocompletes queries on the Bench' },
   saml: { label: 'SAML', what: 'decodes every SAML sign-on message in your traffic and checks how the app verifies their signatures' },
+  'hidden-inputs': { label: 'Hidden inputs', what: 'finds the query parameters, body fields, headers and cookies an endpoint reads although nothing sends them' },
 };
 
 /** Makes sure the built-in tool a suggestion needs is on. If it is off, asks once and

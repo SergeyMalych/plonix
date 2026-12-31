@@ -125,6 +125,16 @@
         "Names that change the response show in the result and in an unconfirmed finding for you to check."
       ]
     },
+    "hidden-inputs": {
+      "where": "Traffic and the Lens, on an in-scope request",
+      "open": "traffic",
+      "steps": [
+        "In Traffic, right-click an in-scope request and choose Find hidden inputs. Or click the Hidden inputs chip in the Lens.",
+        "Pick where to look: query, body, headers or cookies, and who to send as. Press Find.",
+        "It sends copies with a batch of names each, every one recorded in Traffic, and narrows a batch that changed the answer down to the one name.",
+        "Each input it finds shows what changed. Open it on the Bench or save it as a finding."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [

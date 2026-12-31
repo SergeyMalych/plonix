@@ -371,6 +371,14 @@ const TOUR_STEPS = [
   },
   {
     view: 'traffic',
+    prep: () => tourLens('path:/v1/products category=new status:200'),
+    target: [() => mindChip(/hidden inputs/i), '.lenssugg:not([hidden])', '#inspector'],
+    title: 'Hidden inputs',
+    test: 'hidden',
+    text: 'Endpoints often read more than the app sends: a debug flag, a role, a header a proxy trusts. Hidden inputs sends copies of this request with batches of likely names in the query, body, headers and cookies, and keeps the ones that change the answer.',
+  },
+  {
+    view: 'traffic',
     prep: () => tourLens('path:/v1/orders/1042 mime:json'),
     target: ['#inspector .lenshead', '#inspector'],
     title: 'Ask Claude',
@@ -971,6 +979,24 @@ const TOUR_TESTS = {
     if (!made) return 'The finding did not open.';
     return `Mind Reader drafted it, Save recorded it: finding #${made.id}, “${made.title}”, ${made.severity}, with why it matters and this request as evidence. Edit it here any time, or let Claude write it up.`;
   }),
+  hidden: {
+    run: async (t) => {
+      const chip = await t.until(() => mindChip(/hidden inputs/i));
+      if (!chip) return 'That suggestion is not showing; start the demo over to get its request back.';
+      await t.press(chip);
+      const go = await t.until(() => $('.modal .mf .btn.primary'));
+      if (!go) return 'The Hidden inputs dialog did not open.';
+      await t.wait(400);
+      await t.press(go);
+      const done = await t.until(() => $('.modal .hisum') || $('.modal .hiout .err'), 30000);
+      if (!done || !$('.modal .hisum')) return (done && done.textContent) || 'The search did not finish.';
+      const names = [...document.querySelectorAll('.modal .hitable tbody tr')].map((tr) => tr.children[1].textContent);
+      t.ring(['.modal .hitable', '.modal .hiout']);
+      if (!names.length) return 'Nothing changed the answer here. Try it on your own app.';
+      return `The catalog reads ${andList(names.map((n) => '“' + n + '”'))}, which the shop never sends. Open one on the Bench to see what it does, or add it to Findings.`;
+    },
+    undo: async () => closeModal(),
+  },
   mrothers: (() => {
     let saved = null;
     return {
