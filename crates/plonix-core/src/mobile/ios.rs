@@ -139,7 +139,15 @@ fn plonix_device() -> Result<Sim> {
     let list: Value = serde_json::from_str(&simctl_ok(&["list", "-j", "runtimes"], SHORT)?)?;
     let pick = pick_iphone(&list, &runtime).ok_or_else(|| anyhow!("Xcode lists no iPhone for {runtime}"))?;
     let udid = simctl_ok(&["create", NAME, &pick.0, &runtime], SHORT).map_err(|e| anyhow!("making the Plonix iPhone ({} on {runtime}): {e}", pick.1))?.trim().to_string();
-    Ok(Sim { udid, name: NAME.into(), state: "Shutdown".into(), runtime, plonix: true })
+    Ok(Sim { udid, name: NAME.into(), state: "Shutdown".into(), runtime: runtime_name(&runtime), plonix: true })
+}
+
+/// "com.apple.CoreSimulator.SimRuntime.iOS-26-5" → "iOS 26.5".
+fn runtime_name(id: &str) -> String {
+    match id.rsplit_once("iOS-") {
+        Some((_, v)) => format!("iOS {}", v.replace('-', ".")),
+        None => id.to_string(),
+    }
 }
 
 fn check_udid(udid: &str) -> Result<()> {
@@ -723,6 +731,7 @@ mod tests {
         assert_eq!(pick_iphone(&v, "com.apple.CoreSimulator.SimRuntime.iOS-18-2").unwrap().0, "t.iPhone-16");
         assert_eq!(pick_iphone(&v, "com.apple.CoreSimulator.SimRuntime.iOS-17-5").unwrap().0, "t.iPhone-15");
         assert!(pick_iphone(&v, "nope").is_none());
+        assert_eq!(runtime_name("com.apple.CoreSimulator.SimRuntime.iOS-26-5"), "iOS 26.5");
     }
 
     /// A real simulator: create, boot, trust the certificate, list and open an app.
