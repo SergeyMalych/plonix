@@ -128,15 +128,31 @@ fn b64url(s: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s)
 }
 
-/// A signed-looking token for the demo shopper. The signature is filler.
+/// The shared secret the made-up API signs shopper tokens with: weak enough
+/// that the Tokens screen's offline guess finds it.
+const JWT_SECRET: &str = "brightcart-secret";
+
+/// The demo shopper's token, really signed with [`JWT_SECRET`].
 fn jwt(now: i64) -> String {
     let iat = now / 1000 - 3000;
-    format!(
-        "{}.{}.{}",
+    let data = format!(
+        "{}.{}",
         b64url(r#"{"alg":"HS256","typ":"JWT","kid":"web-2026-09"}"#),
         b64url(&format!(r#"{{"sub":"usr_8f2c41","email":"maya.lopez@mail.example","role":"customer","scope":"orders:read profile:write","iat":{iat},"exp":{}}}"#, iat + 3600)),
-        "3q2-7wAAvu8kM1n0dXN0LWEtZGVtby1zaWduYXR1cmU",
-    )
+    );
+    let sig = ring::hmac::sign(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, JWT_SECRET.as_bytes()), data.as_bytes());
+    format!("{data}.{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig.as_ref()))
+}
+
+/// How the order API reads a bearer token: it must be HS256, signed with
+/// [`JWT_SECRET`]. It never looks at `exp`, the flaw the Tokens checks find.
+fn shopper_token_ok(auth: &str) -> bool {
+    let tok = auth.strip_prefix("Bearer ").unwrap_or(auth).trim();
+    let Some((data, sig)) = tok.rsplit_once('.') else { return false };
+    let head = data.split('.').next().and_then(|h| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(h).ok());
+    let alg = head.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v["alg"].as_str().map(str::to_string));
+    let Ok(sig) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(sig) else { return false };
+    alg.as_deref() == Some("HS256") && ring::hmac::verify(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, JWT_SECRET.as_bytes()), data.as_bytes(), &sig).is_ok()
 }
 
 /// The account an old administrator token in the saved users belongs to.
@@ -268,6 +284,10 @@ fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -
         // (the finding the demo is built around). Ids outside the demo range
         // are not found, so a run shows a mix of hits and misses.
         if let Some(rest) = path.strip_prefix("/v1/orders/") {
+            // A bearer token, when sent, has to be one the API signed.
+            if auth.starts_with("Bearer eyJ") && !shopper_token_ok(auth) {
+                return (401, json, json!({ "error": "invalid_token", "message": "signature does not match" }).to_string());
+            }
             if let Ok(id) = rest.parse::<i64>() {
                 return match order_value(id) {
                     Some(v) => (200, json, serde_json::to_string_pretty(&v).unwrap_or_default()),
@@ -1346,6 +1366,12 @@ mod tests {
         assert_eq!(standing[2].probe.as_ref().map(|p| p.path.as_str()), Some("/v1/me"), "Ari can be checked against who-am-I");
         let ari = users[2].request_headers("api.brightcart.example", "/v1/me", now);
         assert_eq!(route("GET", API, "/v1/me", "", &ari).0, 401, "the expired token is turned away");
+        // The order API checks the shopper token's signature, not its expiry.
+        let maya: Headers = vec![("Authorization".into(), format!("Bearer {}", jwt(now_ms())))];
+        assert_eq!(route("GET", API, "/v1/orders/1042", "", &maya).0, 200);
+        let forged: Headers = vec![("Authorization".into(), format!("Bearer {}", unsigned_admin_jwt(now_ms())))];
+        assert_eq!(route("GET", API, "/v1/orders/1042", "", &forged).0, 401);
+        assert_eq!(crate::tokens::guess_secret(&jwt(now_ms()), &crate::tokens::words_from_host(API)).as_deref(), Some(JWT_SECRET));
         let named = crate::filterpack::FilterLibrary::at(&home.root.join("filters")).load();
         let tour = store.view_state("filter_tour").unwrap().unwrap();
         for v in tour["views"].as_array().unwrap() {

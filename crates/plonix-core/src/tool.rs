@@ -61,6 +61,21 @@ pub const FEATURES: &[Feature] = &[
         summary: "A screen with every SAML sign-on message seen in traffic, decoded and editable, and checks for how the app verifies their signatures.",
     },
     Feature {
+        id: "live-encodings",
+        title: "Live encodings",
+        summary: "Mark text in a Bench request to be encoded only when it is sent, in any of a dozen encodings, nested.",
+    },
+    Feature {
+        id: "body-formats",
+        title: "Body formats",
+        summary: "Turn a Bench request's body into JSON, XML or a form, with the Content-Type to match.",
+    },
+    Feature {
+        id: "tokens",
+        title: "Tokens",
+        summary: "A screen with every JSON web token seen in traffic, decoded, editable and signed again, and checks for how the app verifies them.",
+    },
+    Feature {
         id: "hidden-inputs",
         title: "Hidden inputs",
         summary: "Finds the query parameters, body fields, headers and cookies an endpoint reads although no captured request sends them.",

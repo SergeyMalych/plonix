@@ -47,6 +47,7 @@ mod findings;
 mod graphql;
 mod hidden;
 mod saml;
+mod tokens;
 mod market;
 mod programs;
 mod proxy;
@@ -141,6 +142,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(graphql::routes())
         .merge(hidden::routes())
         .merge(saml::routes())
+        .merge(tokens::routes())
         .merge(winapps::routes())
         .merge(domain::routes())
         .merge(market::routes())
@@ -405,6 +407,8 @@ async fn status(State(s): State<AppState>, caller: MaybeCaller) -> Response {
         "graphql": graphql::seen_graphql(&s),
         // Whether any request carried a SAML message, likewise for SAML.
         "saml": saml::seen_saml(&s),
+        // Whether any request carried a JSON web token, likewise for Tokens.
+        "tokens": tokens::seen_tokens(&s),
         // The newest callback's number, so the sidebar can count new ones.
         "callbacks": s.engine.callbacks.latest(),
         // Extensions switched on, by what running one does, so screens offer

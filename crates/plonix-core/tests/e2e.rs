@@ -599,6 +599,20 @@ async fn payload_run_feeds_positions_and_stays_in_scope() {
     assert_eq!(capped.requests_sent, 5);
     assert_eq!(capped.planned, 100);
 
+    // With Live encodings on, each payload is encoded inside its mark.
+    let encoded = r
+        .engine
+        .run(
+            RunRequest { url: format!("{base}/echo?id=«base64:•1•»"), lists: vec![list(&["ab", "cd"])], mode: RunMode::Sweep, delay_ms: Some(0), encode: true, ..Default::default() },
+            "bench",
+        )
+        .await
+        .unwrap();
+    for (row, want) in encoded.rows.iter().zip(["YWI=", "Y2Q="]) {
+        let ex = r.engine.store.get_exchange(row.exchange_id).unwrap().unwrap();
+        assert_eq!(ex.query, format!("id={want}"));
+    }
+
     // A rejected host is refused too.
     r.engine.decide("localhost", Decision::Rejected, false, "").unwrap();
     assert!(matches!(

@@ -248,7 +248,7 @@ pub struct Signer {
     pub cert_der: Vec<u8>,
 }
 
-fn fresh_key() -> Result<&'static [u8], String> {
+pub(crate) fn fresh_key() -> Result<&'static [u8], String> {
     static KEY: std::sync::OnceLock<Result<Vec<u8>, String>> = std::sync::OnceLock::new();
     KEY.get_or_init(|| {
         use rsa::pkcs8::EncodePrivateKey;

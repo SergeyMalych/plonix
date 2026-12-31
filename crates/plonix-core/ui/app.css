@@ -458,6 +458,9 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .qmenu.show { display: flex; }
 .qmenu button { border: 0; background: transparent; color: var(--fg); text-align: left; border-radius: 6px; padding: 5px 9px; font-size: 11.5px; }
 .qmenu button:hover { background: var(--surface-2); }
+.qmenu { max-height: min(70vh, 520px); overflow-y: auto; }
+.qmenu .qmhead { font-size: 10.5px; color: var(--fg-3); padding: 7px 9px 3px; border-top: 1px solid var(--line); margin-top: 3px; text-transform: uppercase; letter-spacing: .04em; }
+.hl-enc { color: var(--ok); font-weight: 650; background: var(--ok-soft); border-radius: 3px; }
 
 .benchlens { flex: 0 0 auto; max-height: 46%; overflow: auto; border-top: 1px solid var(--line-2); background: var(--chrome-2); }
 .benchlens.open { max-height: calc(100% - 140px); border-top: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -2296,6 +2299,19 @@ iframe.tourreport { display: block; width: 100%; height: min(52vh, 440px); borde
 /* SAML */
 .gqk.saml { background: var(--fg-3); }
 .gqk.saml.resp { background: var(--ok); }
+.gqk.tk { background: var(--info); width: 20px; }
+.gqlrow .hn > .gqk.tk { flex: 0 0 20px; }
+.gqk.tk.bad { background: var(--crit); }
+.tkparts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+.tkpart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tkpart .lbl { font-size: 10.5px; color: var(--fg-3); text-transform: uppercase; letter-spacing: .04em; }
+textarea.tkjson { min-height: 170px; height: 200px; resize: vertical; }
+.tksign { font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); }
+.tkhint { font-size: 12px; }
+.tkreq { max-width: 280px; }
+.tkbuilt { display: flex; flex-direction: column; gap: 6px; }
+.tktoken { font-size: 11.5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); word-break: break-all; user-select: all; }
+@media (max-width: 980px) { .tkparts { grid-template-columns: minmax(0, 1fr); } }
 .samlpad { min-height: 100%; box-sizing: border-box; }
 .samlpad .grow, .samlbar .grow { flex: 1; }
 .samlpad .samlseg { flex: 0 0 auto; }

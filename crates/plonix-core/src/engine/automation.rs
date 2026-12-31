@@ -473,7 +473,11 @@ impl Engine {
             }
             first = false;
 
-            let (url, raw) = plan.render(&values);
+            let (mut url, mut raw) = plan.render(&values);
+            if req.encode {
+                url = crate::encodings::apply(&url).map_err(SendError::BadRequest)?;
+                raw = crate::encodings::apply(&raw).map_err(SendError::BadRequest)?;
+            }
             let (headers, body) = match runs::split_raw(&raw) {
                 Ok(hb) => hb,
                 Err(e) => return Err(SendError::BadRequest(e)),
