@@ -64,6 +64,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/programs.json", include_str!("../../../store/tools/programs.json")),
     ("tools/graphql.json", include_str!("../../../store/tools/graphql.json")),
     ("tools/saml.json", include_str!("../../../store/tools/saml.json")),
+    ("tools/tokens.json", include_str!("../../../store/tools/tokens.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -125,6 +126,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a SAML screen. Every single sign-on message your traffic carried, in the query string or a form, decoded to readable XML: who it signs in, for which app, until when, and whether each signature matches the certificate it carries.",
             "Edit any message and open it on the Bench encoded the way it came. Take its signatures out, or sign it again with a fresh key whose certificate copies the original's names, in one click.",
             "Run checks sends the captured response again, then copies that ask one question each: is a signature required, is it checked, is any certificate trusted, can a signed part be wrapped around a changed one, does a comment cut the name short. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
+        ],
+    ),
+    (
+        "tools/tokens.json",
+        &[
+            "Adds a Tokens screen. Every JSON web token your requests carried, in a header, a cookie, the URL or a body, decoded: whose it is, which algorithm signs it, and when it runs out.",
+            "Edit any claim and make the token again: keep its signature, take it off, set alg to none, sign with a secret, or sign with a fresh key whose public half goes in the token's header. Open it on the Bench in the request that carried it. Guess the secret tries common secrets against it here on your computer, and sends nothing.",
+            "Run checks sends the request again, then once with each changed token: signature removed, alg none, changed with the old signature, signed with a key in the header, the app's own public key used as a secret, and, when the secret is known, signed properly and expired. Each answer is read against the original and a broken signature, so you see which ones the app took. Nothing is sent until you press Run checks, and only to hosts in scope.",
         ],
     ),
     (
@@ -239,7 +248,7 @@ const SUPERSEDED: &[&str] = &["graphql-explorer"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "tokens"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

@@ -549,6 +549,14 @@ const TOUR_STEPS = [
     text: 'Every single sign-on message in your traffic, decoded: who it signs in, for which app, and whether its signatures hold. Edit one and open it on the Bench, or let Checks send changed copies and see which ones the app takes.',
   },
   {
+    view: 'tokens',
+    prep: () => ((TK.tab = 'token'), (TK.report = null)),
+    target: ['#tkdetail .samlfacts', '#tkdetail', '#main .view'],
+    title: 'Tokens',
+    test: 'tokens',
+    text: 'Every JSON web token in your traffic, decoded: whose it is and when it runs out. Edit a claim and sign it again, guess a weak secret here on your computer, or let Checks send changed copies and see which ones the app takes.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -1607,6 +1615,35 @@ const TOUR_TESTS = {
       if (S.view === 'saml') drawSamlDetail();
     },
   },
+  tokens: {
+    run: async (t) => {
+      const guess = await t.until(() => $('#tkguess'));
+      if (!guess) return 'This token is not signed with a secret. Pick one whose alg starts with HS.';
+      await t.press(guess);
+      await t.until(() => TK.guessed !== undefined && $('#tktab-checks'));
+      t.ring('#tkdetail .samlfacts');
+      await t.wait(900);
+      await t.press($('#tktab-checks'));
+      const input = await t.until(() => $('#tkuser'));
+      if (!input) return 'The checks did not open.';
+      input.value = TK.user = 'usr_3b91de';
+      await t.wait(400);
+      await t.press($('#tkrun'));
+      await t.until(() => TK.report && !TK.running && $('#tkdetail .samltable'), 20000);
+      if (!TK.report) return TK.err || 'The checks did not finish.';
+      const took = TK.report.rows.filter((r) => !r.control && r.verdict === 'accepted');
+      t.ring(['#tkdetail tr.samlhit', '#tkdetail .samltable']);
+      const secret = TK.guessed ? `The secret is “${TK.guessed}”, found in a blink. ` : '';
+      if (!took.length) return secret + 'The shop refused every changed token.';
+      return `${secret}The shop took ${took.map((r) => r.label.toLowerCase()).join(' and ')}: anyone who knows the secret can sign in as anyone, and old tokens never stop working.`;
+    },
+    undo: async () => {
+      TK.report = null;
+      TK.user = '';
+      TK.tab = 'token';
+      if (S.view === 'tokens') drawTokenDetail();
+    },
+  },
   tidy: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
@@ -2231,7 +2268,7 @@ async function poll() {
     }
     if (S.view === 'agents' && (Date.now() - (S.agentsAt || 0) > 4000 || st.agent_inbox_unread !== prev.agent_inbox_unread)) loadAgents();
     if (st.intercept && st.intercept.seq !== IC.seq) loadIntercept();
-    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && (!!st.graphql !== !!prev.graphql || !!st.saml !== !!prev.saml))) redrawNav();
+    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && (!!st.graphql !== !!prev.graphql || !!st.saml !== !!prev.saml || !!st.tokens !== !!prev.tokens))) redrawNav();
     if (S.view === 'scope' && JSON.stringify(st.extensions) !== JSON.stringify(prev.extensions)) renderScopeBody();
     if (st.callbacks !== prev.callbacks || (S.view === 'callbacks' && CB.data && CB.data.phase === 'starting')) callbacksChanged();
   } catch (e) {
