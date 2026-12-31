@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "live-encodings",
+  "version": "1.0.0",
+  "description": "Encode part of a Bench request only when it is sent: Base64, URL, HTML, hex, Unicode, hashes and more, nested as deep as you like.",
+  "author": "Plonix contributors",
+  "feature": "live-encodings"
+}

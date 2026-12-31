@@ -260,6 +260,24 @@
         "Open a request in Traffic: when Plonix recognises a shape, such as a token, an XML body or a GraphQL call, the Lens offers the next step as a chip.",
         "Click the chip to run it. Nothing runs until you do."
       ]
+    },
+    "live-encodings": {
+      "where": "Bench",
+      "open": "bench",
+      "steps": [
+        "Select some text in a Bench request.",
+        "Click Encode ▾ and pick an encoding under Encode on send. The text is wrapped in «…».",
+        "Send. The request goes out encoded, and the editor keeps it readable."
+      ]
+    },
+    "body-formats": {
+      "where": "Bench",
+      "open": "bench",
+      "steps": [
+        "Open a request with a body, or a GET with parameters, on the Bench.",
+        "Click ▾ beside ⇄ and pick JSON, XML or form.",
+        "Send it and compare the answer with the original format's."
+      ]
     }
   }
 }
