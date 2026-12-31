@@ -50,6 +50,12 @@ async fn send(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderMap
     if agent && initiator(&headers).starts_with(crate::mcp::LISTS_CLIENT) {
         return err(StatusCode::FORBIDDEN, "agent_not_allowed", "making a list only reads; ask Claude in a conversation to send requests");
     }
+    let mut req = req;
+    if live_encodings(&s) {
+        if let Err(m) = crate::encodings::apply_request(&mut req.url, &mut req.headers, &mut req.body) {
+            return err(StatusCode::BAD_REQUEST, "bad_request", &m);
+        }
+    }
     crate::usage::record("bench_send");
     let r = s.engine.send(req, &initiator(&headers)).await;
     send_result(&s, r)
@@ -68,8 +74,14 @@ async fn send_together(State(s): State<AppState>, caller: MaybeCaller, headers: 
     if let Some(r) = user_only(&caller) {
         return r;
     }
+    let mut req = b.request;
+    if live_encodings(&s) {
+        if let Err(m) = crate::encodings::apply_request(&mut req.url, &mut req.headers, &mut req.body) {
+            return err(StatusCode::BAD_REQUEST, "bad_request", &m);
+        }
+    }
     crate::usage::record("bench_send");
-    let reqs = vec![b.request; b.count.min(crate::engine::MAX_TOGETHER + 1)];
+    let reqs = vec![req; b.count.min(crate::engine::MAX_TOGETHER + 1)];
     match s.engine.send_together(reqs, &initiator(&headers)).await {
         Ok(list) => {
             let rules = s.engine.rules();
@@ -86,6 +98,11 @@ async fn send_together(State(s): State<AppState>, caller: MaybeCaller, headers: 
     }
 }
 
+/// Whether the Live encodings tool is installed, so «name:…» marks are encoded on send.
+fn live_encodings(s: &AppState) -> bool {
+    crate::tool::ToolLibrary::new(&s.home).enabled_features().contains(crate::encodings::FEATURE)
+}
+
 async fn replay(State(s): State<AppState>, headers: HeaderMap, Json(req): Json<ReplayRequest>) -> Response {
     crate::usage::record("bench_send");
     let r = s.engine.replay(req, &initiator(&headers)).await;
@@ -94,7 +111,8 @@ async fn replay(State(s): State<AppState>, headers: HeaderMap, Json(req): Json<R
 
 /// Runs payloads through the marked positions of a request. User-only: this
 /// route is in no agent mode's capabilities, so agents cannot start a run.
-async fn run(State(s): State<AppState>, headers: HeaderMap, Json(req): Json<crate::runs::RunRequest>) -> Response {
+async fn run(State(s): State<AppState>, headers: HeaderMap, Json(mut req): Json<crate::runs::RunRequest>) -> Response {
+    req.encode = live_encodings(&s);
     crate::usage::record("bench_run");
     match s.engine.run(req, &initiator(&headers)).await {
         Ok(report) => Json(report).into_response(),

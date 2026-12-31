@@ -125,6 +125,34 @@
         "Names that change the response show in the result and in an unconfirmed finding for you to check."
       ]
     },
+    "hidden-inputs": {
+      "where": "Traffic and the Lens, on an in-scope request",
+      "open": "traffic",
+      "steps": [
+        "In Traffic, right-click an in-scope request and choose Find hidden inputs. Or click the Hidden inputs chip in the Lens.",
+        "Pick where to look: query, body, headers or cookies, and who to send as. Press Find.",
+        "It sends copies with a batch of names each, every one recorded in Traffic, and narrows a batch that changed the answer down to the one name.",
+        "Each input it finds shows what changed. Open it on the Bench or save it as a finding."
+      ]
+    },
+    "more-checks": {
+      "where": "Scans",
+      "open": "scans",
+      "steps": [
+        "Open Scans and pick an in-scope host, or right-click a request in Traffic and choose Scan this endpoint.",
+        "Choose Thorough. The new checks are listed with the others, under the categories they belong to.",
+        "Press Run scan. Each check tries every parameter the endpoint takes; what it finds becomes a finding with the request attached."
+      ]
+    },
+    "libraries": {
+      "where": "Libraries, under More tools",
+      "open": "libraries",
+      "steps": [
+        "Browse the app through Plonix so its scripts are captured.",
+        "Open Libraries. Each library and version found is listed, worst known issues first.",
+        "Pick one to read its issues and the scripts it came in. Add it to Findings or open a script in Traffic."
+      ]
+    },
     "race": {
       "where": "Bench, beside Send",
       "open": "bench",
@@ -268,6 +296,33 @@
         "Built in and always on.",
         "Open a request in Traffic: when Plonix recognises a shape, such as a token, an XML body or a GraphQL call, the Lens offers the next step as a chip.",
         "Click the chip to run it. Nothing runs until you do."
+      ]
+    },
+    "live-encodings": {
+      "where": "Bench",
+      "open": "bench",
+      "steps": [
+        "Select some text in a Bench request.",
+        "Click Encode ▾ and pick an encoding under Encode on send. The text is wrapped in «…».",
+        "Send. The request goes out encoded, and the editor keeps it readable."
+      ]
+    },
+    "body-formats": {
+      "where": "Bench",
+      "open": "bench",
+      "steps": [
+        "Open a request with a body, or a GET with parameters, on the Bench.",
+        "Click ▾ beside ⇄ and pick JSON, XML or form.",
+        "Send it and compare the answer with the original format's."
+      ]
+    },
+    "tokens": {
+      "where": "Tokens, and the Lens",
+      "open": "tokens",
+      "steps": [
+        "Sign in to the app through Plonix, so its requests carry their tokens.",
+        "Open Tokens, or click Open in Tokens on a request in the Lens.",
+        "Guess the secret, edit and sign a token, or open Checks and press Run checks."
       ]
     }
   }

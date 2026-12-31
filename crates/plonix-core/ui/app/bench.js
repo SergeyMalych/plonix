@@ -245,7 +245,43 @@ function requestRuns(text) {
     else runs.push(['', line + (last ? '' : '\n')]);
   }
   if (n < lines.length) runs.push(['', lines.slice(n).join('\n')]);
-  return runs.filter((r) => r[1]);
+  return encMarkRuns(runs.filter((r) => r[1]));
+}
+
+/* ---- Live encodings ----
+   «base64:text» is sent as the text encoded (crate::encodings). The names
+   here match the engine's list; the editor shows the marks in their own color. */
+const LIVE_ENCODINGS = [
+  ['url', 'URL'],
+  ['url-all', 'URL, every character'],
+  ['url2', 'URL, twice'],
+  ['base64', 'Base64'],
+  ['base64url', 'Base64 URL-safe'],
+  ['html', 'HTML entities'],
+  ['html-all', 'HTML, every character'],
+  ['hex', 'Hex'],
+  ['unicode', 'Unicode \\uXXXX'],
+  ['js', 'JavaScript escapes'],
+  ['upper', 'UPPER CASE'],
+  ['lower', 'lower case'],
+  ['sha1', 'SHA-1'],
+  ['sha256', 'SHA-256'],
+];
+const ENC_MARK_RE = new RegExp('«(?:' + LIVE_ENCODINGS.map(([n]) => n.replace(/-/g, '\\-')).join('|') + '):|»', 'g');
+/** Splits colored runs so each «name: and » gets the mark color. */
+function encMarkRuns(runs) {
+  if (!toolOn('live-encodings') || !runs.some((r) => r[1].includes('«'))) return runs;
+  const out = [];
+  for (const [c, t] of runs) {
+    let at = 0;
+    for (const m of t.matchAll(ENC_MARK_RE)) {
+      if (m.index > at) out.push([c, t.slice(at, m.index)]);
+      out.push(['hl-enc', m[0]]);
+      at = m.index + m[0].length;
+    }
+    if (at < t.length) out.push([c, t.slice(at)]);
+  }
+  return out;
 }
 
 /** Past this size the editor stays plain, so typing never waits on coloring. */
@@ -1423,6 +1459,10 @@ function buildQbar(tab, editor, strip, main) {
     h('button', { text: 'URL-decode', onclick: () => applyEnc((t) => decodeURIComponent(t), 'URL-decoded') }),
     h('button', { text: 'Base64', onclick: () => applyEnc((t) => bl_b64encode(t), 'Base64-encoded') }),
     h('button', { text: 'Base64-decode', onclick: () => applyEnc((t) => bl_b64decode(t), 'Base64-decoded') }),
+    toolOn('live-encodings') ? h('div', { class: 'qmhead', text: 'Encode on send' }) : null,
+    ...(toolOn('live-encodings')
+      ? LIVE_ENCODINGS.map(([n, title]) => h('button', { class: 'qenc', title: `Sent as ${title}; stays readable here`, text: title, onclick: () => applyEnc((t) => `«${n}:${t}»`, `Marked for ${title} on send`) }))
+      : []),
   );
   const encBtn = h('button', {
     text: 'Encode ▾',
