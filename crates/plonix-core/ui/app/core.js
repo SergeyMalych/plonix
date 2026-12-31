@@ -371,6 +371,14 @@ const TOUR_STEPS = [
   },
   {
     view: 'traffic',
+    prep: () => tourLens('path:/v1/products category=new status:200'),
+    target: [() => mindChip(/hidden inputs/i), '.lenssugg:not([hidden])', '#inspector'],
+    title: 'Hidden inputs',
+    test: 'hidden',
+    text: 'Endpoints often read more than the app sends: a debug flag, a role, a header a proxy trusts. Hidden inputs sends copies of this request with batches of likely names in the query, body, headers and cookies, and keeps the ones that change the answer.',
+  },
+  {
+    view: 'traffic',
     prep: () => tourLens('path:/v1/orders/1042 mime:json'),
     target: ['#inspector .lenshead', '#inspector'],
     title: 'Ask Claude',
@@ -452,7 +460,18 @@ const TOUR_STEPS = [
     target: ['.reqbar', '#main .view'],
     title: 'GET ⇄ POST',
     test: 'swap',
-    text: `⇄ beside the method moves the request’s parameters between the URL and the body in one click: a GET to …/orders?limit=10 becomes a POST with limit=10 as its form body and the Content-Type to match. ▾ picks a JSON body instead. Press ⇄ again, or ${ON_WINDOWS ? 'Ctrl+Shift+M' : '⇧⌘M'}, and the request is back exactly as it was.`,
+    text: `⇄ beside the method moves the request’s parameters between the URL and the body in one click: a GET to …/orders?limit=10 becomes a POST with limit=10 as its form body and the Content-Type to match. ▾ picks a JSON or XML body instead. Press ⇄ again, or ${ON_WINDOWS ? 'Ctrl+Shift+M' : '⇧⌘M'}, and the request is back exactly as it was.`,
+  },
+  {
+    view: 'bench',
+    prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
+    },
+    target: ['.rsplit > .rcol:first-child', '#main .view'],
+    title: 'Encode on send',
+    test: 'liveEnc',
+    text: 'Select text in the request, click Encode ▾ and pick an encoding under Encode on send. It stays readable here as «base64:like this» and goes out encoded. Marks nest, and work in every request of a run.',
   },
   {
     view: 'bench',
@@ -567,6 +586,22 @@ const TOUR_STEPS = [
     text: 'Every single sign-on message in your traffic, decoded: who it signs in, for which app, and whether its signatures hold. Edit one and open it on the Bench, or let Checks send changed copies and see which ones the app takes.',
   },
   {
+    view: 'tokens',
+    prep: () => ((TK.tab = 'token'), (TK.report = null)),
+    target: ['#tkdetail .samlfacts', '#tkdetail', '#main .view'],
+    title: 'Tokens',
+    test: 'tokens',
+    text: 'Every JSON web token in your traffic, decoded: whose it is and when it runs out. Edit a claim and sign it again, guess a weak secret here on your computer, or let Checks send changed copies and see which ones the app takes.',
+  },
+  {
+    view: 'libraries',
+    prep: () => (LB.sel = null),
+    target: ['#lbdetail .lbissues', '#lbdetail', '#main .view'],
+    title: 'Libraries',
+    test: 'libraries',
+    text: 'Every JavaScript library Plonix recognises in the scripts you captured, with its version and the known issues of that version, worst first. Nothing is sent: it reads what is already recorded.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -606,6 +641,19 @@ const TOUR_STEPS = [
     title: 'Scans',
     test: 'scan',
     text: 'Plonix lists what it sees in an in-scope host and recommends checks that fit it. You pick the checks and press Run; nothing scans on its own. Quick runs the low-volume passive and safe checks, Thorough adds active probes per endpoint, and the bar shows how many requests a pick will send. Afterwards every request the scan sent is listed here, ready to open.',
+  },
+  {
+    view: 'scans',
+    prep: () => {
+      SC.host = 'www.brightcart.example';
+      SC.focus = { mode: 'path', method: 'GET', path: '/search', label: '', categories: null, title: 'GET /search', note: '' };
+      SC.suggest = null;
+      SC.report = null;
+    },
+    target: ['#scanbody .scansug', '#scanbody'],
+    title: 'More checks',
+    test: 'morechecks',
+    text: 'Thorough scans also try each parameter an endpoint takes: is it worked out as a template, code or a shell command, does it read files, break the database, split headers, steer a redirect or come back as markup. Every probe is harmless, such as arithmetic or a marker.',
   },
   {
     view: 'rules',
@@ -989,6 +1037,24 @@ const TOUR_TESTS = {
     if (!made) return 'The finding did not open.';
     return `Mind Reader drafted it, Save recorded it: finding #${made.id}, “${made.title}”, ${made.severity}, with why it matters and this request as evidence. Edit it here any time, or let Claude write it up.`;
   }),
+  hidden: {
+    run: async (t) => {
+      const chip = await t.until(() => mindChip(/hidden inputs/i));
+      if (!chip) return 'That suggestion is not showing; start the demo over to get its request back.';
+      await t.press(chip);
+      const go = await t.until(() => $('.modal .mf .btn.primary'));
+      if (!go) return 'The Hidden inputs dialog did not open.';
+      await t.wait(400);
+      await t.press(go);
+      const done = await t.until(() => $('.modal .hisum') || $('.modal .hiout .err'), 30000);
+      if (!done || !$('.modal .hisum')) return (done && done.textContent) || 'The search did not finish.';
+      const names = [...document.querySelectorAll('.modal .hitable tbody tr')].map((tr) => tr.children[1].textContent);
+      t.ring(['.modal .hitable', '.modal .hiout']);
+      if (!names.length) return 'Nothing changed the answer here. Try it on your own app.';
+      return `The catalog reads ${andList(names.map((n) => '“' + n + '”'))}, which the shop never sends. Open one on the Bench to see what it does, or add it to Findings.`;
+    },
+    undo: async () => closeModal(),
+  },
   mrothers: (() => {
     let saved = null;
     return {
@@ -1460,6 +1526,36 @@ const TOUR_TESTS = {
       return 'This tab is now called IDOR test, and the name stays with the project. Double-click it to change it again.';
     },
   },
+  liveEnc: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (i < 0) return 'The order lookup experiment is gone; start the demo over to get it back.';
+      const tab = R.tabs[i];
+      R.active = i;
+      tab.panel = 'send';
+      if (!/^X-Trace:/m.test(tab.raw)) tab.raw = 'X-Trace: «base64:tour of Plonix»\n' + tab.raw;
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#bencheditor'));
+      t.ring('.rsplit > .rcol:first-child');
+      await t.wait(900);
+      const before = tab.cur;
+      await t.press(await t.until(() => $('.reqbar .btn.primary:not([disabled])')));
+      await t.until(() => tab.cur && tab.cur !== before && !$('.reqbar .btn.primary[disabled]'), 8000);
+      const ex = tab.cur && tab.cur !== before ? await getExchange(tab.cur).catch(() => null) : null;
+      const sent = ex && (ex.req_headers || []).find(([k]) => /^x-trace$/i.test(k));
+      if (!sent) return 'The request did not go out. Press Send yourself and look at the X-Trace header in History.';
+      return `It went out as X-Trace: ${sent[1]}. The editor still shows «base64:tour of Plonix», so you can keep editing it.`;
+    },
+    undo: () => {
+      const tab = R.tabs.find((x) => x.name === 'Order lookup');
+      if (tab && /^X-Trace: «base64:tour of Plonix»\n/.test(tab.raw)) {
+        tab.raw = tab.raw.replace(/^X-Trace: «base64:tour of Plonix»\n/, '');
+        saveBench();
+        if (S.view === 'bench') renderBench($('#main'));
+      }
+    },
+  },
   swap: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Unsigned admin token');
@@ -1662,6 +1758,62 @@ const TOUR_TESTS = {
       if (S.view === 'saml') drawSamlDetail();
     },
   },
+  tokens: {
+    run: async (t) => {
+      const guess = await t.until(() => $('#tkguess'));
+      if (!guess) return 'This token is not signed with a secret. Pick one whose alg starts with HS.';
+      await t.press(guess);
+      await t.until(() => TK.guessed !== undefined && $('#tktab-checks'));
+      t.ring('#tkdetail .samlfacts');
+      await t.wait(900);
+      await t.press($('#tktab-checks'));
+      const input = await t.until(() => $('#tkuser'));
+      if (!input) return 'The checks did not open.';
+      input.value = TK.user = 'usr_3b91de';
+      await t.wait(400);
+      await t.press($('#tkrun'));
+      await t.until(() => TK.report && !TK.running && $('#tkdetail .samltable'), 20000);
+      if (!TK.report) return TK.err || 'The checks did not finish.';
+      const took = TK.report.rows.filter((r) => !r.control && r.verdict === 'accepted');
+      t.ring(['#tkdetail tr.samlhit', '#tkdetail .samltable']);
+      const secret = TK.guessed ? `The secret is “${TK.guessed}”, found in a blink. ` : '';
+      if (!took.length) return secret + 'The shop refused every changed token.';
+      return `${secret}The shop took ${took.map((r) => r.label.toLowerCase()).join(' and ')}: anyone who knows the secret can sign in as anyone, and old tokens never stop working.`;
+    },
+    undo: async () => {
+      TK.report = null;
+      TK.user = '';
+      TK.tab = 'token';
+      if (S.view === 'tokens') drawTokenDetail();
+    },
+  },
+  libraries: (() => {
+    let made = null;
+    return {
+      run: async (t) => {
+        const issue = await t.until(() => $('#lbdetail .lbissue'), 10000);
+        if (!issue) return 'No library with known issues here yet. Browse an app that loads scripts and look again.';
+        const l = LB.data.libraries.find((x) => lbKey(x) === LB.sel);
+        const btn = $('#lbfinding');
+        if (btn) {
+          await t.press(btn);
+          await t.wait(600);
+          const fs = await api('/api/findings').catch(() => null);
+          const f = fs && (fs.findings || fs).find && (fs.findings || fs).find((x) => x.title === `${lbName(l.name)} ${l.version} with known issues`);
+          made = f ? f.id : null;
+        }
+        t.ring(['#lbdetail .lbissues', '#lbdetail']);
+        const others = LB.data.libraries.filter((x) => x.issues.length && lbKey(x) !== LB.sel).map((x) => `${lbName(x.name)} ${x.version}`);
+        return `The shop serves ${lbName(l.name)} ${l.version}, with ${plural(l.issues.length, 'known issue')}${others.length ? ', and ' + andList(others) : ''}. It is now in Findings with the script attached.`;
+      },
+      undo: async () => {
+        if (made) await api('/api/findings/' + made, { method: 'DELETE' }).catch(() => {});
+        made = null;
+        refreshFindingsCount();
+        if (S.view === 'libraries') drawLibDetail();
+      },
+    };
+  })(),
   tidy: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
@@ -1903,6 +2055,43 @@ const TOUR_TESTS = {
     },
     undo: () => $('.modal.tourmodal') && closeModal(),
   },
+  morechecks: (() => {
+    let made = [];
+    return {
+      run: async (t) => {
+        if (!toolOn('more-checks')) return 'More checks is off. Switch it on in the Market under Tools.';
+        const sug = await t.until(() => SC.suggest, 8000);
+        if (!sug) return 'The shop’s search page is gone; start the demo over to get it back.';
+        SC.depth = 'thorough';
+        SC.picks = new Set(['template-expression', 'markup-reflected', 'sql-error', 'file-path-unix'].filter((id) => sug.recommended.some((x) => x.id === id)));
+        drawScans();
+        const go = await t.until(() => [...document.querySelectorAll('#scanbody button.btn.primary')].find((b) => /run scan/i.test(b.textContent) && !b.disabled));
+        if (!go) return 'The scan could not start.';
+        go.scrollIntoView({ block: 'center' });
+        await t.press(go);
+        await t.until(() => !SC.running && SC.report, 30000);
+        const r = SC.report;
+        if (!r) return 'The scan did not finish.';
+        made = (r.findings || []).map((f) => f.id);
+        const card = await t.until(() => $('#scanbody .scanreport'));
+        if (card) {
+          card.scrollIntoView({ block: 'start' });
+          t.ring([card.querySelector('.sechead + .stack'), card]);
+        }
+        const mine = new Set(sug.recommended.filter((x) => SC.picks.has(x.id)).map((x) => x.title));
+        const found = [...new Set(r.findings.map((f) => f.title))].filter((x) => mine.has(x));
+        if (!found.length) return `Sent ${plural(r.requests_sent, 'request')} to the search page. Nothing to report.`;
+        return `Sent ${plural(r.requests_sent, 'request')} to the search page and recorded ${andList(found.map((x) => '“' + x + '”'))}. The search words go through a template and back into the page unencoded.`;
+      },
+      undo: () => {
+        const ids = made;
+        made = [];
+        SC.report = null;
+        SC.focus = null;
+        if (ids.length) Promise.all(ids.map((id) => api('/api/findings/' + id, { method: 'DELETE' }).catch(() => {}))).then(refreshFindingsCount);
+      },
+    };
+  })(),
   scan: (() => {
     let made = [];
     return {
@@ -2286,7 +2475,7 @@ async function poll() {
     }
     if (S.view === 'agents' && (Date.now() - (S.agentsAt || 0) > 4000 || st.agent_inbox_unread !== prev.agent_inbox_unread)) loadAgents();
     if (st.intercept && st.intercept.seq !== IC.seq) loadIntercept();
-    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && (!!st.graphql !== !!prev.graphql || !!st.saml !== !!prev.saml))) redrawNav();
+    if ((prev.tools && String(st.tools) !== String(prev.tools)) || (prev.version && (!!st.graphql !== !!prev.graphql || !!st.saml !== !!prev.saml || !!st.tokens !== !!prev.tokens))) redrawNav();
     if (S.view === 'scope' && JSON.stringify(st.extensions) !== JSON.stringify(prev.extensions)) renderScopeBody();
     if (st.callbacks !== prev.callbacks || (S.view === 'callbacks' && CB.data && CB.data.phase === 'starting')) callbacksChanged();
   } catch (e) {

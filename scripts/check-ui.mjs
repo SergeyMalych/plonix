@@ -127,11 +127,35 @@ const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
   run.swap = null;
   assert.equal(swap(run, 'get').url, `https://a.example/o?id=${W.MARK}7${W.MARK}`);
 
+  // XML both ways: nesting kept, values escaped, the root's name carried back.
+  const toXml = swap({ method: 'GET', url: 'https://a.example/x?id=7&who%5Bname%5D=Maya&q=a%3Cb', raw: '' }, 'xml');
+  assert.equal(toXml.raw, 'Content-Type: application/xml\n\n<?xml version="1.0" encoding="UTF-8"?>\n<root><id>7</id><who><name>Maya</name></who><q>a&lt;b</q></root>');
+  assert.match(toXml.note, /an XML body/);
+  same([swap(toXml, 'get').url], ['https://a.example/x?id=7&who%5Bname%5D=Maya&q=a%3Cb']);
+  const fromXml = { method: 'POST', url: 'https://a.example/x', raw: 'Content-Type: text/xml\n\n<?xml version="1.0"?>\n<!-- c --><order id="1"><item>Shoe &amp; sock</item><qty>2</qty><note><![CDATA[<b>]]></note></order>' };
+  assert.equal(swap(fromXml, 'json').raw, 'Content-Type: application/json\n\n{"item":"Shoe & sock","qty":"2","note":"<b>"}');
+  assert.equal(swap(fromXml, 'get').url, 'https://a.example/x?item=Shoe%20%26%20sock&qty=2&note=%3Cb%3E');
+  const jsonToXml = swap(edited, 'xml');
+  assert.equal(jsonToXml.raw, 'Content-Type: application/xml\n\n<?xml version="1.0" encoding="UTF-8"?>\n<root><id>1042</id><tags>a</tags><tags>b c</tags><who><name>Maya</name></who><on>true</on><n></n></root>');
+  assert.equal(swap(jsonToXml, 'json').raw, edited.raw);
+  assert.equal(W.bodyKind('application/xml', '<a><b>1</a>'), 'badxml');
+  assert.equal(W.bodyKind('', '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'), 'other');
+  assert.equal(W.bodyKind('', '<a/>'), 'xml');
+
   // Bodies that are not parameters stay put.
-  assert.match(W.swapParams({ method: 'POST', url: 'https://a.example/', raw: 'Content-Type: application/xml\n\n<a/>' }, 'get').error, /not form fields or JSON/);
+  assert.match(W.swapParams({ method: 'POST', url: 'https://a.example/', raw: 'Content-Type: text/plain\n\nhello' }, 'get').error, /not form fields, JSON or XML/);
   assert.equal(W.bodyKind('', 'a=1&b=2'), 'form');
   assert.equal(W.bodyKind('', '{"a":1}'), 'json');
   assert.equal(W.bodyKind('application/json', '{"a":'), 'badjson');
+}
+
+// Live encodings: the editor colors only the marks the engine knows.
+{
+  const B = load('app/bench.js')(['encMarkRuns', 'LIVE_ENCODINGS']);
+  same(B.encMarkRuns([['', 'id=«base64:«url:a»»&x=«nope:1»']]), [['', 'id='], ['hl-enc', '«base64:'], ['hl-enc', '«url:'], ['', 'a'], ['hl-enc', '»'], ['hl-enc', '»'], ['', '&x=«nope:1'], ['hl-enc', '»']]);
+  // The names match the engine's list (crate::encodings::ENCODINGS).
+  const rust = readFileSync(new URL('../crates/plonix-core/src/encodings.rs', import.meta.url), 'utf8');
+  same(B.LIVE_ENCODINGS.map(([n]) => n), [...rust.matchAll(/Encoding \{ name: "([^"]+)"/g)].map((m) => m[1]));
 }
 
 console.log('UI checks passed');

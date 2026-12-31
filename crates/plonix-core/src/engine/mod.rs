@@ -88,6 +88,8 @@ pub struct Engine {
     extension_limits: RwLock<sandbox::Limits>,
     /// The last problem running each program extension, so it is logged once.
     program_problems: Mutex<HashMap<String, String>>,
+    /// Whether the More checks tool's scan pack is in the catalog.
+    more_checks: AtomicBool,
     /// Client certificates presented to servers (see [`crate::clientcert`]); empty while switched off.
     client_certs: RwLock<Arc<ClientCerts>>,
     client_certs_on: AtomicBool,
@@ -315,6 +317,7 @@ impl Engine {
             extension_feed: Mutex::new(None),
             extension_limits: RwLock::new(sandbox::Limits::default()),
             program_problems: Mutex::default(),
+            more_checks: AtomicBool::new(false),
             client_certs: RwLock::default(),
             client_certs_on: AtomicBool::new(true),
             program: RwLock::new(guard),

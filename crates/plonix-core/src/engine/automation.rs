@@ -8,7 +8,24 @@ impl Engine {
     /// scan packs are merged here once pack pinning is wired (see
     /// `docs/scanning.md`).
     pub fn scan_catalog(&self) -> scan::Catalog {
-        scan::builtin_catalog()
+        scan::catalog_with(self.more_checks.load(Ordering::Relaxed))
+    }
+
+    /// Whether the More checks tool is on, so its pack joins the catalog.
+    pub fn set_more_checks(&self, on: bool) {
+        self.more_checks.store(on, Ordering::Relaxed);
+    }
+
+    /// Where an injecting tactic aims on one endpoint: its real path, and for
+    /// a tactic that varies parameters, the query a captured request sent.
+    fn scan_target(&self, e: &crate::model::Endpoint, t: &scan::Tactic) -> scan::ScanTarget {
+        let mut target = scan::ScanTarget { method: e.method.clone(), path: self.real_path(e), query: String::new() };
+        if t.def.check.inject.location == scan::InjectLocation::Param
+            && let Ok(Some(x)) = self.store.get_exchange(e.sample_id)
+        {
+            target.query = x.query;
+        }
+        target
     }
 
     /// Fingerprints a host from its captured traffic and suggests a scan
@@ -151,11 +168,16 @@ impl Engine {
             let targets: Vec<Option<scan::ScanTarget>> = if t.def.check.path.is_some() {
                 vec![None]
             } else {
-                endpoints.iter().map(|e| Some(scan::ScanTarget { method: e.method.clone(), path: self.real_path(e) })).collect()
+                endpoints.iter().map(|e| Some(self.scan_target(e, t))).collect()
             };
             let mut ran = false;
             'targets: for target in &targets {
+                // One finding per input: once a payload shows it, the rest are not sent.
+                let mut shown: BTreeSet<Option<String>> = BTreeSet::new();
                 for planned in t.plan(&scheme, &authority, target.as_ref()) {
+                    if target.is_some() && shown.contains(&planned.input) {
+                        continue;
+                    }
                     if report.requests_sent >= budget {
                         budget_hit = true;
                         break 'targets;
@@ -206,6 +228,7 @@ impl Engine {
                         }
                     }
                     if let Some(mut draft) = t.evaluate(&planned, ex.status, &ex.resp_headers, &ex.resp_body) {
+                        shown.insert(planned.input.clone());
                         draft.exchange_id = ex.id;
                         let f = self
                             .store
@@ -325,7 +348,7 @@ impl Engine {
             let targets: Vec<Option<scan::ScanTarget>> = if t.def.check.path.is_some() {
                 vec![None]
             } else {
-                endpoints.iter().map(|e| Some(scan::ScanTarget { method: e.method.clone(), path: self.real_path(e) })).collect()
+                endpoints.iter().map(|e| Some(self.scan_target(e, t))).collect()
             };
             for target in &targets {
                 n += t.plan(&scheme, &authority, target.as_ref()).len();
@@ -473,7 +496,11 @@ impl Engine {
             }
             first = false;
 
-            let (url, raw) = plan.render(&values);
+            let (mut url, mut raw) = plan.render(&values);
+            if req.encode {
+                url = crate::encodings::apply(&url).map_err(SendError::BadRequest)?;
+                raw = crate::encodings::apply(&raw).map_err(SendError::BadRequest)?;
+            }
             let (headers, body) = match runs::split_raw(&raw) {
                 Ok(hb) => hb,
                 Err(e) => return Err(SendError::BadRequest(e)),

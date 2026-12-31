@@ -1262,6 +1262,7 @@ function rowMenu(e, ex) {
     actions.push({ label: 'Replay signed out', run: () => replaySignedOut(ex) });
   }
   if (decide(ex.host) === 'accepted') {
+    if (canFindHidden(ex)) actions.push({ label: 'Find hidden inputs…', run: () => findHiddenInputs(ex) });
     for (const name of extsThat('probe')) actions.push({ label: 'Probe for hidden parameters', run: () => probeExchange(name, ex) });
     if (toolOn('smuggling')) actions.push({ label: 'Check request smuggling…', run: () => checkSmuggling(ex) });
     const leads = scanLeadsFor(ex);
