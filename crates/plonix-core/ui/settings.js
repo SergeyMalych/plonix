@@ -287,6 +287,11 @@
     extension: ['market'],
     addon: ['market'],
     update: ['updates'],
+    menu: ['sidebar order'],
+    sidebar: ['sidebar order'],
+    reorder: ['sidebar order'],
+    rearrange: ['sidebar order'],
+    order: ['sidebar order'],
   };
 
   const norm = (t) => String(t || '').toLowerCase();

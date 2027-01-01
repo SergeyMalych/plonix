@@ -51,6 +51,7 @@ async function renderSettings(main) {
       return r;
     },
     extra: (section, el) => {
+      if (section.id === 'appearance') el.append(navOrderPanel());
       if (section.id === 'proxy') el.append(proxyPanel());
       if (section.id === 'storage') el.append(storagePanel());
       if (section.id === 'replace') el.append(replacePanel());
@@ -72,6 +73,7 @@ function appearanceSection() {
     title: 'Appearance',
     level: 'device',
     description: 'How Plonix looks on this computer.',
+    keywords: ['sidebar order', 'menu order'],
     applies: 'now',
     instant: true,
     fields: [
