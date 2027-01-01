@@ -47,6 +47,7 @@ and `get_saml_checks` reads the person's last SAML signature checks on it. \
 For JSON web tokens, `list_tokens` lists the tokens seen (what each claims, its algorithm and expiry, never the token) \
 and `get_token_checks` reads the person's last token checks on a request. \
 `get_hidden_inputs` reads the query parameters, body fields, headers and cookies the person's last Hidden inputs search found on a request. \
+`list_libraries` names the JavaScript libraries in captured scripts with their versions and the known issues of each. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
@@ -513,6 +514,21 @@ a header added or dropped, a longer or shorter answer) and the request that show
             let v = c.get(&format!("/api/hidden?id={id}"))?;
             if v["last"].is_null() {
                 return Ok("No Hidden inputs search has been run on that request. The person runs one from Traffic (right-click › Find hidden inputs).".into());
+            }
+            Ok(pretty(&v))
+        },
+    },
+    Tool {
+        name: "list_libraries",
+        route: "/api/libraries",
+        title: "JavaScript libraries",
+        description: "The JavaScript libraries found in captured scripts (from the Retire.js patterns): each library and version, how it was \
+recognised, the scripts it was in, and its known issues with severity, summary, CVE or advisory ids and links. Worst first, in-scope first.",
+        schema: no_args,
+        call: |c, _| {
+            let v = c.get("/api/libraries")?;
+            if v["libraries"].as_array().is_none_or(Vec::is_empty) {
+                return Ok(format!("No known library found in {} captured scripts.", v["scripts"]));
             }
             Ok(pretty(&v))
         },
