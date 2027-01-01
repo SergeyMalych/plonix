@@ -17,6 +17,8 @@ const APP = 'io.plonix.pinned';
 const SERIAL = 'emulator-5580';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log('[demo]', ...a);
+const ready = (t) => !!(t && t.adb && t.emulator && t.image && t.device);
+const deadline = (min, what) => { const end = Date.now() + min * 60000; return () => { if (Date.now() > end) throw new Error(`${what} took over ${min} minutes`); }; };
 
 async function call(p, { method = 'GET', body, raw } = {}) {
   const headers = { Authorization: `Bearer ${token}` };
@@ -27,7 +29,9 @@ async function call(p, { method = 'GET', body, raw } = {}) {
   try { return JSON.parse(t); } catch { return t; }
 }
 async function waitJob(what) {
+  const check = deadline(15, what);
   for (;;) {
+    check();
     const s = await call('/api/mobile/status');
     const j = s.job;
     if (j && !j.running) {
@@ -47,12 +51,15 @@ const phone = (name) => { fs.writeFileSync(path.join(out, name), adb('exec-out',
 // 1. The tool on, Android set up and started, as the buttons do.
 await call('/api/market/install', { method: 'POST', body: { name: 'mobile' } });
 let s = await call('/api/mobile/status');
-if (!s.android.tools.ready) {
+if (!ready(s.android.tools)) {
   await call('/api/mobile/setup', { method: 'POST', body: {} });
-  for (;;) {
+  const check = deadline(30, 'Android setup');
+  for (let i = 0; ; i++) {
+    check();
     s = await call('/api/mobile/status');
     const p = s.android.setup;
-    if (s.android.tools.ready) break;
+    if (i % 6 === 0) log('setup:', p.stage, p.step, '/', p.steps);
+    if (ready(s.android.tools)) break;
     if (p.stage === 'failed') throw new Error('setup failed: ' + p.error);
     await sleep(5000);
   }
