@@ -6,6 +6,11 @@ What changed in each Plonix release. The newest release is at the top.
 
 ### Added
 - **Test SAML sign-ins.** A new **SAML** tool in the Market, switched on. Every SAML message in your traffic, decoded: who it signs in, for which app, until when, and whether each signature holds. Edit it, take its signatures out or sign it with a fresh key, and open it on the Bench encoded the way it came. **Checks** sends changed copies of a response (no signature, signature kept on changed content, a new key, a comment in the name, eight ways of wrapping a signed part) and shows which ones the app took. <!-- try: saml -->
+- **Read and test JSON web tokens.** A new **Tokens** tool in the Market, switched on. Every token your traffic carried, once each, with whose it is and when it runs out. Edit its claims and make it again (unsigned, `alg: none`, a secret or a fresh key), try weak secrets offline, and open it on the Bench in its request. **Checks** replays a request that worked with changed tokens and shows which ones the app still took. <!-- try: tokens -->
+- **Find hidden inputs.** Right-click a request in Traffic and pick **Find hidden inputs**: Plonix sends copies with batches of likely names in the query, body, headers and cookies, and tells you which ones the endpoint reads. Only to hosts in scope, at most 400 requests, all of them in Traffic. <!-- try: traffic -->
+- **Twelve more scan checks.** Thorough scans now try each parameter for template, code and shell evaluation, file paths, database errors, header splitting, open redirects, unencoded markup, edge side includes and forwarded hosts. A check stops on a parameter as soon as one try shows something. <!-- try: scans -->
+- **Encode on send.** Select text on the Bench, click **Encode ▾** and pick an encoding under **Encode on send**: it stays readable while you edit and goes out URL, Base64, HTML, hex or Unicode encoded (or hashed), in single sends and in every request of a Fuzz run. <!-- try: bench -->
+- **XML bodies on the Bench.** The ⇄ menu now turns a body into XML as well as form and JSON, and reads XML bodies back. <!-- try: bench -->
 
 ## [0.5.11] - 2026-12-26
 
