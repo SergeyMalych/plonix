@@ -2620,6 +2620,8 @@ textarea.samlxml { background: var(--surface); }
 /* ---------- Mobile ---------- */
 .mbbody { gap: 12px; }
 #mbdevbox, #mbappsbox { display: contents; }
+/* The page scrolls; cards keep their full height instead of shrinking and clipping. */
+.mbbody .mbcard, .mbbody > .mbphone { flex-shrink: 0; }
 .mbcard { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--surface); }
 .mbhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mbhead h3 { margin: 0; font-size: 14px; }
