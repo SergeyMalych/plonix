@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "race",
+  "version": "1.0.0",
+  "description": "Send together on the Bench: up to 30 copies of a request that arrive at the same moment, to find limits that can be passed more than once.",
+  "author": "Plonix contributors",
+  "feature": "race"
+}

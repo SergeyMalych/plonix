@@ -91,6 +91,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "A screen with the JavaScript libraries in captured scripts, their versions and the known issues of each version.",
     },
     Feature {
+        id: "race",
+        title: "Send together",
+        summary: "A Bench button that sends up to 30 copies of a request so they arrive at the same moment, and shows which answers differ.",
+    },
+    Feature {
         id: "windows-apps",
         title: "Windows apps",
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",

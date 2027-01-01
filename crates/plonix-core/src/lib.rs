@@ -65,6 +65,7 @@ pub mod project;
 pub mod proposal;
 pub mod proxy;
 pub mod query;
+pub mod rawhttp;
 pub mod render;
 pub mod report;
 pub mod registry;

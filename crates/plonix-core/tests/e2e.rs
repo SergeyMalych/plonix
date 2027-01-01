@@ -624,6 +624,37 @@ async fn payload_run_feeds_positions_and_stays_in_scope() {
 }
 
 #[tokio::test]
+async fn send_together_sends_every_copy_and_stays_in_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let up = serve_http().await;
+    let r = start(&home, None).await;
+    let req = SendRequest {
+        method: "POST".into(),
+        url: format!("http://localhost:{}/echo?n=1", up.port()),
+        headers: vec![("Content-Type".into(), "application/json".into()), ("Connection".into(), "close".into())],
+        body: Some(r#"{"code":"X"}"#.into()),
+        ..Default::default()
+    };
+    let copies = |n| (0..n).map(|_| req.clone()).collect::<Vec<_>>();
+
+    assert!(matches!(r.engine.send_together(copies(3), "bench").await, Err(SendError::OutOfScope { .. })), "an un-accepted host is refused");
+    assert!(r.engine.send_together(copies(1), "bench").await.is_err(), "one copy is not a race");
+    assert_eq!(r.engine.store.count().unwrap(), 0, "nothing was sent");
+
+    r.engine.decide("localhost", Decision::Accepted, false, "").unwrap();
+    let sent = r.engine.send_together(copies(5), "bench").await.unwrap();
+    assert_eq!(sent.len(), 5);
+    for ex in &sent {
+        assert_eq!(ex.status, Some(200), "{:?}", ex.error);
+        let text = String::from_utf8_lossy(&ex.resp_body);
+        assert!(text.starts_with("POST /echo?n=1"), "{text}");
+        assert!(text.contains("content-length: 12") && text.ends_with(r#"{"code":"X"}"#), "the body arrived whole: {text}");
+    }
+    assert_eq!(r.engine.store.count().unwrap(), 5, "every copy is in Traffic");
+}
+
+#[tokio::test]
 async fn demo_responder_answers_a_run_with_no_network() {
     use plonix_core::runs::{Payloads, RunMode, RunRequest};
 

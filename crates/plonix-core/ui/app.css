@@ -539,6 +539,12 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .swapseg .swapic { color: var(--accent); font-family: var(--ui); font-size: 13px; font-weight: 600; }
 .swapseg .swapmore { border-left: 1px solid var(--line-2); padding: 0 6px; font-family: var(--ui); font-size: 9px; color: var(--fg-3); }
 .swapmenu { max-width: 340px; }
+.reqbar .togetherbtn { flex: 0 0 auto; font-size: 15px; padding: 0 11px; }
+.racemenu { max-width: 300px; }
+.racesum { margin: 0 0 10px; }
+.racetable { width: 100%; }
+.racetable td, .racetable th { padding: 5px 8px; text-align: left; }
+.racetable tr.raceodd td { background: var(--warn-soft, var(--accent-soft)); }
 .ctxmenu button.fbitem .mono { font-family: var(--mono); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctxmenu button.fbitem.on b::after { content: '  ✓'; color: var(--ok); }
 .reqbar .btn.primary kbd { color: rgba(255, 255, 255, .85); border-color: rgba(255, 255, 255, .4); }

@@ -476,6 +476,17 @@ const TOUR_STEPS = [
   {
     view: 'bench',
     prep: () => {
+      const i = R.tabs.findIndex((x) => x.name === 'Redeem gift card');
+      if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
+    },
+    target: ['#togetherbtn', '.reqbar', '#main .view'],
+    title: 'Send together',
+    test: 'race',
+    text: '⇉ beside Send sends copies of the request that reach the server at the same moment. A gift card that should pay out once, redeemed by ten copies at once, shows whether the check and the update can be squeezed apart.',
+  },
+  {
+    view: 'bench',
+    prep: () => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
       if (i >= 0) R.active = i;
     },
@@ -1568,6 +1579,28 @@ const TOUR_TESTS = {
         saveBench();
         if (S.view === 'bench') renderBench($('#main'));
       }
+    },
+  },
+  race: {
+    run: async (t) => {
+      const i = R.tabs.findIndex((x) => x.name === 'Redeem gift card');
+      if (i < 0) return 'The gift card experiment is gone; start the demo over to get it back.';
+      R.active = i;
+      R.tabs[i].panel = 'send';
+      saveBench();
+      renderBench($('#main'));
+      await t.until(() => $('#togetherbtn'));
+      t.ring('#togetherbtn');
+      await t.press($('#togetherbtn'));
+      const item = await t.until(() => [...document.querySelectorAll('.racemenu .fbitem')].find((b) => b.textContent.includes('10')));
+      await t.wait(400);
+      await t.press(item);
+      await t.until(() => $('.racetable'), 20000);
+      const items = (R.tabs[i].race && R.tabs[i].race.items) || [];
+      const ok = items.filter((x) => x.status >= 200 && x.status < 300).length;
+      t.ring('.racetable');
+      if (ok > 1) return `${ok} of ${items.length} copies redeemed the same 50 EUR card. The check passed before the first one marked it used: a race worth reporting.`;
+      return `${ok} of ${items.length} copies succeeded, so this card held. Try again in two minutes, when the demo card is fresh.`;
     },
   },
   compare: {

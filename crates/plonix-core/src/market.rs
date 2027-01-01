@@ -70,6 +70,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/hidden-inputs.json", include_str!("../../../store/tools/hidden-inputs.json")),
     ("tools/more-checks.json", include_str!("../../../store/tools/more-checks.json")),
     ("tools/libraries.json", include_str!("../../../store/tools/libraries.json")),
+    ("tools/race.json", include_str!("../../../store/tools/race.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -179,6 +180,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds a Libraries screen. Every JavaScript library Plonix recognises in the scripts you captured, with its version, the scripts it came in, and the known issues of that version, worst first.",
             "Each issue shows its severity, a summary, its CVE or advisory ids and where to read more. Add a library to Findings with its scripts attached, or open a script in Traffic.",
             "It only reads responses already recorded; nothing is sent. Libraries are recognised by their address, file name or content, using the patterns and issue list of Retire.js (Apache License 2.0), which ship with Plonix.",
+        ],
+    ),
+    (
+        "tools/race.json",
+        &[
+            "Adds Send together beside Send on the Bench. Pick 5, 10, 20 or 30 copies: each opens its own connection and sends all but its last byte, then every last byte leaves at once, so the server reads them at the same moment.",
+            "That finds limits checked before they are stored: a gift card redeemed twice, a coupon used more than once, a vote counted twice. The answers come back grouped by status and size, so the odd one out stands out, and each is kept in the tab's history and in Traffic.",
+            "Copies go only to hosts in scope, and never to a program that asks for paced requests.",
         ],
     ),
     (
@@ -294,7 +303,7 @@ const SUPERSEDED: &[&str] = &["graphql-explorer", "parameter-probe"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs", "more-checks", "libraries"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs", "more-checks", "libraries", "race"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

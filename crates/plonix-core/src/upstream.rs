@@ -79,6 +79,10 @@ pub struct InboundResponse {
     pub truncated_from: Option<u64>,
 }
 
+/// A stream a raw HTTP/1.1 request is written to (see [`Upstream::connect_raw`]).
+pub trait RawIo: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> RawIo for T {}
+
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A request or response body that may still be arriving.
@@ -325,6 +329,24 @@ impl Upstream {
         let sans = tls.get_ref().1.peer_certificates().and_then(|c| c.first()).map(cert_dns_names).unwrap_or_default();
         let asked = asked.load(Ordering::SeqCst);
         Ok((tls, Handshake { host: host.to_string(), sans, presented: label.filter(|_| asked), offered, asked }))
+    }
+
+    /// A connection to write HTTP/1.1 bytes to by hand, with TLS for
+    /// `https` (and this Plonix's client certificates), through the upstream
+    /// proxy when one applies. For sends whose timing or framing matters.
+    pub async fn connect_raw(&self, scheme: &str, host: &str, port: u16) -> Result<Box<dyn RawIo>> {
+        let tcp = self.connect(host, port).await?;
+        if scheme.eq_ignore_ascii_case("https") {
+            let (tls, _) = self.tls_connect(host, port, tcp, true).await?;
+            Ok(Box::new(tls))
+        } else {
+            Ok(Box::new(tcp))
+        }
+    }
+
+    /// How long a request may take in all.
+    pub fn total_timeout(&self) -> Duration {
+        self.total_timeout
     }
 
     /// The upstream proxy used for `host`, if any.
