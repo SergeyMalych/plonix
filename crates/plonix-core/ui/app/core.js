@@ -586,6 +586,13 @@ const TOUR_STEPS = [
     text: 'Every single sign-on message in your traffic, decoded: who it signs in, for which app, and whether its signatures hold. Edit one and open it on the Bench, or let Checks send changed copies and see which ones the app takes.',
   },
   {
+    view: 'mobile',
+    target: ['#mbdevice', '#main .view'],
+    title: 'Mobile',
+    test: 'mobile',
+    text: 'Testing an Android or iPhone app? One button gets a device ready: Plonix downloads an emulator the first time, sends its traffic here, trusts the Plonix certificate and puts Frida on it. Install the app, open it with Frida to switch certificate pinning off, and read its checks, files and log.',
+  },
+  {
     view: 'tokens',
     prep: () => ((TK.tab = 'token'), (TK.report = null)),
     target: ['#tkdetail .samlfacts', '#tkdetail', '#main .view'],
@@ -919,6 +926,28 @@ async function tourSaveDraft(t) {
 }
 
 const TOUR_TESTS = {
+  mobile: {
+    run: async (t) => {
+      const card = await t.until(() => $('#mbdevice'), 15000);
+      if (!card) return 'Open Mobile from the sidebar, then try again.';
+      await mbLoad();
+      t.ring(['#mbdevice', '#main .view']);
+      const st = MB.st || {};
+      const a = st.android || {};
+      const tools = a.tools || {};
+      const live = (a.devices || []).filter((d) => d.state === 'device');
+      const sims = ((st.ios && st.ios.state && st.ios.state.devices) || []).length;
+      const android = !tools.supported
+        ? 'This computer can’t run the Android emulator, but a phone on USB works.'
+        : live.length
+          ? `Android: ${live.map((d) => (d.plonix ? 'the Plonix emulator' : d.model || d.serial)).join(', ')} ${live.length === 1 ? 'is' : 'are'} connected and ready to set up.`
+          : tools.adb && tools.emulator && tools.image
+            ? 'Android: the emulator is set up. Press Start emulator and it gets itself ready.'
+            : 'Android: nothing to install by hand. Set up Android downloads the emulator and a test phone (about 2 GB, once), then Start gets it ready.';
+      const ios = st.ios && st.ios.available ? ` iPhone: Xcode is here${sims ? ` with ${sims} simulator${sims === 1 ? '' : 's'}` : ''}, so the iPhone tab works too.` : st.ios && st.ios.mac ? ' iPhone: install Xcode for the iOS Simulator.' : '';
+      return android + ios;
+    },
+  },
   domain: {
     run: async (t) => {
       const tab = await t.until(() => $('#dmtab-overview'));

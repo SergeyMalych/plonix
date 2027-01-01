@@ -101,6 +101,8 @@ pub enum Group {
     Bench,
     /// Windows apps and the domain, as the Windows apps tool reads them.
     Windows,
+    /// Mobile devices and apps, as the Mobile tool reads them.
+    Mobile,
     /// Sending in-scope requests. Only in Yolo mode, which is its switch.
     Send,
 }
@@ -117,6 +119,7 @@ impl Group {
         (Group::Users, "Saved users by name (never their tokens or cookies) and the last Access check"),
         (Group::Bench, "Suggest requests and edits on the Bench (you review them and send them yourself)"),
         (Group::Windows, "Windows apps and the domain: app checks, hooks, secrets at rest, events, LDAP, SMB, certificates, domain accounts and shares"),
+        (Group::Mobile, "Mobile devices and apps: installed apps, app checks, app logs and what Frida saw inside an app"),
     ];
 }
 
@@ -166,6 +169,12 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/winapps/smb", "SMB shares, sessions and named pipes", Group::Windows),
     cap("/api/winapps/certs", "Certificates on this PC", Group::Windows),
     cap("/api/winapps/adcs", "The domain's certificate services and templates", Group::Windows),
+    cap("/api/mobile/status", "Mobile devices and simulators", Group::Mobile),
+    cap("/api/mobile/look", "How ready a mobile device is", Group::Mobile),
+    cap("/api/mobile/apps", "Apps installed on a mobile device", Group::Mobile),
+    cap("/api/mobile/checks", "Checks for a mobile app", Group::Mobile),
+    cap("/api/mobile/logs", "A mobile app's log", Group::Mobile),
+    cap("/api/mobile/frida", "What Frida saw inside a mobile app", Group::Mobile),
     cap("/api/domain/overview", "The domain at a glance", Group::Windows),
     cap("/api/domain/me", "The signed-in account and its groups", Group::Windows),
     cap("/api/domain/accounts", "Domain accounts worth a look", Group::Windows),
