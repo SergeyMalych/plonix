@@ -11,6 +11,7 @@ What changed in each Plonix release. The newest release is at the top.
 - **Twelve more scan checks.** Thorough scans now try each parameter for template, code and shell evaluation, file paths, database errors, header splitting, open redirects, unencoded markup, edge side includes and forwarded hosts. A check stops on a parameter as soon as one try shows something. <!-- try: scans -->
 - **Encode on send.** Select text on the Bench, click **Encode ▾** and pick an encoding under **Encode on send**: it stays readable while you edit and goes out URL, Base64, HTML, hex or Unicode encoded (or hashed), in single sends and in every request of a Fuzz run. <!-- try: bench -->
 - **XML bodies on the Bench.** The ⇄ menu now turns a body into XML as well as form and JSON, and reads XML bodies back. <!-- try: bench -->
+- **Known issues in JavaScript libraries.** A new **Libraries** screen under More tools names the libraries and versions in the scripts you captured, with the known issues of each version and the scripts that carry it, ready to add to Findings. Nothing is sent. Library data from [Retire.js](https://github.com/RetireJS/retire.js) (Apache 2.0). <!-- try: libraries -->
 
 ## [0.5.11] - 2026-12-26
 
