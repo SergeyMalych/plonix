@@ -13,11 +13,12 @@
 <link rel="canonical" href="https://plonix.io/docs/updates">
 <meta name="theme-color" content="#ece5d6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#13120f" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" id="favicon" href="../assets/studio-mark.svg?v=2" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Jost:wght@400..700&display=swap">
-<link rel="stylesheet" href="docs.css?v=e0f20326d3">
+<link rel="stylesheet" href="docs.css?v=22162e4a9f">
 <script>try{const r=document.documentElement,t=localStorage.getItem('plonix-theme');if(t==='light'||t==='dark')r.dataset.theme=t;if(localStorage.getItem('plonix-style')==='classic')r.removeAttribute('data-style')}catch(e){}</script>
 </head>
 <body>
@@ -148,7 +149,9 @@ see that release.</p>
   const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>';
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   const current = () => root.dataset.theme || (sys.matches ? 'dark' : 'light');
-  const paint = () => { const d = current() === 'dark'; btn.innerHTML = d ? SUN : MOON; btn.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode'); };
+  // Phone browsers tint their bars from theme-color; follow the page's own theme, not the phone's.
+  const bar = () => { const c = getComputedStyle(document.body).backgroundColor; document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.removeAttribute('media'); m.content = c; }); };
+  const paint = () => { const d = current() === 'dark'; btn.innerHTML = d ? SUN : MOON; btn.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode'); bar(); };
   paint();
   sys.addEventListener('change', paint);
   btn.addEventListener('click', () => {
@@ -176,7 +179,7 @@ see that release.</p>
   setStyle(root.dataset.style === 'studio');
   sbtn.addEventListener('click', () => {
     const on = root.dataset.style !== 'studio';
-    setStyle(on);
+    setStyle(on); paint();
     try { localStorage.setItem('plonix-style', on ? 'studio' : 'classic'); } catch (e) {}
   });
 })();
