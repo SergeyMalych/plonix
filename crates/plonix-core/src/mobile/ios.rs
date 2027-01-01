@@ -431,7 +431,8 @@ fn check_app(id: &str) -> Result<()> {
 pub fn launch(udid: &str, id: &str) -> Result<u32> {
     check_udid(udid)?;
     check_app(id)?;
-    let t = simctl_ok(&["launch", "--terminate-running-process", udid, id], SHORT)?;
+    // The first launch after a boot can take a minute or more on a busy Mac.
+    let t = simctl_ok(&["launch", "--terminate-running-process", udid, id], Duration::from_secs(180))?;
     t.rsplit(':').next().and_then(|p| p.trim().parse().ok()).ok_or_else(|| anyhow!("the simulator did not say the app started"))
 }
 
