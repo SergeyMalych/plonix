@@ -337,13 +337,43 @@ function colorEditor(editor) {
   return stack;
 }
 
+/** Closes tab `i`, keeping it a few seconds so Undo can put it back where it was. */
 function closeBenchTab(i) {
+  const tab = R.tabs[i];
+  if (!tab) return;
+  const open = R.tabs[R.active];
+  R.closed = { i, tab, open };
   R.tabs.splice(i, 1);
   // Closing a tab left of the open one keeps the same experiment open.
   R.active = Math.max(0, Math.min(i < R.active ? R.active - 1 : R.active, R.tabs.length - 1));
   saveBench();
-  renderBench($('#main'));
+  if (S.view === 'bench') renderBench($('#main'));
   updateChrome();
+  undoToast(`Closed ${tab.name}.`, reopenClosedTab);
+}
+
+/** Puts the tab closed last back where it was. */
+function reopenClosedTab() {
+  const c = R.closed;
+  if (!c) return;
+  R.closed = null;
+  for (const t of document.querySelectorAll('.toast.undo')) t.remove();
+  R.tabs.splice(Math.min(c.i, R.tabs.length), 0, c.tab);
+  const back = R.tabs.indexOf(c.open);
+  R.active = back >= 0 ? back : R.tabs.indexOf(c.tab);
+  saveBench();
+  if (S.view === 'bench') renderBench($('#main'));
+  updateChrome();
+}
+
+/** A toast with an Undo button. */
+function undoToast(msg, undo) {
+  for (const t of document.querySelectorAll('.toast.undo')) t.remove();
+  let box = $('.toasts');
+  if (!box) document.body.append((box = h('div', { class: 'toasts' })));
+  const t = h('div', { class: 'toast undo' }, h('span', { text: msg }), h('button', { text: 'Undo', onclick: () => (t.remove(), undo()) }));
+  box.append(t);
+  setTimeout(() => t.remove(), 8000);
 }
 
 /** Names tab `i` in place: Enter or a click elsewhere keeps the name, Esc leaves it as it was. */
@@ -459,6 +489,7 @@ function renderBench(main) {
           class: 'x',
           text: '✕',
           title: 'Close tab',
+          'aria-label': 'Close tab',
           onclick: (e) => {
             e.stopPropagation();
             closeBenchTab(i);

@@ -17,6 +17,23 @@ const load = (...files) => {
 // Values from the context are another realm's arrays; compare them as plain data.
 const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 
+// Closing a Bench tab keeps the open one open, and Undo puts it back where it was.
+{
+  const B = load('app/bench.js')(['R', 'closeBenchTab', 'reopenClosedTab']);
+  B.R.tabs = ['a', 'b', 'c', 'd'].map((name) => ({ name, history: [] }));
+  B.R.active = 2;
+  B.closeBenchTab(1);
+  same(B.R.tabs.map((t) => t.name), ['a', 'c', 'd']);
+  assert.equal(B.R.tabs[B.R.active].name, 'c');
+  B.reopenClosedTab();
+  same(B.R.tabs.map((t) => t.name), ['a', 'b', 'c', 'd']);
+  assert.equal(B.R.tabs[B.R.active].name, 'c');
+  B.closeBenchTab(2);
+  assert.equal(B.R.tabs[B.R.active].name, 'd');
+  B.reopenClosedTab();
+  assert.equal(B.R.tabs[B.R.active].name, 'c');
+}
+
 // The Bench editor always opens with the request line, and keeps it.
 {
   const B = load('app/bench.js')(['editorText', 'editorToTab', 'splitRequestLine', 'parseRaw', 'requestTarget', 'MARK']);
