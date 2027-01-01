@@ -28,6 +28,8 @@ const S = {
   token: null,
   railCollapsed: store('plonix.rail') === 'collapsed',
   navMore: store('plonix.navMore') === '1',
+  // The sidebar's order, the same in every project (shell.js saveNavOrder); stored here only to avoid a flash.
+  navOrder: store('plonix.navOrder') || [],
   status: null,
   engineUp: true,
   view: 'traffic',
@@ -721,6 +723,13 @@ const TOUR_STEPS = [
     title: 'Search settings',
     test: 'settingssearch',
     text: 'Every setting is one search away. Type what you are after, such as socks, port or dark, and only the matching settings show, ready to change. Esc clears the search.',
+  },
+  {
+    view: 'traffic',
+    target: '#rail .nav',
+    title: 'Your sidebar, your order',
+    test: 'navorder',
+    text: 'Drag any screen up or down to move it. Every project uses your order, new ones too, and the number keys follow it. Right-click a screen to move it a step or reset the order.',
   },
   {
     title: 'That’s the tour',
@@ -1478,6 +1487,19 @@ const TOUR_TESTS = {
       return rows.length ? `Typed “socks”, and only the ${plural(rows.length, 'setting')} for an upstream proxy are left. Put a socks5:// address in Upstream proxy, and this project’s traffic goes out through it.` : 'Nothing matched “socks”.';
     },
     undo: () => S.settingsUi && S.settingsUi.search(''),
+  },
+  navorder: {
+    run: async (t) => {
+      const nav = await t.until(() => $('#rail .nav button[data-v="findings"]'));
+      if (!nav) return 'Findings is not in the sidebar.';
+      TOUR.navBefore = (S.navOrder || []).slice();
+      moveNav('findings', navKeys()[1]);
+      await t.wait(200);
+      t.ring('#rail .nav button[data-v="findings"]');
+      const n = shortcutKeys().indexOf('findings') + 1;
+      return `Findings moved up to second place, and ${IN_APP ? MOD_KEY : ''}${n} now opens it, in every project. Your own order comes back when you leave this stop.`;
+    },
+    undo: () => TOUR.navBefore && (saveNavOrder(TOUR.navBefore), (TOUR.navBefore = null)),
   },
   rules: {
     run: async (t) => {
@@ -2468,6 +2490,11 @@ function applyLook(r) {
     store('plonix.style', r.style);
   }
   if (r.text != null) showTextSize(r.text);
+  if (Array.isArray(r.nav) && r.nav.join() !== (S.navOrder || []).join()) {
+    S.navOrder = r.nav;
+    store('plonix.navOrder', r.nav.length ? r.nav : null);
+    if (typeof redrawNav === 'function') redrawNav();
+  }
 }
 
 /** Studio (the default, the geometric style in studio.css) or Classic. */

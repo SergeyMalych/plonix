@@ -449,7 +449,59 @@ pub fn look(home: &Home) -> Value {
         "theme": pick("theme", &["auto", "light", "dark"]),
         "density": pick("density", &["dense", "roomy"]),
         "text": text.or_else(older).unwrap_or(100),
+        "nav": saved.and_then(|v| v.get("nav")).and_then(nav_order).unwrap_or_default(),
     })
+}
+
+/// The screens with a number key (⌘1 to ⌘9), in the sidebar's first order.
+/// The same list as SHORTCUTS in ui/app/shell.js.
+pub const SHORTCUT_SCREENS: [&str; 9] = ["traffic", "bench", "scope", "map", "users", "access", "findings", "agents", "callbacks"];
+
+/// A sidebar order as saved: screen keys, each once. None when it is not one.
+fn nav_order(v: &Value) -> Option<Vec<String>> {
+    let list = v.as_array()?;
+    if list.len() > 64 {
+        return None;
+    }
+    let mut keys: Vec<String> = Vec::new();
+    for k in list {
+        let k = k.as_str()?;
+        if k.is_empty() || k.len() > 32 || !k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_') {
+            return None;
+        }
+        if !keys.iter().any(|x| x == k) {
+            keys.push(k.to_string());
+        }
+    }
+    Some(keys)
+}
+
+/// `defaults` in the saved order. A key the saved order does not name (a
+/// screen newer than the order) goes right after the one it follows in
+/// `defaults`. The same as orderKeys in ui/app/shell.js.
+pub fn ordered<'a>(saved: &[String], defaults: &[&'a str]) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = saved.iter().filter_map(|k| defaults.iter().copied().find(|d| d == k)).collect();
+    for (i, d) in defaults.iter().enumerate() {
+        if out.contains(d) {
+            continue;
+        }
+        let at = defaults[..i].iter().rev().find_map(|p| out.iter().position(|o| o == p)).map_or(0, |p| p + 1);
+        out.insert(at, d);
+    }
+    out
+}
+
+/// Screens with a number key that the sidebar lists under More tools, after
+/// the everyday ones (MORE_VIEWS in ui/app/shell.js).
+const SHORTCUT_MORE: [&str; 1] = ["callbacks"];
+
+/// The screens ⌘1 to ⌘9 open, top to bottom as the sidebar lists them:
+/// the everyday screens in the saved order, then those under More tools.
+pub fn shortcut_screens(home: &Home) -> Vec<&'static str> {
+    let saved: Vec<String> = serde_json::from_value(look(home)["nav"].clone()).unwrap_or_default();
+    let (mut keys, more): (Vec<&str>, Vec<&str>) = ordered(&saved, &SHORTCUT_SCREENS).into_iter().partition(|k| !SHORTCUT_MORE.contains(k));
+    keys.extend(more);
+    keys
 }
 
 /// A text size from [`TEXT_SIZES`], or None.
@@ -497,6 +549,13 @@ pub fn set_look(home: &Home, changes: &Value) -> Result<()> {
         match v.as_u64().and_then(text_size) {
             Some(v) => next["text"] = json!(v),
             None => anyhow::bail!("text must be one of {}", TEXT_SIZES.map(|s| s.to_string()).join(", ")),
+        }
+    }
+    // The sidebar's order, for every project; an empty list puts it back.
+    if let Some(v) = changes.get("nav").filter(|v| !v.is_null()) {
+        match nav_order(v) {
+            Some(keys) => next["nav"] = json!(keys),
+            None => anyhow::bail!("nav must be a list of screen names"),
         }
     }
     home.ensure()?;
@@ -808,7 +867,7 @@ mod tests {
         assert!(set_style(&home, "neon").is_err());
         assert_eq!(style(&home), "classic");
         set_look(&home, &json!({ "theme": "dark" })).unwrap();
-        assert_eq!(look(&home), json!({ "style": "classic", "theme": "dark", "density": "dense", "text": 100 }), "the theme keeps the style");
+        assert_eq!(look(&home), json!({ "style": "classic", "theme": "dark", "density": "dense", "text": 100, "nav": [] }), "the theme keeps the style");
         assert!(set_look(&home, &json!({ "density": "huge" })).is_err());
         set_look(&home, &json!({ "text": 135 })).unwrap();
         assert_eq!(text(&home), 135);
@@ -848,5 +907,33 @@ mod tests {
         assert!(saved.get("text").is_none(), "the older key is gone");
         set_look(&home, &json!({ "text": 100 })).unwrap();
         assert_eq!(text(&home), 100);
+    }
+
+    #[test]
+    fn sidebar_order_is_saved_for_every_project() {
+        let home = Home { root: tempfile::tempdir().unwrap().keep() };
+        assert_eq!(shortcut_screens(&home), SHORTCUT_SCREENS.to_vec(), "the first order until one is saved");
+        let order = ["map", "traffic", "bench", "scope", "scans", "users", "callbacks", "access", "findings", "agents"];
+        let mut twice = order.to_vec();
+        twice.push("map");
+        set_look(&home, &json!({ "nav": twice })).unwrap();
+        assert_eq!(look(&home)["nav"], json!(order), "each screen once");
+        assert_eq!(shortcut_screens(&home), vec!["map", "traffic", "bench", "scope", "users", "access", "findings", "agents", "callbacks"], "under More tools comes last");
+        set_look(&home, &json!({ "theme": "dark" })).unwrap();
+        assert_eq!(look(&home)["nav"][0], "map", "another change keeps the order");
+        assert!(set_look(&home, &json!({ "nav": "map" })).is_err());
+        assert!(set_look(&home, &json!({ "nav": ["Map!"] })).is_err());
+        assert_eq!(look(&home)["nav"][0], "map", "a bad order changes nothing");
+        set_look(&home, &json!({ "nav": [] })).unwrap();
+        assert_eq!(shortcut_screens(&home), SHORTCUT_SCREENS.to_vec(), "an empty order puts it back");
+    }
+
+    #[test]
+    fn a_newer_screen_keeps_its_place_in_an_older_order() {
+        let saved: Vec<String> = ["scope", "traffic"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(ordered(&saved, &["traffic", "bench", "scope", "map"]), vec!["scope", "map", "traffic", "bench"], "each right after the one it follows");
+        assert_eq!(ordered(&[], &["a", "b"]), vec!["a", "b"]);
+        let first: Vec<String> = vec!["b".into()];
+        assert_eq!(ordered(&first, &["a", "b"]), vec!["a", "b"], "a missing first screen stays first");
     }
 }

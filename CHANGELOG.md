@@ -4,6 +4,9 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+### Added
+- **Put the sidebar in your order.** Drag a screen up or down in the sidebar, or right-click it to move it a step. Every project uses your order, new ones too, and ⌘1 to ⌘9 and the View menu follow it. **Settings › Appearance › Sidebar order** lists them all, with **Reset** to go back. <!-- try: traffic -->
+
 ## [0.5.12] - 2027-01-01
 
 ### Added

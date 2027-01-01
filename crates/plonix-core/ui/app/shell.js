@@ -86,10 +86,32 @@ function useTool(id, action) {
   });
 }
 
-/** Screens with a number key (⌘1-⌘9 in the app), top to bottom as the sidebar
- * lists them, and in the order of the app's View menu (plonix-app/src/main.rs),
- * so a hint always names the right key. */
+/** Screens with a number key (⌘1-⌘9 in the app), in the sidebar's first order
+ * (settings::SHORTCUT_SCREENS). Once the sidebar is reordered, the keys follow it,
+ * and so does the app's View menu (plonix-app/src/view_menu.rs): see shortcutKeys. */
 const SHORTCUTS = ['traffic', 'bench', 'scope', 'map', 'users', 'access', 'findings', 'agents', 'callbacks'];
+
+/** `defaults` in the saved order. A screen the order does not name (one newer
+ * than the order) goes right after the screen it follows in `defaults`.
+ * The same as settings::ordered in the engine, which the app's menu uses. */
+function orderKeys(saved, defaults) {
+  const out = (saved || []).filter((k, i, all) => defaults.includes(k) && all.indexOf(k) === i);
+  defaults.forEach((d, i) => {
+    if (out.includes(d)) return;
+    const prev = defaults.slice(0, i).reverse().find((p) => out.includes(p));
+    out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, d);
+  });
+  return out;
+}
+/** Every sidebar screen, in the order chosen on this computer (the same for every project). */
+const navKeys = () => orderKeys(S.navOrder, Object.keys(VIEWS).filter((k) => !VIEWS[k].footer));
+/** The screens ⌘1 to ⌘9 open: the nine with keys, top to bottom as the sidebar lists them,
+ * so those under More tools come last (settings::shortcut_screens does the same for the menu). */
+const shortcutKeys = () => {
+  const keys = orderKeys(S.navOrder, SHORTCUTS);
+  return [...keys.filter((k) => !MORE_VIEWS.includes(k)), ...keys.filter((k) => MORE_VIEWS.includes(k))];
+};
+const navCustom = () => navKeys().join() !== Object.keys(VIEWS).filter((k) => !VIEWS[k].footer).join();
 const shownView = (key) => !!VIEWS[key] && !VIEWS[key].footer && (!VIEWS[key].tool || toolOn(VIEWS[key].tool));
 
 /** Screens that sit under "More tools" until opened, so a new project starts
@@ -103,17 +125,25 @@ const navAll = () => S.navMore || !!(S.status && S.status.demo);
 /** The sidebar's screen buttons, without the tools that are not switched on. */
 function navList() {
   const nav = h('div', { class: 'nav' + (navAll() ? ' showmore' : '') });
+  const keys = shortcutKeys();
   const button = (key, v) => {
-    const n = SHORTCUTS.indexOf(key);
+    const n = keys.indexOf(key);
     return h(
       'button',
-      { 'data-v': key, class: isMoreView(key) ? 'xtra' : null, title: n < 0 ? v.label : `${v.label}  (${IN_APP ? MOD_KEY : ''}${n + 1})`, onclick: () => go(key) },
+      {
+        'data-v': key,
+        class: isMoreView(key) ? 'xtra' : null,
+        title: n < 0 ? v.label : `${v.label}  (${IN_APP ? MOD_KEY : ''}${n + 1})`,
+        onclick: () => Date.now() - navDraggedAt > 300 && go(key),
+        onpointerdown: navDrag,
+        oncontextmenu: (e) => navMenu(e, key),
+      },
       h('span', { class: 'ico', text: v.ico }),
       h('span', { class: 'nl', text: v.label }),
       h('span', { class: 'ct', id: 'ct-' + key }),
     );
   };
-  const shown = Object.entries(VIEWS).filter(([key]) => shownView(key));
+  const shown = navKeys().filter(shownView).map((key) => [key, VIEWS[key]]);
   shown.filter(([key]) => !isMoreView(key)).forEach(([key, v]) => nav.append(button(key, v)));
   if (!(S.status && S.status.demo)) {
     nav.append(
@@ -127,6 +157,159 @@ function navList() {
   }
   shown.filter(([key]) => isMoreView(key)).forEach(([key, v]) => nav.append(button(key, v)));
   return nav;
+}
+
+/* ---------- sidebar order ---------- */
+
+/** Saves the sidebar's order for this computer: every open project follows it,
+ * and so does each new one, ⌘1 to ⌘9 and the app's View menu. An empty list
+ * puts back the usual order. */
+function saveNavOrder(keys) {
+  S.navOrder = keys;
+  store('plonix.navOrder', keys.length ? keys : null);
+  redrawNav();
+  if (S.view === 'settings' && $('#navorder')) $('#navorder').replaceWith(navOrderPanel());
+  api('/api/ui/style', { method: 'PUT', body: { nav: keys } }).catch((e) => toast('The sidebar order was not saved: ' + e.message, 'err'));
+}
+
+/** Puts `key` right before `before`, or last when `before` is null. Screens
+ * not in the sidebar now (a tool that is off) keep their places. */
+function moveNav(key, before) {
+  const keys = navKeys().filter((k) => k !== key);
+  const at = before ? keys.indexOf(before) : -1;
+  keys.splice(at < 0 ? keys.length : at, 0, key);
+  saveNavOrder(keys);
+}
+
+/** The screens next to `key` in its part of the sidebar (everyday or More tools), as shown now. */
+function navNeighbours(key) {
+  const group = navKeys().filter((k) => shownView(k) && isMoreView(k) === isMoreView(key));
+  const i = group.indexOf(key);
+  return { group, up: group[i - 1] || null, down: group[i + 1] || null };
+}
+
+/** One step up (-1) or down (1) in its part of the sidebar. */
+function stepNav(key, dir) {
+  const { group, up, down } = navNeighbours(key);
+  if (dir < 0 && up) moveNav(key, up);
+  if (dir > 0 && down) {
+    const after = group[group.indexOf(down) + 1];
+    const keys = navKeys();
+    // Past the last of its part: right after that screen.
+    moveNav(key, after || keys[keys.indexOf(down) + 1] || null);
+  }
+}
+
+/** Dragging a sidebar screen up or down moves it. A press that barely moves is a click. */
+let navDraggedAt = 0;
+function navDrag(e) {
+  if (e.button !== 0 || !e.isPrimary) return;
+  const btn = e.currentTarget;
+  const nav = btn.parentElement;
+  const y0 = e.clientY;
+  const more = btn.classList.contains('xtra');
+  let moving = false;
+  const move = (ev) => {
+    if (!moving) {
+      if (Math.abs(ev.clientY - y0) < 6) return;
+      moving = true;
+      btn.classList.add('dragging');
+      nav.classList.add('sorting');
+      const tip = $('#railtip');
+      if (tip) tip.remove();
+    }
+    ev.preventDefault();
+    const others = [...nav.querySelectorAll('button[data-v]')].filter((b) => b !== btn && b.offsetParent && b.classList.contains('xtra') === more);
+    const over = others.find((b) => {
+      const r = b.getBoundingClientRect();
+      return ev.clientY < r.top + r.height / 2;
+    });
+    if (over) {
+      if (btn.nextElementSibling !== over) over.before(btn);
+    } else if (others.length && others[others.length - 1].nextElementSibling !== btn) others[others.length - 1].after(btn);
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (!moving) return;
+    btn.classList.remove('dragging');
+    nav.classList.remove('sorting');
+    // The click that ends a drag opens nothing.
+    navDraggedAt = Date.now();
+    let next = btn.nextElementSibling;
+    while (next && !(next.dataset.v && next.classList.contains('xtra') === more)) next = next.nextElementSibling;
+    const key = btn.dataset.v;
+    const keys = navKeys();
+    const before = next ? next.dataset.v : more ? null : keys.find((k, i) => i > keys.indexOf(key) && isMoreView(k)) || null;
+    if (before === (keys[keys.indexOf(key) + 1] || null)) return redrawNav();
+    moveNav(key, before);
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
+/** Right-click on a sidebar screen. */
+function navMenu(e, key) {
+  e.preventDefault();
+  closePopover();
+  const { up, down } = navNeighbours(key);
+  const item = (label, run, on = true) => h('button', { role: 'menuitem', disabled: !on, onclick: () => (closePopover(), run()) }, h('span', { text: label }));
+  const menu = h(
+    'div',
+    { class: 'ctxmenu', role: 'menu', 'aria-label': VIEWS[key].label },
+    item('Move up', () => stepNav(key, -1), !!up),
+    item('Move down', () => stepNav(key, 1), !!down),
+    h('div', { class: 'msep' }),
+    item('Reset sidebar order', () => saveNavOrder([]), navCustom()),
+    item('Sidebar order settings…', openNavOrderSetting),
+  );
+  showPopover(menu, { left: e.clientX, bottom: e.clientY });
+  menu.querySelector('button:not([disabled])')?.focus();
+}
+
+/** Settings › Appearance, at Sidebar order. */
+function openNavOrderSetting() {
+  S.settingsSection = 'appearance';
+  go('settings', true);
+  const point = () => ($('#navorder') ? $('#navorder').scrollIntoView({ block: 'center' }) : setTimeout(point, 60));
+  setTimeout(point, 0);
+}
+
+/** Keeps the eye, and the keys, on the row just moved. */
+function markMoved(key, dir) {
+  const row = $(`#navorder .norow[data-v="${key}"]`);
+  if (!row) return;
+  row.classList.add('moved');
+  const btn = row.querySelector(`button[title="Move ${dir}"]`);
+  (btn && !btn.disabled ? btn : row.querySelector('button:not([disabled])'))?.focus();
+}
+
+/** Settings › Appearance › Sidebar order: the screens, each with ↑ and ↓. */
+function navOrderPanel() {
+  const row = (key) => {
+    const { up, down } = navNeighbours(key);
+    return h(
+      'div',
+      { class: 'norow', 'data-v': key },
+      h('span', { class: 'ico', text: VIEWS[key].ico }),
+      h('span', { class: 'nolbl', text: VIEWS[key].label }),
+      h('span', { class: 'nokey', text: shortcutKeys().includes(key) ? (IN_APP ? MOD_KEY : '') + (shortcutKeys().indexOf(key) + 1) : '' }),
+      h('button', { class: 'btn sm', text: '↑', title: 'Move up', disabled: !up, onclick: () => (stepNav(key, -1), markMoved(key, 'up')) }),
+      h('button', { class: 'btn sm', text: '↓', title: 'Move down', disabled: !down, onclick: () => (stepNav(key, 1), markMoved(key, 'down')) }),
+    );
+  };
+  const keys = navKeys().filter(shownView);
+  const everyday = keys.filter((k) => !isMoreView(k));
+  const more = keys.filter(isMoreView);
+  return h(
+    'div',
+    { class: 'spanel navorder', id: 'navorder' },
+    h('div', { class: 'nohead' }, h('h4', { text: 'Sidebar order' }), h('button', { class: 'btn sm', text: 'Reset', title: 'Put back the usual order', disabled: !navCustom(), onclick: () => saveNavOrder([]) })),
+    h('p', { text: 'Or drag screens in the sidebar. Every project uses this order, new ones too.' }),
+    h('div', { class: 'nolist' }, ...everyday.map(row), more.length ? h('div', { class: 'nosep', text: 'More tools' }) : null, ...more.map(row)),
+  );
 }
 
 function toggleMoreNav() {
@@ -868,7 +1051,7 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-  const key = /^[1-9]$/.test(e.key) && SHORTCUTS[Number(e.key) - 1];
+  const key = /^[1-9]$/.test(e.key) && shortcutKeys()[Number(e.key) - 1];
   if (key && shownView(key)) return go(key);
   if (e.key === '\\') return toggleSidebar();
   if (S.view !== 'traffic') return;

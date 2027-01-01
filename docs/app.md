@@ -6,6 +6,8 @@ Plonix is a native app on macOS and Windows. Double-click it and the Start scree
 
 The sidebar lists the tools, with **Open target** at the top. Under them it shows the scope suggestions waiting on you (accept or reject in one click) and the hosts in scope with their request counts: click one to filter Traffic. **Settings** and **Collapse** stay pinned at the bottom. Collapse the sidebar to icons with ⌃⌘S, or `\` when the window runs in a browser.
 
+**Change the order.** Drag a screen up or down in the sidebar, or right-click it for **Move up**, **Move down** and **Reset sidebar order**. **Settings › Appearance › Sidebar order** lists every screen with ↑ and ↓. The order is kept on this computer, so every project uses it, new ones too. ⌘1 to ⌘9 and the View menu follow it: the nine screens with a key are numbered top to bottom as you placed them. The screens under **More tools** move among themselves.
+
 Saved users and the Access check ([Users](users.md)) [Callbacks](callbacks.md), [GraphQL](graphql.md) and [SAML](saml.md) are Market tools that come switched on; remove one in the [Market](market.md) to hide its screen. [Programs](programs.md) ships off and appears once you install it.
 
 ## Keyboard shortcuts
@@ -14,7 +16,7 @@ On Windows, use Ctrl where the Mac uses ⌘.
 
 | Shortcut | What it does |
 |---|---|
-| ⌘1 to ⌘9 | Traffic, Bench, Scope, Map, Users, Access, Findings, Agents, Callbacks, top to bottom as the sidebar lists them |
+| ⌘1 to ⌘9 | Traffic, Bench, Scope, Map, Users, Access, Findings, Agents, Callbacks, top to bottom as the sidebar lists them (in your order once you change it) |
 | ⌘O | Open target in the capture browser |
 | ⌘N | New project |
 | ⇧⌘P | The Start screen |
@@ -38,6 +40,7 @@ On Windows, use Ctrl where the Mac uses ⌘.
 - **Style.** **Studio**, the standard Plonix look: cream paper, a blue sidebar, round controls and a shape for every tool. **Classic** is the plainer indigo look. Both work in light and dark and with both spacings.
 - **Theme.** Match the system, light or dark.
 - **Spacing.** **Dense**, the default, fits more on screen. **Roomy** gives rows and panels more air.
+- **Sidebar order.** Every screen with ↑ and ↓, and **Reset**. See [The sidebar](#the-sidebar).
 - **Text size.** From 70% to 150%. ⌘+ and ⌘− change it from anywhere and ⌘0 puts it back to 100%; it is also in the View menu as − 100% +, where the size itself puts it back. The window grows its smallest size with the text, so nothing gets cut off.
 
 A change reaches every open window at once.
