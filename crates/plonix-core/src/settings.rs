@@ -450,6 +450,7 @@ pub fn look(home: &Home) -> Value {
         "density": pick("density", &["dense", "roomy"]),
         "text": text.or_else(older).unwrap_or(100),
         "nav": saved.and_then(|v| v.get("nav")).and_then(nav_order).unwrap_or_default(),
+        "nav_more": saved.and_then(|v| v.get("nav_more")).and_then(nav_more).unwrap_or_default(),
     })
 }
 
@@ -476,6 +477,22 @@ fn nav_order(v: &Value) -> Option<Vec<String>> {
     Some(keys)
 }
 
+/// Screens dragged into (true) or out of (false) the sidebar's More tools,
+/// by key. None when it is not that.
+fn nav_more(v: &Value) -> Option<Map<String, Value>> {
+    let map = v.as_object()?;
+    if map.len() > 64 {
+        return None;
+    }
+    let mut out = Map::new();
+    for (k, v) in map {
+        let wrapped = json!([k]);
+        nav_order(&wrapped)?;
+        out.insert(k.clone(), json!(v.as_bool()?));
+    }
+    Some(out)
+}
+
 /// `defaults` in the saved order. A key the saved order does not name (a
 /// screen newer than the order) goes right after the one it follows in
 /// `defaults`. The same as orderKeys in ui/app/shell.js.
@@ -498,8 +515,10 @@ const SHORTCUT_MORE: [&str; 1] = ["callbacks"];
 /// The screens ⌘1 to ⌘9 open, top to bottom as the sidebar lists them:
 /// the everyday screens in the saved order, then those under More tools.
 pub fn shortcut_screens(home: &Home) -> Vec<&'static str> {
-    let saved: Vec<String> = serde_json::from_value(look(home)["nav"].clone()).unwrap_or_default();
-    let (mut keys, more): (Vec<&str>, Vec<&str>) = ordered(&saved, &SHORTCUT_SCREENS).into_iter().partition(|k| !SHORTCUT_MORE.contains(k));
+    let look = look(home);
+    let saved: Vec<String> = serde_json::from_value(look["nav"].clone()).unwrap_or_default();
+    let under_more = |k: &&str| look["nav_more"].get(*k).and_then(Value::as_bool).unwrap_or(SHORTCUT_MORE.contains(k));
+    let (more, mut keys): (Vec<&str>, Vec<&str>) = ordered(&saved, &SHORTCUT_SCREENS).into_iter().partition(under_more);
     keys.extend(more);
     keys
 }
@@ -556,6 +575,12 @@ pub fn set_look(home: &Home, changes: &Value) -> Result<()> {
         match nav_order(v) {
             Some(keys) => next["nav"] = json!(keys),
             None => anyhow::bail!("nav must be a list of screen names"),
+        }
+    }
+    if let Some(v) = changes.get("nav_more").filter(|v| !v.is_null()) {
+        match nav_more(v) {
+            Some(map) => next["nav_more"] = Value::Object(map),
+            None => anyhow::bail!("nav_more must map screen names to true or false"),
         }
     }
     home.ensure()?;
@@ -867,7 +892,7 @@ mod tests {
         assert!(set_style(&home, "neon").is_err());
         assert_eq!(style(&home), "classic");
         set_look(&home, &json!({ "theme": "dark" })).unwrap();
-        assert_eq!(look(&home), json!({ "style": "classic", "theme": "dark", "density": "dense", "text": 100, "nav": [] }), "the theme keeps the style");
+        assert_eq!(look(&home), json!({ "style": "classic", "theme": "dark", "density": "dense", "text": 100, "nav": [], "nav_more": {} }), "the theme keeps the style");
         assert!(set_look(&home, &json!({ "density": "huge" })).is_err());
         set_look(&home, &json!({ "text": 135 })).unwrap();
         assert_eq!(text(&home), 135);
@@ -924,7 +949,10 @@ mod tests {
         assert!(set_look(&home, &json!({ "nav": "map" })).is_err());
         assert!(set_look(&home, &json!({ "nav": ["Map!"] })).is_err());
         assert_eq!(look(&home)["nav"][0], "map", "a bad order changes nothing");
-        set_look(&home, &json!({ "nav": [] })).unwrap();
+        set_look(&home, &json!({ "nav_more": { "callbacks": false, "bench": true } })).unwrap();
+        assert_eq!(shortcut_screens(&home), vec!["map", "traffic", "scope", "users", "callbacks", "access", "findings", "agents", "bench"], "dragged in and out of More tools");
+        assert!(set_look(&home, &json!({ "nav_more": { "bench": "yes" } })).is_err());
+        set_look(&home, &json!({ "nav": [], "nav_more": {} })).unwrap();
         assert_eq!(shortcut_screens(&home), SHORTCUT_SCREENS.to_vec(), "an empty order puts it back");
     }
 

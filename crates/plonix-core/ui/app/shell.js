@@ -109,16 +109,18 @@ const navKeys = () => orderKeys(S.navOrder, Object.keys(VIEWS).filter((k) => !VI
  * so those under More tools come last (settings::shortcut_screens does the same for the menu). */
 const shortcutKeys = () => {
   const keys = orderKeys(S.navOrder, SHORTCUTS);
-  return [...keys.filter((k) => !MORE_VIEWS.includes(k)), ...keys.filter((k) => MORE_VIEWS.includes(k))];
+  return [...keys.filter((k) => !isMoreView(k)), ...keys.filter(isMoreView)];
 };
-const navCustom = () => navKeys().join() !== Object.keys(VIEWS).filter((k) => !VIEWS[k].footer).join();
+const navCustom = () => navKeys().join() !== Object.keys(VIEWS).filter((k) => !VIEWS[k].footer).join() || Object.keys(S.navGroups || {}).length > 0;
 const shownView = (key) => !!VIEWS[key] && !VIEWS[key].footer && (!VIEWS[key].tool || toolOn(VIEWS[key].tool));
 
 /** Screens that sit under "More tools" until opened, so a new project starts
  * with the everyday ones. The screen on show is never hidden. */
 const MORE_VIEWS = ['callbacks', 'scans', 'libraries', 'market', 'programs', 'rules', 'winapps', 'domain', 'mobile'];
 /** GraphQL, SAML and Tokens join the everyday screens once the project has traffic for them. */
-const isMoreView = (key) => MORE_VIEWS.includes(key) || (['graphql', 'saml', 'tokens'].includes(key) && !(S.status && S.status[key]));
+/** A screen dragged in or out of More tools stays where it was put (S.navGroups). */
+const moreByDefault = (key) => MORE_VIEWS.includes(key) || (['graphql', 'saml', 'tokens'].includes(key) && !(S.status && S.status[key]));
+const isMoreView = (key) => (S.navGroups && key in S.navGroups ? S.navGroups[key] : moreByDefault(key));
 /** All screens in the sidebar: chosen once, and always in the demo, whose tour visits each. */
 const navAll = () => S.navMore || !!(S.status && S.status.demo);
 
@@ -135,12 +137,13 @@ function navList() {
         class: isMoreView(key) ? 'xtra' : null,
         title: n < 0 ? v.label : `${v.label}  (${IN_APP ? MOD_KEY : ''}${n + 1})`,
         onclick: () => Date.now() - navDraggedAt > 300 && go(key),
-        onpointerdown: navDrag,
+        onpointerdown: (e) => sortDrag(e, nav, (k) => takeNavOrder(nav, k)),
         oncontextmenu: (e) => navMenu(e, key),
       },
       h('span', { class: 'ico', text: v.ico }),
       h('span', { class: 'nl', text: v.label }),
       h('span', { class: 'ct', id: 'ct-' + key }),
+      h('span', { class: 'ngrip', 'aria-hidden': 'true', text: '⠿' }),
     );
   };
   const shown = navKeys().filter(shownView).map((key) => [key, VIEWS[key]]);
@@ -149,7 +152,7 @@ function navList() {
     nav.append(
       h(
         'button',
-        { class: 'navmore', title: navAll() ? 'Show only the everyday screens' : andList(shown.filter(([key]) => isMoreView(key)).map(([, v]) => v.label)), onclick: toggleMoreNav },
+        { class: 'navmore navdiv', title: navAll() ? 'Show only the everyday screens' : andList(shown.filter(([key]) => isMoreView(key)).map(([, v]) => v.label)), onclick: toggleMoreNav },
         h('span', { class: 'ico', text: navAll() ? '−' : '+' }),
         h('span', { class: 'nl', text: navAll() ? 'Fewer tools' : 'More tools' }),
       ),
@@ -161,24 +164,126 @@ function navList() {
 
 /* ---------- sidebar order ---------- */
 
-/** Saves the sidebar's order for this computer: every open project follows it,
- * and so does each new one, ⌘1 to ⌘9 and the app's View menu. An empty list
- * puts back the usual order. */
-function saveNavOrder(keys) {
+/** Saves the sidebar's order, and which screens sit under More tools, for this
+ * computer: every open project follows it, and so does each new one, ⌘1 to ⌘9
+ * and the app's View menu. Empty puts back the usual order. */
+function saveNavOrder(keys, groups = S.navGroups || {}) {
   S.navOrder = keys;
+  S.navGroups = groups;
   store('plonix.navOrder', keys.length ? keys : null);
+  store('plonix.navGroups', Object.keys(groups).length ? groups : null);
   redrawNav();
   if (S.view === 'settings' && $('#navorder')) $('#navorder').replaceWith(navOrderPanel());
-  api('/api/ui/style', { method: 'PUT', body: { nav: keys } }).catch((e) => toast('The sidebar order was not saved: ' + e.message, 'err'));
+  api('/api/ui/style', { method: 'PUT', body: { nav: keys, nav_more: groups } }).catch((e) => toast('The sidebar order was not saved: ' + e.message, 'err'));
 }
 
-/** Puts `key` right before `before`, or last when `before` is null. Screens
- * not in the sidebar now (a tool that is off) keep their places. */
-function moveNav(key, before) {
-  const keys = navKeys().filter((k) => k !== key);
-  const at = before ? keys.indexOf(before) : -1;
-  keys.splice(at < 0 ? keys.length : at, 0, key);
-  saveNavOrder(keys);
+const resetNavOrder = () => saveNavOrder([], {});
+
+/** Takes the order as a list now shows it: `list` holds screens and, between
+ * the everyday ones and More tools, the divider. Screens not in the list (a
+ * tool that is off) keep their places. */
+function takeNavOrder(list, moved) {
+  const keys = [];
+  const groups = { ...(S.navGroups || {}) };
+  // Without the More tools line (the demo shows every screen), a screen keeps its part.
+  const divided = !!list.querySelector('.navdiv');
+  let more = false;
+  for (const el of list.children) {
+    if (el.classList.contains('navdiv')) more = true;
+    const key = el.dataset && el.dataset.v;
+    if (!key || !VIEWS[key]) continue;
+    keys.push(key);
+    if (key === moved && divided) {
+      // Where it is by default needs no remembering.
+      if (more === moreByDefault(key)) delete groups[key];
+      else groups[key] = more;
+    }
+  }
+  const order = orderKeys(keys, navKeys());
+  if (order.join() === navKeys().join() && JSON.stringify(groups) === JSON.stringify(S.navGroups || {})) return redrawNav();
+  saveNavOrder(order, groups);
+  if (moved && isMoreView(moved) && !navAll() && S.view !== moved) toast(`${VIEWS[moved].label} is under More tools now`);
+}
+
+/** Drag to reorder, in the sidebar and in Settings: press a screen and move it.
+ * A press that barely moves is a click. It can cross the More tools line. */
+let navDraggedAt = 0;
+function sortDrag(e, list, onDrop) {
+  if (e.button !== 0 || !e.isPrimary || e.target.closest('input, select')) return;
+  const item = e.currentTarget;
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  let moving = false;
+  let ghost = null;
+  let dy = 0;
+  let offX = 0;
+  let offY = 0;
+  const move = (ev) => {
+    if (!moving) {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moving = true;
+      const r = item.getBoundingClientRect();
+      dy = y0 - r.top;
+      // A lifted copy follows the pointer; the item itself marks where it will land.
+      ghost = item.cloneNode(true);
+      ghost.classList.add('sortghost');
+      Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+      // Inside the list, so it keeps the list's look.
+      list.append(ghost);
+      // A parent that scrolls or is transformed can move "fixed": measure and make up for it.
+      const at = ghost.getBoundingClientRect();
+      offX = r.left - at.left;
+      offY = r.top - at.top;
+      ghost.style.left = r.left + offX + 'px';
+      item.classList.add('sorthole');
+      list.classList.add('sorting');
+      document.documentElement.classList.add('grabbing');
+      const tip = $('#railtip');
+      if (tip) tip.remove();
+    }
+    ev.preventDefault();
+    ghost.style.top = ev.clientY - dy + offY + 'px';
+    const others = [...list.children].filter((el) => el !== item && el !== ghost && el.offsetParent && (el.dataset.v || el.classList.contains('navdiv')));
+    const over = others.find((el) => {
+      const r = el.getBoundingClientRect();
+      return ev.clientY < r.top + r.height / 2;
+    });
+    const before = over || null;
+    if (before ? item.nextElementSibling !== before : others.length && others[others.length - 1].nextElementSibling !== item) {
+      // Rows slide to make room.
+      const from = new Map(others.map((el) => [el, el.getBoundingClientRect().top]));
+      if (before) before.before(item);
+      else others[others.length - 1].after(item);
+      list.append(ghost);
+      for (const el of others) {
+        const d = from.get(el) - el.getBoundingClientRect().top;
+        if (!d) continue;
+        el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
+      }
+    }
+    // Near the top or bottom of a scrolling list, it scrolls.
+    const sc = list.closest('#railscroll, .sbody, .spane');
+    if (sc) {
+      const r = sc.getBoundingClientRect();
+      if (ev.clientY < r.top + 24) sc.scrollBy(0, -8);
+      else if (ev.clientY > r.bottom - 24) sc.scrollBy(0, 8);
+    }
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (!moving) return;
+    navDraggedAt = Date.now();
+    ghost.remove();
+    item.classList.remove('sorthole');
+    list.classList.remove('sorting');
+    document.documentElement.classList.remove('grabbing');
+    onDrop(item.dataset.v);
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
 }
 
 /** The screens next to `key` in its part of the sidebar (everyday or More tools), as shown now. */
@@ -190,64 +295,20 @@ function navNeighbours(key) {
 
 /** One step up (-1) or down (1) in its part of the sidebar. */
 function stepNav(key, dir) {
-  const { group, up, down } = navNeighbours(key);
-  if (dir < 0 && up) moveNav(key, up);
-  if (dir > 0 && down) {
-    const after = group[group.indexOf(down) + 1];
-    const keys = navKeys();
-    // Past the last of its part: right after that screen.
-    moveNav(key, after || keys[keys.indexOf(down) + 1] || null);
-  }
+  const { up, down } = navNeighbours(key);
+  const keys = navKeys().filter((k) => k !== key);
+  const other = dir < 0 ? up : down;
+  if (!other) return;
+  keys.splice(keys.indexOf(other) + (dir < 0 ? 0 : 1), 0, key);
+  saveNavOrder(keys);
 }
 
-/** Dragging a sidebar screen up or down moves it. A press that barely moves is a click. */
-let navDraggedAt = 0;
-function navDrag(e) {
-  if (e.button !== 0 || !e.isPrimary) return;
-  const btn = e.currentTarget;
-  const nav = btn.parentElement;
-  const y0 = e.clientY;
-  const more = btn.classList.contains('xtra');
-  let moving = false;
-  const move = (ev) => {
-    if (!moving) {
-      if (Math.abs(ev.clientY - y0) < 6) return;
-      moving = true;
-      btn.classList.add('dragging');
-      nav.classList.add('sorting');
-      const tip = $('#railtip');
-      if (tip) tip.remove();
-    }
-    ev.preventDefault();
-    const others = [...nav.querySelectorAll('button[data-v]')].filter((b) => b !== btn && b.offsetParent && b.classList.contains('xtra') === more);
-    const over = others.find((b) => {
-      const r = b.getBoundingClientRect();
-      return ev.clientY < r.top + r.height / 2;
-    });
-    if (over) {
-      if (btn.nextElementSibling !== over) over.before(btn);
-    } else if (others.length && others[others.length - 1].nextElementSibling !== btn) others[others.length - 1].after(btn);
-  };
-  const up = () => {
-    removeEventListener('pointermove', move);
-    removeEventListener('pointerup', up);
-    removeEventListener('pointercancel', up);
-    if (!moving) return;
-    btn.classList.remove('dragging');
-    nav.classList.remove('sorting');
-    // The click that ends a drag opens nothing.
-    navDraggedAt = Date.now();
-    let next = btn.nextElementSibling;
-    while (next && !(next.dataset.v && next.classList.contains('xtra') === more)) next = next.nextElementSibling;
-    const key = btn.dataset.v;
-    const keys = navKeys();
-    const before = next ? next.dataset.v : more ? null : keys.find((k, i) => i > keys.indexOf(key) && isMoreView(k)) || null;
-    if (before === (keys[keys.indexOf(key) + 1] || null)) return redrawNav();
-    moveNav(key, before);
-  };
-  addEventListener('pointermove', move);
-  addEventListener('pointerup', up);
-  addEventListener('pointercancel', up);
+/** Puts `key` right before `before` in the order (used by the walkthrough). */
+function moveNav(key, before) {
+  const keys = navKeys().filter((k) => k !== key);
+  const at = before ? keys.indexOf(before) : -1;
+  keys.splice(at < 0 ? keys.length : at, 0, key);
+  saveNavOrder(keys);
 }
 
 /** Right-click on a sidebar screen. */
@@ -255,14 +316,21 @@ function navMenu(e, key) {
   e.preventDefault();
   closePopover();
   const { up, down } = navNeighbours(key);
+  const more = isMoreView(key);
   const item = (label, run, on = true) => h('button', { role: 'menuitem', disabled: !on, onclick: () => (closePopover(), run()) }, h('span', { text: label }));
   const menu = h(
     'div',
     { class: 'ctxmenu', role: 'menu', 'aria-label': VIEWS[key].label },
     item('Move up', () => stepNav(key, -1), !!up),
     item('Move down', () => stepNav(key, 1), !!down),
+    item(more ? 'Move out of More tools' : 'Move to More tools', () => {
+      const groups = { ...(S.navGroups || {}) };
+      if (!more === moreByDefault(key)) delete groups[key];
+      else groups[key] = !more;
+      saveNavOrder(navKeys(), groups);
+    }),
     h('div', { class: 'msep' }),
-    item('Reset sidebar order', () => saveNavOrder([]), navCustom()),
+    item('Reset sidebar order', resetNavOrder, navCustom()),
     item('Sidebar order settings…', openNavOrderSetting),
   );
   showPopover(menu, { left: e.clientX, bottom: e.clientY });
@@ -277,38 +345,40 @@ function openNavOrderSetting() {
   setTimeout(point, 0);
 }
 
-/** Keeps the eye, and the keys, on the row just moved. */
-function markMoved(key, dir) {
-  const row = $(`#navorder .norow[data-v="${key}"]`);
-  if (!row) return;
-  row.classList.add('moved');
-  const btn = row.querySelector(`button[title="Move ${dir}"]`);
-  (btn && !btn.disabled ? btn : row.querySelector('button:not([disabled])'))?.focus();
-}
-
-/** Settings › Appearance › Sidebar order: the screens, each with ↑ and ↓. */
+/** Settings › Appearance › Sidebar order: drag a row by its grip, or anywhere on it.
+ * Alt+↑ and Alt+↓ move the focused row. */
 function navOrderPanel() {
-  const row = (key) => {
-    const { up, down } = navNeighbours(key);
-    return h(
+  const keys = navKeys().filter(shownView);
+  const sk = shortcutKeys();
+  const list = h('div', { class: 'nolist' });
+  const row = (key) =>
+    h(
       'div',
-      { class: 'norow', 'data-v': key },
+      {
+        class: 'norow',
+        'data-v': key,
+        tabindex: '0',
+        title: 'Drag to move · Alt+↑ or Alt+↓',
+        onpointerdown: (e) => sortDrag(e, list, (k) => takeNavOrder(list, k)),
+        onkeydown: (e) => {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          stepNav(key, e.key === 'ArrowUp' ? -1 : 1);
+          $(`#navorder .norow[data-v="${key}"]`)?.focus();
+        },
+      },
+      h('span', { class: 'nogrip', 'aria-hidden': 'true', text: '⠿' }),
       h('span', { class: 'ico', text: VIEWS[key].ico }),
       h('span', { class: 'nolbl', text: VIEWS[key].label }),
-      h('span', { class: 'nokey', text: shortcutKeys().includes(key) ? (IN_APP ? MOD_KEY : '') + (shortcutKeys().indexOf(key) + 1) : '' }),
-      h('button', { class: 'btn sm', text: '↑', title: 'Move up', disabled: !up, onclick: () => (stepNav(key, -1), markMoved(key, 'up')) }),
-      h('button', { class: 'btn sm', text: '↓', title: 'Move down', disabled: !down, onclick: () => (stepNav(key, 1), markMoved(key, 'down')) }),
+      h('span', { class: 'nokey', text: sk.includes(key) ? (IN_APP ? MOD_KEY : '') + (sk.indexOf(key) + 1) : '' }),
     );
-  };
-  const keys = navKeys().filter(shownView);
-  const everyday = keys.filter((k) => !isMoreView(k));
-  const more = keys.filter(isMoreView);
+  list.append(...keys.filter((k) => !isMoreView(k)).map(row), h('div', { class: 'navdiv nosep', text: 'More tools' }), ...keys.filter(isMoreView).map(row));
   return h(
     'div',
     { class: 'spanel navorder', id: 'navorder' },
-    h('div', { class: 'nohead' }, h('h4', { text: 'Sidebar order' }), h('button', { class: 'btn sm', text: 'Reset', title: 'Put back the usual order', disabled: !navCustom(), onclick: () => saveNavOrder([]) })),
-    h('p', { text: 'Or drag screens in the sidebar. Every project uses this order, new ones too.' }),
-    h('div', { class: 'nolist' }, ...everyday.map(row), more.length ? h('div', { class: 'nosep', text: 'More tools' }) : null, ...more.map(row)),
+    h('div', { class: 'nohead' }, h('h4', { text: 'Sidebar order' }), h('button', { class: 'btn sm', text: 'Reset', title: 'Put back the usual order', disabled: !navCustom(), onclick: resetNavOrder })),
+    h('p', { text: 'Drag to reorder, here or in the sidebar. Drag across More tools to move a screen in or out. Every project uses this order, new ones too.' }),
+    list,
   );
 }
 

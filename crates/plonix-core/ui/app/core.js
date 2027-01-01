@@ -30,6 +30,8 @@ const S = {
   navMore: store('plonix.navMore') === '1',
   // The sidebar's order, the same in every project (shell.js saveNavOrder); stored here only to avoid a flash.
   navOrder: store('plonix.navOrder') || [],
+  // Screens dragged in (true) or out (false) of More tools.
+  navGroups: store('plonix.navGroups') || {},
   status: null,
   engineUp: true,
   view: 'traffic',
@@ -729,7 +731,7 @@ const TOUR_STEPS = [
     target: '#rail .nav',
     title: 'Your sidebar, your order',
     test: 'navorder',
-    text: 'Drag any screen up or down to move it. Every project uses your order, new ones too, and the number keys follow it. Right-click a screen to move it a step or reset the order.',
+    text: 'Drag any screen up or down to move it, even in or out of More tools. Every project uses your order, new ones too, and the number keys follow it. Right-click a screen to reset the order.',
   },
   {
     title: 'That’s the tour',
@@ -1492,14 +1494,14 @@ const TOUR_TESTS = {
     run: async (t) => {
       const nav = await t.until(() => $('#rail .nav button[data-v="findings"]'));
       if (!nav) return 'Findings is not in the sidebar.';
-      TOUR.navBefore = (S.navOrder || []).slice();
+      TOUR.navBefore = [(S.navOrder || []).slice(), { ...(S.navGroups || {}) }];
       moveNav('findings', navKeys()[1]);
       await t.wait(200);
       t.ring('#rail .nav button[data-v="findings"]');
       const n = shortcutKeys().indexOf('findings') + 1;
       return `Findings moved up to second place, and ${IN_APP ? MOD_KEY : ''}${n} now opens it, in every project. Your own order comes back when you leave this stop.`;
     },
-    undo: () => TOUR.navBefore && (saveNavOrder(TOUR.navBefore), (TOUR.navBefore = null)),
+    undo: () => TOUR.navBefore && (saveNavOrder(...TOUR.navBefore), (TOUR.navBefore = null)),
   },
   rules: {
     run: async (t) => {
@@ -2490,9 +2492,12 @@ function applyLook(r) {
     store('plonix.style', r.style);
   }
   if (r.text != null) showTextSize(r.text);
-  if (Array.isArray(r.nav) && r.nav.join() !== (S.navOrder || []).join()) {
+  const groups = r.nav_more && typeof r.nav_more === 'object' ? r.nav_more : {};
+  if (Array.isArray(r.nav) && (r.nav.join() !== (S.navOrder || []).join() || JSON.stringify(groups) !== JSON.stringify(S.navGroups || {}))) {
     S.navOrder = r.nav;
+    S.navGroups = groups;
     store('plonix.navOrder', r.nav.length ? r.nav : null);
+    store('plonix.navGroups', Object.keys(groups).length ? groups : null);
     if (typeof redrawNav === 'function') redrawNav();
   }
 }
