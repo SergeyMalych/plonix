@@ -4,6 +4,8 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
+## [0.5.12] - 2027-01-01
+
 ### Added
 - **Test SAML sign-ins.** A new **SAML** tool in the Market, switched on. Every SAML message in your traffic, decoded: who it signs in, for which app, until when, and whether each signature holds. Edit it, take its signatures out or sign it with a fresh key, and open it on the Bench encoded the way it came. **Checks** sends changed copies of a response (no signature, signature kept on changed content, a new key, a comment in the name, eight ways of wrapping a signed part) and shows which ones the app took. <!-- try: saml -->
 - **Read and test JSON web tokens.** A new **Tokens** tool in the Market, switched on. Every token your traffic carried, once each, with whose it is and when it runs out. Edit its claims and make it again (unsigned, `alg: none`, a secret or a fresh key), try weak secrets offline, and open it on the Bench in its request. **Checks** replays a request that worked with changed tokens and shows which ones the app still took. <!-- try: tokens -->
@@ -12,6 +14,8 @@ What changed in each Plonix release. The newest release is at the top.
 - **Encode on send.** Select text on the Bench, click **Encode ▾** and pick an encoding under **Encode on send**: it stays readable while you edit and goes out URL, Base64, HTML, hex or Unicode encoded (or hashed), in single sends and in every request of a Fuzz run. <!-- try: bench -->
 - **XML bodies on the Bench.** The ⇄ menu now turns a body into XML as well as form and JSON, and reads XML bodies back. <!-- try: bench -->
 - **Known issues in JavaScript libraries.** A new **Libraries** screen under More tools names the libraries and versions in the scripts you captured, with the known issues of each version and the scripts that carry it, ready to add to Findings. Nothing is sent. Library data from [Retire.js](https://github.com/RetireJS/retire.js) (Apache 2.0). <!-- try: libraries -->
+- **Send together on the Bench.** The ⇉ button beside Send sends 5, 10, 20 or 30 copies of the request so they reach the server at the same moment, to find limits that are checked before they are saved, like a coupon used twice. The answers are grouped by status and size, and every copy is in Traffic. <!-- try: bench -->
+- **Check request smuggling.** A new **Request smuggling** tool in the Market. Right-click a request in Traffic and pick **Check request smuggling…**: Plonix sends a few carefully built copies and tells you whether a front end and the server behind it read the request's length differently. Only to hosts in scope, and every request is in Traffic. <!-- try: traffic -->
 
 ## [0.5.11] - 2026-12-26
 

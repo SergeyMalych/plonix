@@ -28,7 +28,7 @@ Free and open source, for Mac and Windows.
 
 > **If Plonix saves you time, please [⭐ star the repo](https://github.com/SergeyMalych/plonix).** It is the single best way to help more researchers find it.
 
-**Status:** early and usable today. [v0.5.11](https://github.com/SergeyMalych/plonix/releases/latest) brought Windows apps and Domain tools for testing desktop apps and Active Directory on Windows, and a calmer Scope page. Every release is in [CHANGELOG.md](CHANGELOG.md).
+**Status:** early and usable today. [v0.5.12](https://github.com/SergeyMalych/plonix/releases/latest) brought new Market tools for SAML, JSON web tokens, hidden inputs, JavaScript libraries and request smuggling, twelve more scan checks, and Send together on the Bench. Every release is in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
