@@ -144,6 +144,15 @@
         "Press Run scan. Each check tries every parameter the endpoint takes; what it finds becomes a finding with the request attached."
       ]
     },
+    "libraries": {
+      "where": "Libraries, under More tools",
+      "open": "libraries",
+      "steps": [
+        "Browse the app through Plonix so its scripts are captured.",
+        "Open Libraries. Each library and version found is listed, worst known issues first.",
+        "Pick one to read its issues and the scripts it came in. Add it to Findings or open a script in Traffic."
+      ]
+    },
     "graphql-explorer": {
       "where": "Not available yet",
       "steps": [
