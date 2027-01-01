@@ -4,7 +4,7 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
-- Bench: close several tabs at once. The bin at the end of the tabs lets you pick which, and right-click a tab for Close other tabs, Close tabs to the right and Close tabs not sent yet. A middle click closes a tab, and Undo (or ⌘⇧T) brings closed tabs back.
+- Bench: the ✕ on each tab is easier to see, and closing a tab shows Undo for a few seconds in case it was a mistake.
 
 ## [0.5.12] - 2027-01-01
 

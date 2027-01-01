@@ -17,36 +17,21 @@ const load = (...files) => {
 // Values from the context are another realm's arrays; compare them as plain data.
 const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);
 
-// Closing Bench tabs keeps the open one open, and Undo puts them back where they were.
+// Closing a Bench tab keeps the open one open, and Undo puts it back where it was.
 {
-  const B = load('app/bench.js')(['R', 'closeBenchTabs', 'reopenClosedTabs', 'unsentTabs']);
-  const mk = (name, sends) => ({ name, url: 'https://a.example/' + name, history: Array.from({ length: sends }, () => ({})) });
-  B.R.tabs = [mk('a', 1), mk('b', 0), mk('c', 2), mk('d', 0), mk('e', 1)];
+  const B = load('app/bench.js')(['R', 'closeBenchTab', 'reopenClosedTab']);
+  B.R.tabs = ['a', 'b', 'c', 'd'].map((name) => ({ name, history: [] }));
   B.R.active = 2;
-  same(B.unsentTabs(), [1, 3]);
-  B.closeBenchTabs([3, 1, 1]);
-  same(B.R.tabs.map((t) => t.name), ['a', 'c', 'e']);
+  B.closeBenchTab(1);
+  same(B.R.tabs.map((t) => t.name), ['a', 'c', 'd']);
   assert.equal(B.R.tabs[B.R.active].name, 'c');
-  B.reopenClosedTabs();
-  same(B.R.tabs.map((t) => t.name), ['a', 'b', 'c', 'd', 'e']);
+  B.reopenClosedTab();
+  same(B.R.tabs.map((t) => t.name), ['a', 'b', 'c', 'd']);
   assert.equal(B.R.tabs[B.R.active].name, 'c');
-  assert.equal(B.R.closed, null);
-  // Closing the open tab opens the one that takes its place; at the end, the last.
-  B.closeBenchTabs([2, 3]);
-  same(B.R.tabs.map((t) => t.name), ['a', 'b', 'e']);
-  assert.equal(B.R.tabs[B.R.active].name, 'e');
-  B.reopenClosedTabs();
-  B.R.active = 4;
-  B.closeBenchTabs([4]);
+  B.closeBenchTab(2);
   assert.equal(B.R.tabs[B.R.active].name, 'd');
-  B.reopenClosedTabs();
-  B.closeBenchTabs([2, 3]);
-  // Closing every tab leaves none, and Undo brings them all back.
-  B.closeBenchTabs([0, 1, 2]);
-  assert.equal(B.R.tabs.length, 0);
-  B.reopenClosedTabs();
-  same(B.R.tabs.map((t) => t.name), ['a', 'b', 'e']);
-  assert.equal(B.R.tabs[B.R.active].name, 'e');
+  B.reopenClosedTab();
+  assert.equal(B.R.tabs[B.R.active].name, 'c');
 }
 
 // The Bench editor always opens with the request line, and keeps it.

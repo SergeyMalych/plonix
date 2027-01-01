@@ -508,21 +508,6 @@ mark.hit { background: var(--warn-soft); color: inherit; outline: 1px solid var(
 .rtab .x { border: 0; background: none; color: var(--fg-3); padding: 0; font-size: 11px; width: 18px; height: 18px; border-radius: 4px; display: inline-grid; place-items: center; }
 .rtab:hover .x, .rtab.on .x { color: var(--fg-2); }
 .rtab .x:hover { color: var(--crit); background: var(--surface-2); }
-.rtabs .closetabs { margin-left: 2px; }
-.closequick { display: flex; flex-wrap: wrap; gap: 6px; }
-.closelist { display: flex; flex-direction: column; max-height: min(360px, 50vh); overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
-.mcard label.closerow { flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 400; color: var(--fg); cursor: pointer; border-bottom: 1px solid var(--line); min-width: 0; }
-.mcard label.closerow input { margin: 0; padding: 0; flex: none; width: auto; }
-.closerow:last-child { border-bottom: 0; }
-.closerow:hover { background: var(--surface-2); }
-.closerow.on .nm { font-weight: 600; }
-.closerow .tdot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--ok); }
-.closerow .tdot.warn { background: var(--warn); }
-.closerow .tdot.bad { background: var(--crit); }
-.closerow .tdot.none { visibility: hidden; }
-.closerow .nm { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
-.closerow .url { flex: 1 1 auto; min-width: 0; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; }
-.closerow .cnt { flex: 0 0 auto; color: var(--fg-3); font-size: 11px; }
 .toast.undo { display: flex; align-items: center; gap: 12px; }
 .toast.undo button { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; padding: 0; cursor: pointer; flex: 0 0 auto; }
 .rtab .cnt { font-size: 10.5px; font-weight: 600; color: var(--fg-3); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 0 6px; line-height: 15px; }
