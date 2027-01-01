@@ -155,6 +155,7 @@ const READ_ONLY: &[Capability] = &[
     cap("/api/tokens", "JSON web tokens seen in traffic, with what each says (never the token itself)", Group::Traffic),
     cap("/api/tokens/test", "The last token checks the user ran on a request", Group::Traffic),
     cap("/api/hidden", "Where a request can take hidden inputs, and the last search the user ran on it", Group::Traffic),
+    cap("/api/libraries", "JavaScript libraries in captured scripts, their versions and known issues", Group::Traffic),
     cap("/api/winapps/apps", "Running Windows apps", Group::Windows),
     cap("/api/winapps/checks", "Checks for a Windows app", Group::Windows),
     cap("/api/winapps/process", "What a Windows app is made of", Group::Windows),

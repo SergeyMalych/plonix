@@ -17,6 +17,7 @@ const VIEWS = {
   graphql: { label: 'GraphQL', ico: '◇', render: renderGraphql, tool: 'graphql' },
   saml: { label: 'SAML', ico: '✎', render: renderSaml, tool: 'saml' },
   tokens: { label: 'Tokens', ico: '⚷', render: renderTokens, tool: 'tokens' },
+  libraries: { label: 'Libraries', ico: '❒', render: renderLibraries, tool: 'libraries' },
   market: { label: 'Market', ico: '⬢', render: renderMarket },
   scans: { label: 'Scans', ico: '⌖', render: renderScans },
   programs: { label: 'Programs', ico: '◈', render: renderPrograms, tool: 'programs' },
@@ -34,7 +35,7 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs', 'more-checks', 'mobile'];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs', 'more-checks', 'libraries', 'mobile'];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
@@ -44,6 +45,7 @@ const TOOL_ASK = {
   saml: { label: 'SAML', what: 'decodes every SAML sign-on message in your traffic and checks how the app verifies their signatures' },
   tokens: { label: 'Tokens', what: 'decodes every JSON web token in your traffic, signs changed copies and checks how the app verifies them' },
   'hidden-inputs': { label: 'Hidden inputs', what: 'finds the query parameters, body fields, headers and cookies an endpoint reads although nothing sends them' },
+  libraries: { label: 'Libraries', what: 'names the JavaScript libraries in your captured scripts and the known issues of their versions' },
 };
 
 /** Makes sure the built-in tool a suggestion needs is on. If it is off, asks once and
@@ -90,7 +92,7 @@ const shownView = (key) => !!VIEWS[key] && !VIEWS[key].footer && (!VIEWS[key].to
 
 /** Screens that sit under "More tools" until opened, so a new project starts
  * with the everyday ones. The screen on show is never hidden. */
-const MORE_VIEWS = ['callbacks', 'scans', 'market', 'programs', 'rules', 'winapps', 'domain', 'mobile'];
+const MORE_VIEWS = ['callbacks', 'scans', 'libraries', 'market', 'programs', 'rules', 'winapps', 'domain', 'mobile'];
 /** GraphQL, SAML and Tokens join the everyday screens once the project has traffic for them. */
 const isMoreView = (key) => MORE_VIEWS.includes(key) || (['graphql', 'saml', 'tokens'].includes(key) && !(S.status && S.status[key]));
 /** All screens in the sidebar: chosen once, and always in the demo, whose tour visits each. */

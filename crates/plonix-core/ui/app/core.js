@@ -583,6 +583,14 @@ const TOUR_STEPS = [
     text: 'Every JSON web token in your traffic, decoded: whose it is and when it runs out. Edit a claim and sign it again, guess a weak secret here on your computer, or let Checks send changed copies and see which ones the app takes.',
   },
   {
+    view: 'libraries',
+    prep: () => (LB.sel = null),
+    target: ['#lbdetail .lbissues', '#lbdetail', '#main .view'],
+    title: 'Libraries',
+    test: 'libraries',
+    text: 'Every JavaScript library Plonix recognises in the scripts you captured, with its version and the known issues of that version, worst first. Nothing is sent: it reads what is already recorded.',
+  },
+  {
     view: 'callbacks',
     target: ['#main .view .cbinstall', '#main .view .toolbar', '#main .view'],
     title: 'Callbacks',
@@ -1753,6 +1761,33 @@ const TOUR_TESTS = {
       if (S.view === 'tokens') drawTokenDetail();
     },
   },
+  libraries: (() => {
+    let made = null;
+    return {
+      run: async (t) => {
+        const issue = await t.until(() => $('#lbdetail .lbissue'), 10000);
+        if (!issue) return 'No library with known issues here yet. Browse an app that loads scripts and look again.';
+        const l = LB.data.libraries.find((x) => lbKey(x) === LB.sel);
+        const btn = $('#lbfinding');
+        if (btn) {
+          await t.press(btn);
+          await t.wait(600);
+          const fs = await api('/api/findings').catch(() => null);
+          const f = fs && (fs.findings || fs).find && (fs.findings || fs).find((x) => x.title === `${lbName(l.name)} ${l.version} with known issues`);
+          made = f ? f.id : null;
+        }
+        t.ring(['#lbdetail .lbissues', '#lbdetail']);
+        const others = LB.data.libraries.filter((x) => x.issues.length && lbKey(x) !== LB.sel).map((x) => `${lbName(x.name)} ${x.version}`);
+        return `The shop serves ${lbName(l.name)} ${l.version}, with ${plural(l.issues.length, 'known issue')}${others.length ? ', and ' + andList(others) : ''}. It is now in Findings with the script attached.`;
+      },
+      undo: async () => {
+        if (made) await api('/api/findings/' + made, { method: 'DELETE' }).catch(() => {});
+        made = null;
+        refreshFindingsCount();
+        if (S.view === 'libraries') drawLibDetail();
+      },
+    };
+  })(),
   tidy: {
     run: async (t) => {
       const i = R.tabs.findIndex((x) => x.name === 'Order lookup');
