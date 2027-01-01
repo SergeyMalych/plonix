@@ -8,7 +8,7 @@
   --body: "Hanken Grotesk", -apple-system, "Helvetica Neue", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --wrap: 1180px;
-  color-scheme: light;
+  color-scheme: only light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
