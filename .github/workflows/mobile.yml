@@ -75,6 +75,9 @@ jobs:
           "$plonix" ui --no-open --json -p "Mobile demo" --api-port 7804
           cd scripts/mobile-demo
           node demo.mjs "$RUNNER_TEMP/pinned/pinned.apk" "$RUNNER_TEMP/shots" "$plonix"
+      - name: Screenshots as text
+        if: always()
+        run: for f in "$RUNNER_TEMP"/shots/*.png; do echo "SHOT-BEGIN $(basename "$f")"; base64 -w 0 "$f"; echo; echo "SHOT-END"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
