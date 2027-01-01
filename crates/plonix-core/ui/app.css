@@ -2675,3 +2675,29 @@ textarea.samlxml { background: var(--surface); }
 .mbphone summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 .mbphone ol { margin: 0; font-size: 12px; line-height: 1.5; }
 @media (max-width: 760px) { .mbsplit { grid-template-columns: 1fr; } }
+
+/* Sidebar order: drag a screen in the sidebar, or in Settings › Appearance › Sidebar order. */
+.nav button { position: relative; }
+.nav button .ngrip { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0; color: inherit; pointer-events: none; transition: opacity .12s; }
+.rail:not(.collapsed) .nav:not(.sorting) button[data-v]:hover .ngrip { opacity: .55; }
+.rail:not(.collapsed) .nav button[data-v]:hover .ct:not(.hot) { visibility: hidden; }
+.rail.collapsed .ngrip { display: none; }
+.sortghost { position: fixed; z-index: 1000; margin: 0; pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .28); transform: scale(1.03); opacity: .96; }
+.nav button.sortghost, .nav button.sortghost:hover { background: var(--accent); color: var(--accent-fg); }
+.navorder .norow.sortghost { background: var(--surface); }
+.sortghost .ngrip { opacity: .8; }
+.sorthole { opacity: .25; }
+.sorthole > * { visibility: hidden; }
+.nav button.sorthole, .navorder .norow.sorthole { background: transparent; outline: 2px dashed currentColor; outline-offset: -2px; opacity: .5; }
+html.grabbing, html.grabbing * { cursor: grabbing !important; user-select: none; }
+.navorder .nohead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.navorder .nolist { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; max-width: 360px; }
+.navorder .norow { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; border-radius: 7px; background: var(--surface); cursor: grab; user-select: none; touch-action: none; }
+.navorder .norow:hover { background: var(--surface-3, var(--line)); }
+.navorder .norow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.navorder .norow .nogrip { color: var(--fg-3); font-size: 13px; width: 12px; text-align: center; }
+.navorder .norow .ico { width: 18px; text-align: center; }
+.navorder .norow .nolbl { flex: 1; }
+.navorder .norow .nokey { color: var(--fg-3); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 24px; text-align: right; }
+.navorder .nosep { color: var(--fg-3); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 2px; padding: 4px 8px 2px; border-top: 1px dashed var(--line-2); }
+.nav.sorting button.navdiv { outline: 1px dashed currentColor; outline-offset: -3px; }

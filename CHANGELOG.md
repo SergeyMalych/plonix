@@ -4,7 +4,11 @@ What changed in each Plonix release. The newest release is at the top.
 
 ## [Unreleased]
 
-- Bench: the ✕ on each tab is easier to see, and closing a tab shows Undo for a few seconds in case it was a mistake.
+### Added
+- **Put the sidebar in your order.** Drag a screen up or down in the sidebar, and past **More tools** to move it in or out. Every project uses your order, new ones too, and ⌘1 to ⌘9 and the View menu follow it. **Settings › Appearance › Sidebar order** lists them all to drag, with **Reset** to go back. <!-- try: traffic -->
+
+### Changed
+- **Closing a Bench tab.** The ✕ on each tab is easier to see, and closing a tab shows **Undo** for a few seconds in case it was a mistake.
 
 ## [0.5.12] - 2027-01-01
 

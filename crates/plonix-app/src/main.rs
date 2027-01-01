@@ -21,6 +21,7 @@ mod crashes;
 mod local_network;
 mod text_size;
 mod updates;
+mod view_menu;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -57,18 +58,7 @@ fn windows() -> &'static Mutex<HashMap<String, String>> {
 /// Lets the UI adapt its wording when it runs inside the app.
 const INIT_SCRIPT: &str = "window.__PLONIX_APP__ = true;";
 
-/// Menu items that drive a project window: (id, label, accelerator, script).
-const VIEW_ITEMS: [(&str, &str, &str, &str); 9] = [
-    ("go-traffic", "Traffic", "CmdOrCtrl+1", "window.plonix && plonix.go('traffic')"),
-    ("go-bench", "Bench", "CmdOrCtrl+2", "window.plonix && plonix.go('bench')"),
-    ("go-scope", "Scope", "CmdOrCtrl+3", "window.plonix && plonix.go('scope')"),
-    ("go-map", "Map", "CmdOrCtrl+4", "window.plonix && plonix.go('map')"),
-    ("go-users", "Users", "CmdOrCtrl+5", "window.plonix && plonix.go('users')"),
-    ("go-access", "Access", "CmdOrCtrl+6", "window.plonix && plonix.go('access')"),
-    ("go-findings", "Findings", "CmdOrCtrl+7", "window.plonix && plonix.go('findings')"),
-    ("go-agents", "Agents", "CmdOrCtrl+8", "window.plonix && plonix.go('agents')"),
-    ("go-callbacks", "Callbacks", "CmdOrCtrl+9", "window.plonix && plonix.go('callbacks')"),
-];
+/// What menu items that drive a project window run there. View › ⌘1 to ⌘9 are in view_menu.rs.
 const OPEN_TARGET_SCRIPT: &str = "window.plonix && plonix.openTarget()";
 const TO_BENCH_SCRIPT: &str = "window.plonix && plonix.toBench && plonix.toBench()";
 const TOGGLE_SIDEBAR_SCRIPT: &str = "window.plonix && plonix.toggleSidebar()";
@@ -126,6 +116,7 @@ fn main() {
                 let (text_handle, text_home) = (app.handle().clone(), home.clone());
                 std::thread::Builder::new().name("plonix-icon".into()).spawn(move || app_icon::follow(handle, home))?;
                 std::thread::Builder::new().name("plonix-text".into()).spawn(move || text_size::follow(text_handle, text_home))?;
+                std::thread::Builder::new().name("plonix-view-menu".into()).spawn(view_menu::follow)?;
             }
             // A report from last time is asked about first, then updates.
             let handle = app.handle().clone();
@@ -532,8 +523,9 @@ fn on_menu(app: &AppHandle, id: &str) {
                 "to-bench" => Some(TO_BENCH_SCRIPT),
                 "import-har" => Some(IMPORT_HAR_SCRIPT),
                 "export-har" => Some(EXPORT_HAR_SCRIPT),
-                _ => VIEW_ITEMS.iter().find(|(item, ..)| *item == id).map(|(.., script)| *script),
+                _ => None,
             };
+            let script = script.map(str::to_string).or_else(|| view_menu::script(id));
             if let (Some(script), Some(w)) = (script, win.filter(|_| in_project)) {
                 let _ = w.eval(script);
             }
@@ -605,10 +597,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     add_feedback_items(app, &menu)?;
 
     let view = find_or_add_submenu(app, &menu, "View", 3)?;
-    let mut items: Vec<MenuItem<Wry>> = Vec::new();
-    for (id, label, accel, _) in VIEW_ITEMS {
-        items.push(MenuItem::with_id(app, id, label, true, Some(accel))?);
-    }
+    let items = view_menu::items(app)?;
     // A menu has one item to a row, so text size reads − 100% + top to bottom.
     let smaller = MenuItem::with_id(app, text_size::SMALLER_ID, "\u{2212}", true, Some("CmdOrCtrl+-"))?;
     let actual = text_size::size_item(app)?;
