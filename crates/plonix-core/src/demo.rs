@@ -128,15 +128,31 @@ fn b64url(s: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s)
 }
 
-/// A signed-looking token for the demo shopper. The signature is filler.
+/// The shared secret the made-up API signs shopper tokens with: weak enough
+/// that the Tokens screen's offline guess finds it.
+const JWT_SECRET: &str = "brightcart-secret";
+
+/// The demo shopper's token, really signed with [`JWT_SECRET`].
 fn jwt(now: i64) -> String {
     let iat = now / 1000 - 3000;
-    format!(
-        "{}.{}.{}",
+    let data = format!(
+        "{}.{}",
         b64url(r#"{"alg":"HS256","typ":"JWT","kid":"web-2026-09"}"#),
         b64url(&format!(r#"{{"sub":"usr_8f2c41","email":"maya.lopez@mail.example","role":"customer","scope":"orders:read profile:write","iat":{iat},"exp":{}}}"#, iat + 3600)),
-        "3q2-7wAAvu8kM1n0dXN0LWEtZGVtby1zaWduYXR1cmU",
-    )
+    );
+    let sig = ring::hmac::sign(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, JWT_SECRET.as_bytes()), data.as_bytes());
+    format!("{data}.{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig.as_ref()))
+}
+
+/// How the order API reads a bearer token: it must be HS256, signed with
+/// [`JWT_SECRET`]. It never looks at `exp`, the flaw the Tokens checks find.
+fn shopper_token_ok(auth: &str) -> bool {
+    let tok = auth.strip_prefix("Bearer ").unwrap_or(auth).trim();
+    let Some((data, sig)) = tok.rsplit_once('.') else { return false };
+    let head = data.split('.').next().and_then(|h| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(h).ok());
+    let alg = head.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v["alg"].as_str().map(str::to_string));
+    let Ok(sig) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(sig) else { return false };
+    alg.as_deref() == Some("HS256") && ring::hmac::verify(&ring::hmac::Key::new(ring::hmac::HMAC_SHA256, JWT_SECRET.as_bytes()), data.as_bytes(), &sig).is_ok()
 }
 
 /// The account an old administrator token in the saved users belongs to.
@@ -225,7 +241,12 @@ fn www(req: &OutboundRequest, path: &str, query: &str) -> Option<InboundResponse
     let param = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('=')).map(crate::insight::percent_decode);
     match path {
         "/search" => {
-            let q = param("q").unwrap_or_default();
+            let mut q = param("q").unwrap_or_default();
+            // The results heading goes through a template engine with the
+            // words in it, so an expression in the search is worked out.
+            static EXPR: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+            let expr = EXPR.get_or_init(|| regex::Regex::new(r"\{\{\s*(\d{1,6})\s*\*\s*(\d{1,6})\s*\}\}").unwrap());
+            q = expr.replace_all(&q, |c: &regex::Captures| (c[1].parse::<u64>().unwrap_or(0) * c[2].parse::<u64>().unwrap_or(0)).to_string()).into_owned();
             Some(inbound(req, 200, "text/html; charset=utf-8", format!("<!doctype html><title>Search · Brightcart</title><h2>Results for {q}</h2><p>Nothing else matches {q}.</p>")))
         }
         "/login" if has_session(&req.headers) => {
@@ -268,6 +289,10 @@ fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -
         // (the finding the demo is built around). Ids outside the demo range
         // are not found, so a run shows a mix of hits and misses.
         if let Some(rest) = path.strip_prefix("/v1/orders/") {
+            // A bearer token, when sent, has to be one the API signed.
+            if auth.starts_with("Bearer eyJ") && !shopper_token_ok(auth) {
+                return (401, json, json!({ "error": "invalid_token", "message": "signature does not match" }).to_string());
+            }
             if let Ok(id) = rest.parse::<i64>() {
                 return match order_value(id) {
                     Some(v) => (200, json, serde_json::to_string_pretty(&v).unwrap_or_default()),
@@ -310,6 +335,14 @@ fn route(method: &str, host: &str, path: &str, query: &str, headers: &Headers) -
         if method == "GET" && path.starts_with("/v1/products") && query.split('&').any(|p| p.split('=').next() == Some("debug")) {
             let debug = json!({ "db": "products-replica-2.internal", "query_ms": 14, "cache": "miss", "build": "2026.09.3-rc1", "feature_flags": ["new-checkout", "bulk-pricing"] });
             return (200, json, json!({ "ok": true, "path": path, "debug": debug }).to_string());
+        }
+        // It also builds its paging links from X-Forwarded-Host when a proxy
+        // sends one, so Hidden inputs has a header to find.
+        if method == "GET" && path.starts_with("/v1/products") {
+            if let Some((_, fwd)) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-forwarded-host")) {
+                let fwd: String = fwd.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')).take(80).collect();
+                return (200, json, json!({ "ok": true, "path": path, "next": format!("https://{fwd}{path}?page=2") }).to_string());
+            }
         }
         if method == "GET" {
             // The catalog is public; everything else wants a session. So the
@@ -1338,6 +1371,12 @@ mod tests {
         assert_eq!(standing[2].probe.as_ref().map(|p| p.path.as_str()), Some("/v1/me"), "Ari can be checked against who-am-I");
         let ari = users[2].request_headers("api.brightcart.example", "/v1/me", now);
         assert_eq!(route("GET", API, "/v1/me", "", &ari).0, 401, "the expired token is turned away");
+        // The order API checks the shopper token's signature, not its expiry.
+        let maya: Headers = vec![("Authorization".into(), format!("Bearer {}", jwt(now_ms())))];
+        assert_eq!(route("GET", API, "/v1/orders/1042", "", &maya).0, 200);
+        let forged: Headers = vec![("Authorization".into(), format!("Bearer {}", unsigned_admin_jwt(now_ms())))];
+        assert_eq!(route("GET", API, "/v1/orders/1042", "", &forged).0, 401);
+        assert_eq!(crate::tokens::guess_secret(&jwt(now_ms()), &crate::tokens::words_from_host(API)).as_deref(), Some(JWT_SECRET));
         let named = crate::filterpack::FilterLibrary::at(&home.root.join("filters")).load();
         let tour = store.view_state("filter_tour").unwrap().unwrap();
         for v in tour["views"].as_array().unwrap() {

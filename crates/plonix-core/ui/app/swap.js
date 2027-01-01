@@ -12,6 +12,7 @@ const usesUrl = (method) => URL_METHODS.includes((method || 'GET').trim().toUppe
 const SWAP_FMT_KEY = 'plonix.bench.bodyFormat';
 const FORM_TYPE = 'application/x-www-form-urlencoded';
 const JSON_TYPE = 'application/json';
+const XML_TYPE = 'application/xml';
 
 /** Percent-decodes one query or form part; a bad escape stays as typed. */
 function qsDecode(s) {
@@ -85,8 +86,109 @@ function bodyKind(ct, body) {
       return c.includes('json') ? 'badjson' : 'other';
     }
   }
+  if (/xml/.test(c) || (!c && /^<[?a-zA-Z!]/.test(b))) return xmlDoc(b) ? 'xml' : c.includes('xml') ? 'badxml' : 'other';
   if (!c && /^[^\s=&]+(=[^\s&]*)?(&[^\s=&]+(=[^\s&]*)?)*$/.test(b)) return 'form';
   return 'other';
+}
+
+/** The body read as XML elements, or null when it is not well formed:
+ * { tag, kids: [...], text } for each element. Attributes are skipped; a
+ * DOCTYPE is refused, so nothing in the editor ever expands an entity. */
+function xmlDoc(text) {
+  const t = String(text);
+  let i = 0;
+  const ent = (x) => x.replace(/&(lt|gt|amp|quot|apos|#x[0-9a-f]+|#\d+);/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k[0] === '#') return String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+    return { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[k];
+  });
+  const skip = () => {
+    for (;;) {
+      while (/\s/.test(t[i] || '')) i++;
+      if (t.startsWith('<?', i)) i = t.indexOf('?>', i) + 2;
+      else if (t.startsWith('<!--', i)) i = t.indexOf('-->', i) + 3;
+      else return;
+      if (i < 2) return (i = -1);
+    }
+  };
+  const el = () => {
+    const m = /^<([A-Za-z_][\w.:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/.exec(t.slice(i));
+    if (!m) return null;
+    i += m[0].length;
+    const node = { tag: m[1], kids: [], text: '' };
+    if (m[3]) return node;
+    for (;;) {
+      if (i >= t.length) return null;
+      if (t.startsWith('</', i)) {
+        const c = /^<\/([A-Za-z_][\w.:-]*)\s*>/.exec(t.slice(i));
+        if (!c || c[1] !== node.tag) return null;
+        i += c[0].length;
+        return node;
+      }
+      if (t.startsWith('<![CDATA[', i)) {
+        const e = t.indexOf(']]>', i);
+        if (e < 0) return null;
+        node.text += t.slice(i + 9, e);
+        i = e + 3;
+      } else if (t.startsWith('<!--', i)) {
+        const e = t.indexOf('-->', i);
+        if (e < 0) return null;
+        i = e + 3;
+      } else if (t[i] === '<') {
+        const k = el();
+        if (!k) return null;
+        node.kids.push(k);
+      } else {
+        const e = t.indexOf('<', i);
+        node.text += ent(t.slice(i, e < 0 ? t.length : e));
+        i = e < 0 ? t.length : e;
+      }
+    }
+  };
+  skip();
+  if (i < 0 || t.startsWith('<!', i)) return null;
+  const root = el();
+  if (!root) return null;
+  skip();
+  return i === t.length ? root : null;
+}
+
+/** An XML body's values as flat pairs: each element with no child elements, by its path below the root as a[b]. */
+function xmlPairs(text) {
+  const root = xmlDoc(text);
+  const out = [];
+  const walk = (el, prefix) => {
+    if (!el.kids.length) return out.push([prefix || el.tag, el.text]);
+    for (const k of el.kids) walk(k, prefix ? `${prefix}[${k.tag}]` : k.tag);
+  };
+  walk(root, '');
+  return { root: root.tag, pairs: out };
+}
+
+/** A name that can be an XML element: anything else becomes _ so the document stays well formed. */
+const xmlName = (k) => {
+  const n = String(k).replace(/[^A-Za-z0-9_.-]/g, '_');
+  return /^[A-Za-z_]/.test(n) ? n : '_' + n;
+};
+const xmlText = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Decoded pairs as an XML document; a[b] nests, a name given twice repeats the element. */
+function pairsXml(pairs, root) {
+  const tree = [];
+  const child = (list, name) => {
+    let n = list.find((x) => x.name === name && x.kids);
+    if (!n) list.push((n = { name, kids: [] }));
+    return n.kids;
+  };
+  for (const [k, v] of pairs) {
+    const path = String(k).split(/\[|\]\[|\]$/).filter((x) => x !== '');
+    let list = tree;
+    for (const step of path.slice(0, -1)) list = child(list, step);
+    list.push({ name: path[path.length - 1] || k, value: v == null ? '' : v });
+  }
+  const draw = (list) => list.map((n) => `<${xmlName(n.name)}>${n.kids ? draw(n.kids) : xmlText(n.value)}</${xmlName(n.name)}>`).join('');
+  const r = xmlName(root || 'root');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<${r}>${draw(tree)}</${r}>`;
 }
 
 /** A JSON value as flat decoded pairs: nested keys as a[b], arrays of plain values as repeated keys. */
@@ -149,8 +251,13 @@ function bodyPairs(ct, body) {
     if (!r) return { error: 'The multipart body has no boundary in its Content-Type, so its fields cannot be read.' };
     return { kind, pairs: r.pairs, files: r.files };
   }
+  if (kind === 'xml') {
+    const r = xmlPairs(body);
+    return { kind, pairs: r.pairs, root: r.root };
+  }
+  if (kind === 'badxml') return { error: 'The body is not well-formed XML yet. Fix it first, then move its parameters.' };
   if (kind === 'badjson') return { error: 'The body is not valid JSON yet. Fix it first, then move its parameters.' };
-  return { error: 'The body is not form fields or JSON, so it cannot move into the URL. Change the method in the box instead.' };
+  return { error: 'The body is not form fields, JSON or XML, so it cannot move into the URL. Change the method in the box instead.' };
 }
 
 const plainReq = (r) => ({ method: (r.method || 'GET').trim().toUpperCase() || 'GET', url: r.url || '', raw: r.raw || '' });
@@ -183,11 +290,16 @@ function swapParams(tab, to) {
     note = enc.length ? `Moved ${moved(enc.length)} into the URL.` : 'Switched to GET. The body was empty.';
     if (fromBody.files) note += ` ${fromBody.files} file${fromBody.files === 1 ? '' : 's'} could not go into a URL and ${fromBody.files === 1 ? 'was' : 'were'} left out.`;
   } else {
-    const fmt = to === 'json' ? 'json' : 'form';
+    const fmt = to === 'json' || to === 'xml' ? to : 'form';
     const fromBack = fromBody.kind === 'empty' ? null : fromBody.kind;
-    if (fromBody.kind === fmt && !fromUrl.length && !usesUrl(cur.method)) return { error: `The body is already ${fmt === 'json' ? 'JSON' : 'a form'}.` };
+    const fmtName = { json: 'JSON', xml: 'XML', form: 'a form' }[fmt];
+    if (fromBody.kind === fmt && !fromUrl.length && !usesUrl(cur.method)) return { error: `The body is already ${fmtName}.` };
     let text;
-    if (fmt === 'form') {
+    if (fmt === 'xml') {
+      const old = fromBody.kind === 'json' ? jsonPairs(JSON.parse(body), '', []) : fromBody.pairs.map(([k, v]) => [k, v == null ? '' : v]);
+      const all = [...old, ...fromUrl.map(([k, v]) => [qsDecode(k), v == null ? '' : qsDecode(v)])];
+      text = all.length || fromBody.kind !== 'empty' ? pairsXml(all, fromBody.root) : '';
+    } else if (fmt === 'form') {
       // Form fields stay byte for byte as they were written in the URL.
       const old = fromBody.kind === 'form' ? qsPairs(body.trim()) : fromBody.pairs.map(([k, v]) => [qsEncode(k), v == null ? null : qsEncode(v)]);
       text = qsJoin([...old, ...fromUrl]);
@@ -202,25 +314,26 @@ function swapParams(tab, to) {
       text = Object.keys(old).length || fromBody.kind !== 'empty' ? JSON.stringify(old) : '';
     }
     let hdrs = lines;
-    const keepCt = fmt === 'json' ? /json/i.test(ct) : /x-www-form-urlencoded/i.test(ct);
-    if (!keepCt) hdrs = setHeader(hdrs, 'content-type', fmt === 'json' ? JSON_TYPE : FORM_TYPE);
+    const keepCt = fmt === 'json' ? /json/i.test(ct) : fmt === 'xml' ? /xml/i.test(ct) : /x-www-form-urlencoded/i.test(ct);
+    if (!keepCt) hdrs = setHeader(hdrs, 'content-type', { json: JSON_TYPE, xml: XML_TYPE, form: FORM_TYPE }[fmt]);
     if (headerOf(hdrs, 'content-length')) hdrs = setHeader(hdrs, 'content-length', String(new TextEncoder().encode(withoutMarks(text)).length));
     req = { method: usesUrl(cur.method) ? 'POST' : cur.method, url: base + hash, raw: rawJoin(hdrs, text) };
-    const label = fmt === 'json' ? 'a JSON body' : 'a form body';
+    const label = { json: 'a JSON body', xml: 'an XML body', form: 'a form body' }[fmt];
     if (fromUrl.length) note = `Moved ${moved(fromUrl.length)} into ${label}.`;
     else if (fromBody.kind !== 'empty' && fromBody.kind !== fmt) note = `The body is now ${label}.`;
     else note = `Switched to ${req.method}. The URL had no parameters to move.`;
     return { req, note, swap: { from: cur, to: req, back: usesUrl(cur.method) ? 'get' : fromBack } };
   }
-  return { req, note, swap: { from: cur, to: req, back: fromBody.kind === 'json' ? 'json' : 'form' } };
+  return { req, note, swap: { from: cur, to: req, back: fromBody.kind === 'json' || fromBody.kind === 'xml' ? fromBody.kind : 'form' } };
 }
 
 /** Which way the main button goes for this request, and in what body format. */
 function swapTarget(tab) {
   if (!usesUrl(tab.method)) return 'get';
   const s = tab.swap;
-  if (s && sameSwapReq(plainReq(tab), s.to) && (s.back === 'json' || s.back === 'form')) return s.back;
-  return store(SWAP_FMT_KEY) === 'json' ? 'json' : 'form';
+  if (s && sameSwapReq(plainReq(tab), s.to) && ['json', 'form', 'xml'].includes(s.back)) return s.back;
+  const pref = store(SWAP_FMT_KEY);
+  return pref === 'json' || (pref === 'xml' && toolOn('body-formats')) ? pref : 'form';
 }
 
 /** Applies a move to the open tab and redraws the Bench. */
@@ -251,7 +364,7 @@ function swapControl(tab, main) {
       id: 'swapbtn',
       title: goGet
         ? `Switch to GET: move the body's parameters into the URL  (${SWAP_KEY_HINT()})`
-        : `Switch to POST: move the URL's parameters into ${to === 'json' ? 'a JSON' : 'a form'} body  (${SWAP_KEY_HINT()})`,
+        : `Switch to POST: move the URL's parameters into ${{ json: 'a JSON', xml: 'an XML', form: 'a form' }[to]} body  (${SWAP_KEY_HINT()})`,
       'aria-label': goGet ? 'Move parameters into the URL' : 'Move parameters into the body',
       onclick: () => applySwap(tab, main, to),
     },
@@ -281,6 +394,9 @@ function swapMenu(tab, main, anchor) {
     { class: 'ctxmenu fbmenu swapmenu', role: 'menu', 'aria-label': 'Move parameters' },
     onUrl || query || kind !== 'form' ? item('form', `${post} with a form body`, fsample + '  ·  ' + FORM_TYPE, !onUrl && kind === 'form') : null,
     onUrl || query || kind !== 'json' ? item('json', `${post} with a JSON body`, jsample + '  ·  ' + JSON_TYPE, !onUrl && kind === 'json') : null,
+    toolOn('body-formats') && (onUrl || query || kind !== 'xml')
+      ? item('xml', `${post} with an XML body`, (sample.length ? pairsXml(sample.map(([k, v]) => [qsDecode(k), v == null ? '' : qsDecode(v)])) : '<root><name>value</name></root>').replace(/^<\?xml[^>]*>\n/, '') + '  ·  ' + XML_TYPE, !onUrl && kind === 'xml')
+      : null,
     onUrl ? null : item('get', 'GET with a query string', '?' + (kind === 'empty' || kind === 'other' ? 'name=value' : 'the body’s fields'), false),
     h('div', { class: 'msep' }),
     h('div', { class: 'mnote', text: `Content-Type follows the body. Press ⇄ again to move them back exactly as they were. ${SWAP_KEY_HINT()} does the same from the keyboard.` }),
