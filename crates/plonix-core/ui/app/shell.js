@@ -35,13 +35,14 @@ const extsThat = (kind) => Object.entries((S.status && S.status.extensions) || {
 /** Whether a built-in tool has been switched on from the Market. */
 const toolOn = (id) => !!(S.status && ((S.status.tools && S.status.tools.includes(id)) || (S.status.demo && DEMO_TOOLS.includes(id))));
 /** Tools the demo project shows without installing them, so its walkthrough can stop on them. */
-const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs', 'more-checks', 'libraries', 'race', 'mobile'];
+const DEMO_TOOLS = ['saved-users', 'access-check', 'programs', 'graphql', 'saml', 'tokens', ...(ON_WINDOWS ? ['windows-apps', 'domain'] : []), 'hidden-inputs', 'more-checks', 'libraries', 'race', 'smuggling', 'mobile'];
 
 /** What a suggestion says when the built-in tool it needs is still off. */
 const TOOL_ASK = {
   'saved-users': { label: 'Saved users', what: 'keeps each user’s cookies and tokens, so the Bench, Scans and your browser can send as them' },
   'access-check': { label: 'Access check', what: 'replays a request as each saved user and once signed out, and lines up who got what' },
   graphql: { label: 'GraphQL', what: 'lists every GraphQL operation in your traffic with the schema behind it, and autocompletes queries on the Bench' },
+  smuggling: { label: 'Request smuggling', what: 'times probes whose length headers disagree, to find front and back ends that read a request differently' },
   race: { label: 'Send together', what: 'sends copies of a Bench request that arrive at the same moment, to find limits that can be passed more than once' },
   saml: { label: 'SAML', what: 'decodes every SAML sign-on message in your traffic and checks how the app verifies their signatures' },
   tokens: { label: 'Tokens', what: 'decodes every JSON web token in your traffic, signs changed copies and checks how the app verifies them' },

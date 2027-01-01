@@ -71,6 +71,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/more-checks.json", include_str!("../../../store/tools/more-checks.json")),
     ("tools/libraries.json", include_str!("../../../store/tools/libraries.json")),
     ("tools/race.json", include_str!("../../../store/tools/race.json")),
+    ("tools/smuggling.json", include_str!("../../../store/tools/smuggling.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/mobile.json", include_str!("../../../store/tools/mobile.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
@@ -197,6 +198,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds Send together beside Send on the Bench. Pick 5, 10, 20 or 30 copies: each opens its own connection and sends all but its last byte, then every last byte leaves at once, so the server reads them at the same moment.",
             "That finds limits checked before they are stored: a gift card redeemed twice, a coupon used more than once, a vote counted twice. The answers come back grouped by status and size, so the odd one out stands out, and each is kept in the tab's history and in Traffic.",
             "Copies go only to hosts in scope, and never to a program that asks for paced requests.",
+        ],
+    ),
+    (
+        "tools/smuggling.json",
+        &[
+            "Adds Check request smuggling to the right-click menu in Traffic. It sends a plain copy of the request, then probes whose Content-Length and Transfer-Encoding disagree, with Transfer-Encoding written four ways.",
+            "When a front end and the server behind it read the length differently, a probe leaves the server waiting for bytes that never come. The wait shows: no answer in time, or a gateway that gives up, while the plain copy answers at once. A probe that waits is sent again to confirm.",
+            "Detection only: nothing is smuggled. The riskier TE.CL probe is sent only after CL.TE was answered at once, and every request goes only to hosts in scope, at the program's pace, and shows in Traffic.",
         ],
     ),
     (

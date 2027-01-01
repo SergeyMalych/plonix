@@ -222,6 +222,9 @@ fn respond(req: &OutboundRequest) -> Option<InboundResponse> {
         page.headers.extend(extra);
         return Some(page);
     }
+    if req.host == WWW && req.method == "POST" && front_end_leaves_back_end_waiting(&req.headers, &req.body) {
+        return Some(inbound(req, 504, "text/html", "<h1>504 Gateway Time-out</h1>".into()));
+    }
     if req.host == WWW {
         if let Some(page) = www(req, path, query) {
             return Some(page);
@@ -232,6 +235,32 @@ fn respond(req: &OutboundRequest) -> Option<InboundResponse> {
     }
     let (status, mime, body) = route(&req.method, &req.host, path, query, &req.headers);
     Some(inbound(req, status, mime, body))
+}
+
+/// The shop's front end forwards as many bytes as Content-Length says; the
+/// server behind it reads chunks when Transfer-Encoding asks for them. A
+/// body cut short in the middle of a chunk leaves that server waiting, and
+/// the front end gives up with a 504: the smuggling check's CL.TE finding.
+fn front_end_leaves_back_end_waiting(headers: &Headers, body: &[u8]) -> bool {
+    let header = |n: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.trim().to_ascii_lowercase());
+    let (Some(cl), Some(te)) = (header("content-length"), header("transfer-encoding")) else { return false };
+    let Ok(cl) = cl.parse::<usize>() else { return false };
+    if !te.starts_with("chunked") || cl > body.len() {
+        return false;
+    }
+    // What the back end gets, read as chunks: does it end?
+    let mut rest = &body[..cl];
+    loop {
+        let Some(i) = rest.windows(2).position(|w| w == b"\r\n") else { return true };
+        let Ok(size) = usize::from_str_radix(String::from_utf8_lossy(&rest[..i]).trim(), 16) else { return false };
+        if size == 0 {
+            return false;
+        }
+        if rest.len() < i + 2 + size + 2 {
+            return true;
+        }
+        rest = &rest[i + 2 + size + 2..];
+    }
 }
 
 /// The shop's own pages, live: search writes the words back into the page as
