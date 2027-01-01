@@ -124,6 +124,25 @@ Runs tactics against discovered targets. For each target:
 4. evaluate responses into findings, recorded with evidence and the exact
    requests/responses so every finding is reproducible.
 
+### More checks
+
+**More checks** is a tool from the [Market](market.md) (under **Tools**) that comes switched on. It adds twelve active checks to **Thorough** scans. Each one tries every query parameter an endpoint already takes (up to six), one at a time, with the others left as captured:
+
+| Check | What gives it away |
+| --- | --- |
+| Template expression | `{{1337*7331}}` and other template syntax comes back as `9801547` |
+| Code expression | a quoted `+(1337*7331)+` comes back calculated |
+| Shell | a harmless `expr 1337 \* 7331` comes back calculated |
+| File path (Unix, Windows) | walking up folders shows `/etc/passwd` or `win.ini` |
+| Database error | a quote makes the response quote a database syntax error |
+| Header splitting | line breaks come back as a new response header |
+| Redirect | a redirect to another site follows the value |
+| Unencoded markup | HTML comes back in an HTML page as sent |
+| Edge side includes | an include comment vanishes from the text around it |
+| Forwarded host (2) | an `X-Forwarded-Host` value lands in the page or in a redirect |
+
+Every probe is harmless: arithmetic whose answer has to come back, a file read, or a marker. Each finding carries the request that showed it. Remove the tool in the Market to take the checks out of Scans.
+
 ## Signature packages
 
 Active-scan content lives in **signature packages**, an extension of the
