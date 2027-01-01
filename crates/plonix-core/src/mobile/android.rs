@@ -112,22 +112,43 @@ fn set_root(serial: &str, r: Option<Root>) {
 
 /// Finds out (and remembers) how to be root on a device, asking adb for a
 /// root shell where the device allows it.
+/// Waits until adb sees the device as online. Right after boot, and after
+/// `adb root` restarts adbd, it drops to offline for a few seconds.
+pub fn wait_online(adb: &Adb, serial: &str, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    loop {
+        let state = adb.run(Some(serial), &["get-state"], SHORT).map(|o| o.text().trim().to_string()).unwrap_or_default();
+        if state == "device" {
+            return true;
+        }
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(700));
+    }
+}
+
 pub fn get_root(adb: &Adb, serial: &str) -> Result<Option<Root>> {
     let uid = |adb: &Adb| adb.shell(serial, "id -u", SHORT).map(|o| o.text().trim().to_string()).unwrap_or_default();
+    wait_online(adb, serial, Duration::from_secs(60));
     if uid(adb) == "0" {
         set_root(serial, Some(Root::Adb));
         return Ok(Some(Root::Adb));
     }
-    let o = adb.run(Some(serial), &["root"], SHORT)?;
-    if o.ok && !o.text().contains("cannot run as root") {
-        let _ = adb.run(Some(serial), &["wait-for-device"], Duration::from_secs(60));
-        let deadline = Instant::now() + Duration::from_secs(20);
+    for _ in 0..3 {
+        let o = adb.run(Some(serial), &["root"], SHORT)?;
+        let said = format!("{} {}", o.text(), o.err);
+        if said.contains("cannot run as root") {
+            break;
+        }
+        let deadline = Instant::now() + Duration::from_secs(40);
         while Instant::now() < deadline {
+            wait_online(adb, serial, Duration::from_secs(20));
             if uid(adb) == "0" {
                 set_root(serial, Some(Root::Adb));
                 return Ok(Some(Root::Adb));
             }
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_millis(700));
         }
     }
     let su = adb.shell(serial, "su -c 'id -u' 2>/dev/null || su 0 id -u 2>/dev/null", SHORT).map(|o| o.text()).unwrap_or_default();
@@ -328,6 +349,7 @@ pub fn proxy_on(adb: &Adb, serial: &str, proxy: &str) -> Result<String> {
     let port = proxy_port(proxy)?;
     let p = port.to_string();
     let spec = format!("tcp:{p}");
+    wait_online(adb, serial, Duration::from_secs(30));
     let o = adb.run(Some(serial), &["reverse", &spec, &spec], SHORT)?;
     if !o.ok {
         bail!("adb reverse: {}", o.why());
@@ -443,6 +465,7 @@ pub fn start_plonix(home: &Home, ca_pem: &str, proxy: &str, steps: &Steps) -> Re
         // The emulator keeps running on its own, after this job and after Plonix.
         drop(child);
     }
+    wait_online(&adb, sdk::SERIAL, Duration::from_secs(60));
     steps.set("boot", "Start the emulator", "ok", format!("Android {}", axml::android_name(sdk::API)));
     prepare(home, sdk::SERIAL, ca_pem, proxy, steps)
 }
