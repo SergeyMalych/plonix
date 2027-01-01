@@ -338,12 +338,101 @@ function colorEditor(editor) {
 }
 
 function closeBenchTab(i) {
-  R.tabs.splice(i, 1);
-  // Closing a tab left of the open one keeps the same experiment open.
-  R.active = Math.max(0, Math.min(i < R.active ? R.active - 1 : R.active, R.tabs.length - 1));
+  closeBenchTabs([i]);
+}
+
+/** Closes the tabs at `idxs`, keeping them a while so Undo can put them back
+ * where they were. The open tab stays open if it is not one of them. */
+function closeBenchTabs(idxs) {
+  const gone = [...new Set(idxs)].filter((i) => R.tabs[i]).sort((a, b) => a - b);
+  if (!gone.length) return;
+  const open = R.tabs[R.active];
+  const at = R.active;
+  R.closed = { tabs: gone.map((i) => ({ i, tab: R.tabs[i] })), open };
+  for (const i of [...gone].reverse()) R.tabs.splice(i, 1);
+  const still = R.tabs.indexOf(open);
+  // Otherwise the tab that now stands where the open one was, as in a browser.
+  R.active = still >= 0 ? still : Math.max(0, Math.min(at - gone.filter((i) => i < at).length, R.tabs.length - 1));
   saveBench();
-  renderBench($('#main'));
+  if (S.view === 'bench') renderBench($('#main'));
   updateChrome();
+  const one = gone.length === 1;
+  const sends = R.closed.tabs.reduce((n, c) => n + ((c.tab.history || []).length), 0);
+  undoToast(
+    (one ? `Closed ${R.closed.tabs[0].tab.name}` : `Closed ${gone.length} tabs`) + (sends ? ` and ${sends} send${sends === 1 ? '' : 's'} in ${one ? 'it' : 'them'}.` : '.'),
+    reopenClosedTabs,
+  );
+}
+
+/** Puts the last closed tabs back where they were. */
+function reopenClosedTabs() {
+  const c = R.closed;
+  if (!c) return;
+  R.closed = null;
+  for (const t of document.querySelectorAll('.toast.undo')) t.remove();
+  for (const { i, tab } of c.tabs) R.tabs.splice(Math.min(i, R.tabs.length), 0, tab);
+  const back = R.tabs.indexOf(c.open);
+  if (back >= 0) R.active = back;
+  saveBench();
+  if (S.view === 'bench') renderBench($('#main'));
+  updateChrome();
+  toast(c.tabs.length === 1 ? 'The tab is back.' : `${c.tabs.length} tabs are back.`, 'ok');
+}
+
+/** A toast with an Undo button that stays a little longer than usual. */
+function undoToast(msg, undo) {
+  for (const t of document.querySelectorAll('.toast.undo')) t.remove();
+  let box = $('.toasts');
+  if (!box) document.body.append((box = h('div', { class: 'toasts' })));
+  const t = h('div', { class: 'toast undo' }, h('span', { text: msg }), h('button', { text: 'Undo', onclick: () => (t.remove(), undo()) }));
+  box.append(t);
+  setTimeout(() => t.remove(), 8000);
+}
+
+/** Tabs with nothing sent yet: an experiment that never started. */
+function unsentTabs() {
+  return R.tabs.map((t, i) => (t.history && t.history.length ? -1 : i)).filter((i) => i >= 0);
+}
+
+/** Pick which tabs to close, several at once. */
+function closeTabsPicker() {
+  if (!R.tabs.length) return;
+  const picked = new Set();
+  const count = h('span', { class: 'hint' });
+  const go = h('button', { class: 'btn primary', onclick: () => (closeModal(), closeBenchTabs([...picked])) });
+  const boxes = [];
+  const sync = () => {
+    boxes.forEach((b, i) => (b.checked = picked.has(i)));
+    go.disabled = !picked.size;
+    go.textContent = picked.size === 1 ? 'Close 1 tab' : `Close ${picked.size || ''} tabs`.replace('  ', ' ');
+    count.textContent = `${picked.size} of ${R.tabs.length} picked`;
+  };
+  const pickOnly = (idxs) => (picked.clear(), idxs.forEach((i) => picked.add(i)), sync());
+  const rows = R.tabs.map((t, i) => {
+    const b = h('input', { type: 'checkbox', onchange: () => (b.checked ? picked.add(i) : picked.delete(i), sync()) });
+    boxes.push(b);
+    const n = (t.history || []).length;
+    return h(
+      'label',
+      { class: 'closerow' + (i === R.active ? ' on' : '') },
+      b,
+      tabDot(t) || h('span', { class: 'tdot none' }),
+      h('span', { class: 'nm', text: t.name }),
+      h('span', { class: 'url', text: (t.url || '').replace(/^[a-z]+:\/\//i, '') }),
+      h('span', { class: 'cnt', text: n ? `${n} send${n === 1 ? '' : 's'}` : 'not sent' }),
+    );
+  });
+  const quick = (label, idxs) => h('button', { class: 'btn sm', text: label, disabled: !idxs.length && label !== 'None', onclick: () => pickOnly(idxs) });
+  const all = R.tabs.map((_, i) => i);
+  modal(
+    'Close tabs',
+    [
+      h('div', { class: 'closequick' }, quick('All', all), quick('All but the open one', all.filter((i) => i !== R.active)), quick('Not sent yet', unsentTabs()), quick('None', [])),
+      h('div', { class: 'closelist' }, rows),
+    ],
+    [count, h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), go],
+  );
+  sync();
 }
 
 /** Names tab `i` in place: Enter or a click elsewhere keeps the name, Esc leaves it as it was. */
@@ -385,6 +474,14 @@ function renameBenchTab(i) {
   input.select();
 }
 
+/** The tab strip's Close tabs… button: a small bin. */
+function trashButton() {
+  const b = h('button', { class: 'iconbtn closetabs', title: 'Close tabs… pick several to close at once', 'aria-label': 'Close tabs', onclick: closeTabsPicker });
+  b.innerHTML =
+    '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 8.5h6.6l.7-8.5M6.8 7v4M9.2 7v4"/></svg>';
+  return b;
+}
+
 /** Right-click on a Bench tab. */
 function benchTabMenu(e, i) {
   e.preventDefault();
@@ -405,6 +502,12 @@ function benchTabMenu(e, i) {
     ),
     h('div', { class: 'msep' }),
     item('Close', () => closeBenchTab(i)),
+    R.tabs.length > 1 ? item('Close other tabs', () => closeBenchTabs(R.tabs.map((_, k) => k).filter((k) => k !== i))) : null,
+    i < R.tabs.length - 1 ? item('Close tabs to the right', () => closeBenchTabs(R.tabs.map((_, k) => k).filter((k) => k > i))) : null,
+    unsentTabs().length ? item('Close tabs not sent yet', () => closeBenchTabs(unsentTabs())) : null,
+    R.tabs.length > 1 ? item('Close tabs…', closeTabsPicker) : null,
+    R.closed ? h('div', { class: 'msep' }) : null,
+    R.closed ? item(R.closed.tabs.length === 1 ? 'Reopen closed tab' : `Reopen ${R.closed.tabs.length} closed tabs`, reopenClosedTabs) : null,
   );
   showPopover(menu, { left: e.clientX, bottom: e.clientY });
   menu.querySelector('button').focus();
@@ -451,6 +554,9 @@ function renderBench(main) {
           onclick: () => i !== R.active && ((R.active = i), saveBench(), renderBench(main)),
           ondblclick: (e) => !e.target.closest('.x, input') && renameBenchTab(i),
           oncontextmenu: (e) => benchTabMenu(e, i),
+          // A middle click closes a tab, as in a browser.
+          onauxclick: (e) => e.button === 1 && !e.target.closest('input') && (e.preventDefault(), closeBenchTab(i)),
+          onmousedown: (e) => e.button === 1 && e.preventDefault(),
         },
         tabDot(t),
         h('span', { class: 'nm', text: t.name }),
@@ -458,7 +564,8 @@ function renderBench(main) {
         h('button', {
           class: 'x',
           text: '✕',
-          title: 'Close tab',
+          title: 'Close tab (Undo brings it back)',
+          'aria-label': 'Close tab',
           onclick: (e) => {
             e.stopPropagation();
             closeBenchTab(i);
@@ -468,6 +575,7 @@ function renderBench(main) {
     ),
     h('button', { class: 'iconbtn', text: '+', title: 'New blank request', onclick: newBlankTab }),
     tab ? h('button', { class: 'iconbtn', text: '⧉', title: `Duplicate this request in a new tab (${MOD_KEY}B)`, 'aria-label': 'Duplicate this request', onclick: duplicateBenchTab }) : null,
+    R.tabs.length > 1 ? trashButton() : null,
   );
   const view = h(
     'div',

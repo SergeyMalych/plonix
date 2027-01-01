@@ -453,6 +453,13 @@ const TOUR_STEPS = [
   },
   {
     view: 'bench',
+    target: ['.rtabs', '#main .view'],
+    title: 'Close tabs',
+    test: 'closeTabs',
+    text: `The ✕ on a tab, or a middle click, closes it. The bin at the end of the tabs closes several at once, and right-click has Close other tabs and Close tabs to the right. Closed by mistake? Undo, or ${MOD_KEY}⇧T, brings them back.`,
+  },
+  {
+    view: 'bench',
     prep: () => {
       const i = R.tabs.findIndex((x) => x.name === 'Unsigned admin token');
       if (i >= 0) (R.active = i), (R.tabs[i].panel = 'send');
@@ -1553,6 +1560,23 @@ const TOUR_TESTS = {
       await t.until(() => $('.rtab.on .nm') && R.tabs[i].name === 'IDOR test');
       t.ring('.rtab.on');
       return 'This tab is now called IDOR test, and the name stays with the project. Double-click it to change it again.';
+    },
+  },
+  closeTabs: {
+    run: async (t) => {
+      // Closes a copy of the order lookup, so the demo's own tabs stay.
+      const o = R.tabs.findIndex((x) => x.name === 'Order lookup');
+      if (o < 0) return 'The order lookup experiment is gone; start the demo over to get it back.';
+      R.active = o;
+      renderBench($('#main'));
+      const n = R.tabs.length;
+      await t.press($('.rtabs .iconbtn[aria-label="Duplicate this request"]'));
+      await t.until(() => R.tabs.length > n && $('.rtab.on .x'));
+      const name = R.tabs[R.active].name;
+      await t.press($('.rtab.on .x'));
+      await t.until(() => R.tabs.length === n && $('.toast.undo'));
+      t.ring('.toast.undo');
+      return `The copy, ${name}, is closed. Undo in the corner puts it back for a few seconds; after that it is gone for good.`;
     },
   },
   liveEnc: {

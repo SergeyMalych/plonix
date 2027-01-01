@@ -850,6 +850,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return renameBenchTab(R.active);
   }
+  // Bench: Mod+Shift+T brings back the tabs closed last.
+  if (S.view === 'bench' && mod && e.shiftKey && !e.altKey && e.code === 'KeyT' && R.closed && !$('.modal')) {
+    e.preventDefault();
+    return reopenClosedTabs();
+  }
   // Mod+B: the selected request to the Bench; on the Bench, a copy of the open request in a new tab.
   // e.code, so it works whatever the keyboard layout.
   if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
