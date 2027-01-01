@@ -438,7 +438,8 @@ pub fn launch(udid: &str, id: &str) -> Result<u32> {
 pub fn terminate(udid: &str, id: &str) -> Result<()> {
     check_udid(udid)?;
     check_app(id)?;
-    let _ = simctl(&["terminate", udid, id], SHORT)?;
+    // Right after a launch, or on a busy Mac, the simulator can take a while to answer.
+    let _ = simctl(&["terminate", udid, id], Duration::from_secs(180))?;
     Ok(())
 }
 
@@ -756,6 +757,7 @@ mod tests {
         eprintln!("[e2e] {} apps of the user's", list.len());
         let pid = launch(&udid, "com.apple.Preferences").unwrap();
         assert!(pid > 0);
+        std::thread::sleep(std::time::Duration::from_secs(5));
         terminate(&udid, "com.apple.Preferences").unwrap();
         assert!(logs(&udid, "com.apple.Preferences").is_ok());
         shutdown(&udid).unwrap();
