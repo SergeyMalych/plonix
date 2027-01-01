@@ -34,7 +34,10 @@ use crate::upstream::{InboundResponse, OutboundRequest, Upstream, UpstreamOption
 
 mod automation;
 mod extensions;
+mod raw;
+mod smuggle;
 mod send;
+pub use raw::MAX_TOGETHER;
 
 pub use extensions::{ExtensionRun, OutsideScripts, ParamProbeReport, ScriptEndpoint, ScriptEndpoints, ScriptRef, endpoint_homes, extension_author};
 use extensions::ExtensionState;

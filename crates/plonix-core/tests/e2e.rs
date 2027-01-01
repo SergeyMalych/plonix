@@ -624,6 +624,64 @@ async fn payload_run_feeds_positions_and_stays_in_scope() {
 }
 
 #[tokio::test]
+async fn send_together_sends_every_copy_and_stays_in_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let up = serve_http().await;
+    let r = start(&home, None).await;
+    let req = SendRequest {
+        method: "POST".into(),
+        url: format!("http://localhost:{}/echo?n=1", up.port()),
+        headers: vec![("Content-Type".into(), "application/json".into()), ("Connection".into(), "close".into())],
+        body: Some(r#"{"code":"X"}"#.into()),
+        ..Default::default()
+    };
+    let copies = |n| (0..n).map(|_| req.clone()).collect::<Vec<_>>();
+
+    assert!(matches!(r.engine.send_together(copies(3), "bench").await, Err(SendError::OutOfScope { .. })), "an un-accepted host is refused");
+    assert!(r.engine.send_together(copies(1), "bench").await.is_err(), "one copy is not a race");
+    assert_eq!(r.engine.store.count().unwrap(), 0, "nothing was sent");
+
+    r.engine.decide("localhost", Decision::Accepted, false, "").unwrap();
+    let sent = r.engine.send_together(copies(5), "bench").await.unwrap();
+    assert_eq!(sent.len(), 5);
+    for ex in &sent {
+        assert_eq!(ex.status, Some(200), "{:?}", ex.error);
+        let text = String::from_utf8_lossy(&ex.resp_body);
+        assert!(text.starts_with("POST /echo?n=1"), "{text}");
+        assert!(text.contains("content-length: 12") && text.ends_with(r#"{"code":"X"}"#), "the body arrived whole: {text}");
+    }
+    assert_eq!(r.engine.store.count().unwrap(), 5, "every copy is in Traffic");
+}
+
+#[tokio::test]
+async fn smuggling_check_finds_nothing_on_a_server_that_reads_lengths_one_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home { root: dir.path().into() };
+    let up = serve_http().await;
+    let r = start(&home, None).await;
+    let ex = plonix_core::model::Exchange {
+        scheme: "http".into(),
+        host: "localhost".into(),
+        port: up.port(),
+        method: "GET".into(),
+        path: "/echo".into(),
+        req_headers: vec![("Accept".into(), "*/*".into())],
+        status: Some(200),
+        ..Default::default()
+    };
+    let id = r.engine.store.insert_exchange(&ex).unwrap();
+    assert!(matches!(r.engine.smuggling_check(id, "test").await, Err(SendError::OutOfScope { .. })), "an un-accepted host is refused");
+
+    r.engine.decide("localhost", Decision::Accepted, false, "").unwrap();
+    let report = r.engine.smuggling_check(id, "test").await.unwrap();
+    assert_eq!(report.baseline.status, Some(200));
+    assert!(report.found().is_empty(), "{report:?}");
+    assert_eq!(report.requests, 1 + 2 * plonix_core::smuggle::VARIANTS.len(), "CL.TE and TE.CL once per variant, nothing repeated");
+    assert!(report.probes.iter().all(|p| !p.first.timed_out && p.first.exchange_id.is_some()));
+}
+
+#[tokio::test]
 async fn demo_responder_answers_a_run_with_no_network() {
     use plonix_core::runs::{Payloads, RunMode, RunRequest};
 

@@ -1,0 +1,8 @@
+{
+  "plonix_tool": 1,
+  "name": "smuggling",
+  "version": "1.0.0",
+  "description": "Check a request for smuggling: timing probes whose length headers disagree show front and back ends that read a request differently.",
+  "author": "Plonix contributors",
+  "feature": "smuggling"
+}
