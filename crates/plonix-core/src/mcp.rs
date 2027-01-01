@@ -48,6 +48,7 @@ For JSON web tokens, `list_tokens` lists the tokens seen (what each claims, its 
 and `get_token_checks` reads the person's last token checks on a request. \
 `get_hidden_inputs` reads the query parameters, body fields, headers and cookies the person's last Hidden inputs search found on a request. \
 `list_libraries` names the JavaScript libraries in captured scripts with their versions and the known issues of each. \
+`get_smuggling_check` reads the person's last request smuggling check on a request. \
 When the person tests a Windows desktop app (the Windows apps tool), `list_windows_apps`, `windows_app_checks`, `windows_app_process`, \
 `windows_app_secrets`, `windows_app_activity` and `windows_app_hooks` read what Plonix sees of it; suggest what to look at next. \
 For an Active Directory assessment (the Domain tool), `domain_overview`, `domain_me`, `domain_accounts`, `domain_shares`, `domain_rights` and `ldap_query` read the \
@@ -531,6 +532,28 @@ recognised, the scripts it was in, and its known issues with severity, summary, 
                 return Ok(format!("No known library found in {} captured scripts.", v["scripts"]));
             }
             Ok(pretty(&v))
+        },
+    },
+    Tool {
+        name: "get_smuggling_check",
+        route: "/api/smuggling",
+        title: "Last request smuggling check",
+        description: "The last request smuggling check the person ran on a request: how long a plain copy took, then each timing probe (CL.TE or TE.CL, and how Transfer-Encoding was written), whether it was left waiting (no answer in time, or 504/408) and whether a repeat was too. `flagged` probes are worth a closer, careful look by the person.",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": { "id": { "type": "integer", "description": "The request id" } },
+                "required": ["id"],
+                "additionalProperties": false
+            })
+        },
+        call: |c, a| {
+            let id = a["id"].as_i64().ok_or_else(|| anyhow!("`id` is required"))?;
+            let v = c.get(&format!("/api/smuggling?id={id}"))?;
+            if v["report"].is_null() {
+                return Ok("No smuggling check has been run on that request. The person runs it from Traffic (right-click, Check request smuggling).".into());
+            }
+            Ok(pretty(&v["report"]))
         },
     },
     Tool {

@@ -28,6 +28,11 @@ impl Prepared {
         if default { self.host.clone() } else { format!("{}:{}", self.host, self.port) }
     }
 
+    /// The same place to send to, with nothing to send yet.
+    pub fn clone_target(&self) -> Prepared {
+        Prepared { scheme: self.scheme.clone(), host: self.host.clone(), port: self.port, method: String::new(), target: self.target.clone(), headers: vec![], body: vec![], user: None }
+    }
+
     pub fn bytes(&self) -> Vec<u8> {
         crate::rawhttp::request_bytes(&self.method, &self.target, &self.authority(), &self.headers, &self.body)
     }

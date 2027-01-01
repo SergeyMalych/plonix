@@ -49,6 +49,7 @@ mod hidden;
 mod libraries;
 mod saml;
 mod tokens;
+mod smuggling;
 mod market;
 mod programs;
 mod proxy;
@@ -145,6 +146,7 @@ pub fn router(engine: Arc<Engine>, tokens: Tokens, api_addr: SocketAddr, home: H
         .merge(libraries::routes())
         .merge(saml::routes())
         .merge(tokens::routes())
+        .merge(smuggling::routes())
         .merge(winapps::routes())
         .merge(domain::routes())
         .merge(market::routes())
