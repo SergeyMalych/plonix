@@ -6,6 +6,7 @@ use crate::engine::{ReplayRequest, SendRequest};
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/send", post(send))
+        .route("/api/send/together", post(send_together))
         .route("/api/replay", post(replay))
         .route("/api/run", post(run))
         .route("/api/run/lists", get(run_lists).post(save_list))
@@ -58,6 +59,43 @@ async fn send(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderMap
     crate::usage::record("bench_send");
     let r = s.engine.send(req, &initiator(&headers)).await;
     send_result(&s, r)
+}
+
+#[derive(Deserialize)]
+struct TogetherBody {
+    request: SendRequest,
+    /// How many copies leave together.
+    count: usize,
+}
+
+/// Sends copies of one request so they arrive at the same moment, and
+/// answers with each one's result in the order they were written.
+async fn send_together(State(s): State<AppState>, caller: MaybeCaller, headers: HeaderMap, Json(b): Json<TogetherBody>) -> Response {
+    if let Some(r) = user_only(&caller) {
+        return r;
+    }
+    let mut req = b.request;
+    if live_encodings(&s) {
+        if let Err(m) = crate::encodings::apply_request(&mut req.url, &mut req.headers, &mut req.body) {
+            return err(StatusCode::BAD_REQUEST, "bad_request", &m);
+        }
+    }
+    crate::usage::record("bench_send");
+    let reqs = vec![req; b.count.min(crate::engine::MAX_TOGETHER + 1)];
+    match s.engine.send_together(reqs, &initiator(&headers)).await {
+        Ok(list) => {
+            let rules = s.engine.rules();
+            let items: Vec<Value> = list
+                .into_iter()
+                .map(|ex| {
+                    let ins = rules.in_scope(&ex.host);
+                    json!({ "id": ex.id, "status": ex.status, "len": ex.resp_body.len(), "ms": ex.duration_ms, "error": ex.error, "in_scope": ins })
+                })
+                .collect();
+            Json(json!({ "items": items })).into_response()
+        }
+        Err(e) => send_error(e),
+    }
 }
 
 /// Whether the Live encodings tool is installed, so «name:…» marks are encoded on send.

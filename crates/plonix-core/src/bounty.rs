@@ -663,6 +663,11 @@ impl Guard {
     }
 
     /// Waits until the program's request rate allows one more request.
+    /// Whether the program sets a request rate, so requests go one at a time.
+    pub fn paced(&self) -> bool {
+        self.interval.is_some()
+    }
+
     pub async fn pace(&self) {
         let Some(interval) = self.interval else { return };
         let mut next = self.next.lock().await;
