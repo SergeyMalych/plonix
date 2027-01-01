@@ -1,0 +1,16 @@
+{
+  "name": "plonix-mobile-agent",
+  "private": true,
+  "description": "Builds the Frida scripts Plonix runs inside a mobile app under test (crates/plonix-core/src/mobile/agent-*.js).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3",
+    "frida-java-bridge": "7.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

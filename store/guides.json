@@ -269,6 +269,19 @@
         "Read the table: each request as each user and signed out, with what looks wrong flagged under it."
       ]
     },
+    "mobile": {
+      "where": "Mobile",
+      "open": "mobile",
+      "steps": [
+        "Install Mobile here, then open it from the sidebar (under More tools).",
+        "Android: press Set up Android once. Plonix shows Google's licence, then downloads the emulator and a test phone (about 2 GB).",
+        "Press Start emulator. It starts, sends its traffic through Plonix, trusts the Plonix certificate as a system certificate and gets Frida, step by step.",
+        "Install app… takes the APK (or a split APK bundle) of the app under test. Press Open with Frida: pinning and root checks are switched off and its HTTPS shows up in Traffic.",
+        "Click the app for its Checks, Files (databases open as tables) and Log. The Frida tab lists the checks it switched off.",
+        "iPhone, on a Mac with Xcode: the iPhone tab starts a simulator, trusts the certificate and installs a simulator build (.ipa or zipped .app). Send through Plonix sets the Mac's web proxy until you press Stop."
+      ],
+      "cli": "Ask Claude Code about the app: the list_mobile_apps, mobile_app_checks, mobile_app_log and mobile_frida tools read what the Mobile screen shows."
+    },
     "callbacks": {
       "where": "Callbacks",
       "open": "callbacks",

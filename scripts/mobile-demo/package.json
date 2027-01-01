@@ -1,0 +1,9 @@
+{
+  "name": "plonix-mobile-demo",
+  "private": true,
+  "type": "module",
+  "description": "Screenshots of the Mobile tool on a real emulator, run by .github/workflows/mobile.yml",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}
