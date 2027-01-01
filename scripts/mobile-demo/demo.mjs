@@ -51,7 +51,7 @@ if (!s.android.tools.ready) {
   await call('/api/mobile/setup', { method: 'POST', body: {} });
   for (;;) {
     s = await call('/api/mobile/status');
-    const p = s.android.setup.progress;
+    const p = s.android.setup;
     if (s.android.tools.ready) break;
     if (p.stage === 'failed') throw new Error('setup failed: ' + p.error);
     await sleep(5000);
