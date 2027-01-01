@@ -69,6 +69,7 @@ pub const SNAPSHOT: &[(&str, &str)] = &[
     ("tools/tokens.json", include_str!("../../../store/tools/tokens.json")),
     ("tools/hidden-inputs.json", include_str!("../../../store/tools/hidden-inputs.json")),
     ("tools/more-checks.json", include_str!("../../../store/tools/more-checks.json")),
+    ("tools/libraries.json", include_str!("../../../store/tools/libraries.json")),
     ("tools/windows-apps.json", include_str!("../../../store/tools/windows-apps.json")),
     ("tools/domain.json", include_str!("../../../store/tools/domain.json")),
     ("skills/triage-host.md", include_str!("../../../store/skills/triage-host.md")),
@@ -170,6 +171,14 @@ const BUILTIN_TOOLS: &[(&str, &[&str])] = &[
             "Adds twelve active checks to Scans. Each one tries every query parameter an endpoint already takes, one at a time, with the others left as captured.",
             "They ask: is the value worked out as a template, as code or by a shell; does it read a file such as /etc/passwd; does a quote break the database; do line breaks split the response headers; does it steer a redirect to another site; does markup come back unencoded; does an edge cache process includes in it; and do X-Forwarded-Host values end up in links or redirects.",
             "Every probe is harmless: arithmetic whose answer has to come back, a file read, or a marker. They run in Thorough scans you start, through the scope-gated send path, inside the scan's request budget.",
+        ],
+    ),
+    (
+        "tools/libraries.json",
+        &[
+            "Adds a Libraries screen. Every JavaScript library Plonix recognises in the scripts you captured, with its version, the scripts it came in, and the known issues of that version, worst first.",
+            "Each issue shows its severity, a summary, its CVE or advisory ids and where to read more. Add a library to Findings with its scripts attached, or open a script in Traffic.",
+            "It only reads responses already recorded; nothing is sent. Libraries are recognised by their address, file name or content, using the patterns and issue list of Retire.js (Apache License 2.0), which ship with Plonix.",
         ],
     ),
     (
@@ -285,7 +294,7 @@ const SUPERSEDED: &[&str] = &["graphql-explorer", "parameter-probe"];
 
 /// The built-in tools every Plonix starts with switched on. They are still
 /// ordinary Market installs, so each can be removed there like any other.
-pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs", "more-checks"];
+pub const DEFAULT_TOOLS: &[&str] = &["saved-users", "access-check", "callbacks", "graphql", "saml", "live-encodings", "body-formats", "tokens", "hidden-inputs", "more-checks", "libraries"];
 
 /// Switches on each default tool this Plonix home has not been given yet,
 /// from the snapshot (nothing is downloaded). Which ones were given is kept

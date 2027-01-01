@@ -86,6 +86,11 @@ pub const FEATURES: &[Feature] = &[
         summary: "Adds active scan checks that try each parameter an endpoint takes: template, code and shell evaluation, file paths, database errors, header splitting, redirects, markup and forwarded hosts.",
     },
     Feature {
+        id: "libraries",
+        title: "Libraries",
+        summary: "A screen with the JavaScript libraries in captured scripts, their versions and the known issues of each version.",
+    },
+    Feature {
         id: "windows-apps",
         title: "Windows apps",
         summary: "A screen for testing a desktop app on this Windows PC: its events, the LDAP queries it makes, its SMB connections and named pipes, and your certificates and certificate templates.",
